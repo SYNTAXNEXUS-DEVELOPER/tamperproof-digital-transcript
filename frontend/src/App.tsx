@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider } from './context/AuthContext';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
@@ -8,27 +8,22 @@ import { SuperAdminDashboard } from './pages/admin/SuperAdminDashboard';
 import { AuditorDashboard } from './pages/auditor/AuditorDashboard';
 import { ExamOfficerDashboard } from './pages/exam/ExamOfficerDashboard';
 import { HodDashboard } from './pages/hod/HodDashboard';
+import { HomePage } from './pages/public/HomePage';
 import { VerificationPortalPage } from './pages/public/VerificationPortalPage';
 import { RegistryDashboard } from './pages/registry/RegistryDashboard';
 import { StudentDashboard } from './pages/student/StudentDashboard';
 import { ProtectedRoute } from './routes/ProtectedRoute';
-import { getRoleHomePath } from './utils/format';
-
-const RootRedirect: React.FC = () => {
-  const { user, loading } = useAuth();
-  if (loading) return null;
-  if (user) return <Navigate to={getRoleHomePath(user.role)} replace />;
-  return <Navigate to="/verify" replace />;
-};
 
 export const App: React.FC = () => {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<RootRedirect />} />
+          {/* Public Home Landing Page */}
+          <Route path="/" element={<HomePage />} />
+          <Route path="/home" element={<HomePage />} />
 
-          {/* Public Verification Portal */}
+          {/* Dedicated Public Verification Portal */}
           <Route path="/verify" element={<VerificationPortalPage />} />
           <Route path="/verify/:verificationId" element={<VerificationPortalPage />} />
 

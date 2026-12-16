@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { FileCheck2, Lock, Menu, ShieldCheck, X } from 'lucide-react';
+import { Award, Globe, Lock, Menu, X } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { getRoleHomePath } from '../utils/format';
 import './layouts.css';
 
 interface PublicPortalLayoutProps {
@@ -13,95 +15,137 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
   children,
 }) => {
   const location = useLocation();
+  const { user } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const navLinks = [
-    { label: 'Home', to: '/verify#top' },
-    { label: 'Verify Transcript', to: '/verify#check-authenticity' },
-    { label: 'About', to: '/verify#why-choose-us' },
-    { label: 'Help', to: '/verify#help-section' },
-  ];
+  const isHomeActive = location.pathname === '/' || location.pathname === '/home';
+  const isVerifyActive = location.pathname.startsWith('/verify');
 
   return (
     <div className="vt-public-shell">
-      <header className="vt-landing-header">
-        <div className="vt-landing-header-inner">
-          <Link to="/verify" className="vt-landing-brand" onClick={() => setMobileMenuOpen(false)}>
-            <div className="vt-landing-logo-badge">
-              <FileCheck2 size={20} />
-            </div>
-            <div className="vt-landing-brand-text">
-              <span className="vt-landing-brand-title">Digital Transcript System</span>
-              <span className="vt-landing-brand-sub">VeriTranscript Registry</span>
-            </div>
-          </Link>
-
-          <nav className="vt-landing-nav" aria-label="Public navigation">
-            {navLinks.map((item) => {
-              const isHome = item.label === 'Home' && location.pathname.startsWith('/verify');
-              return (
-                <a
-                  key={item.label}
-                  href={item.to}
-                  className={`vt-landing-nav-link ${isHome ? 'vt-landing-nav-link-active' : ''}`}
-                >
-                  {item.label}
-                </a>
-              );
-            })}
-          </nav>
-
-          <div className="vt-landing-header-actions">
-            <Link to="/login" className="vt-landing-login-btn">
-              <Lock size={14} />
-              <span>Login</span>
+      <div className={fullBleed ? 'vt-floating-header-wrap' : 'vt-static-header-wrap'}>
+        <header className="vt-landing-header">
+          <div className="vt-landing-header-inner">
+            <Link to="/" className="vt-landing-brand" onClick={() => setMobileMenuOpen(false)}>
+              <div className="vt-dt-monogram" aria-hidden="true">
+                DT
+              </div>
+              <div className="vt-landing-brand-text">
+                <span className="vt-landing-brand-title">DIGITAL TRANSCRIPT SYSTEM</span>
+                <span className="vt-landing-brand-sub">University Verification Portal</span>
+              </div>
             </Link>
-            <button
-              type="button"
-              className="vt-landing-hamburger"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-label="Toggle navigation menu"
-              aria-expanded={mobileMenuOpen}
-            >
-              {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-            </button>
-          </div>
-        </div>
 
-        {mobileMenuOpen && (
-          <div className="vt-landing-mobile-menu">
-            {navLinks.map((item) => (
-              <a
-                key={item.label}
-                href={item.to}
+            <nav className="vt-landing-nav" aria-label="Public navigation">
+              <Link
+                to="/"
+                className={`vt-landing-nav-link ${isHomeActive ? 'vt-landing-nav-link-active' : ''}`}
+              >
+                Home
+              </Link>
+              <Link
+                to="/verify"
+                className={`vt-landing-nav-link ${isVerifyActive ? 'vt-landing-nav-link-active' : ''}`}
+              >
+                Verify Transcript
+              </Link>
+              <a href="/#why-choose-us" className="vt-landing-nav-link">
+                About
+              </a>
+              <a href="/verify#how-verification-works" className="vt-landing-nav-link">
+                Help
+              </a>
+            </nav>
+
+            <div className="vt-landing-header-actions">
+              {user ? (
+                <Link to={getRoleHomePath(user.role)} className="vt-landing-login-btn">
+                  <span>Dashboard</span>
+                </Link>
+              ) : (
+                <Link to="/login" className="vt-landing-login-btn">
+                  <Lock size={13} />
+                  <span>Login</span>
+                </Link>
+              )}
+              <button
+                type="button"
+                className="vt-landing-hamburger"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                aria-label="Toggle navigation menu"
+                aria-expanded={mobileMenuOpen}
+              >
+                {mobileMenuOpen ? <X size={19} /> : <Menu size={19} />}
+              </button>
+            </div>
+          </div>
+
+          {mobileMenuOpen && (
+            <div className="vt-landing-mobile-menu">
+              <Link
+                to="/"
                 className="vt-landing-mobile-link"
                 onClick={() => setMobileMenuOpen(false)}
               >
-                {item.label}
+                Home
+              </Link>
+              <Link
+                to="/verify"
+                className="vt-landing-mobile-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Verify Transcript
+              </Link>
+              <a
+                href="/#why-choose-us"
+                className="vt-landing-mobile-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                About
               </a>
-            ))}
-          </div>
-        )}
-      </header>
+              <a
+                href="/verify#how-verification-works"
+                className="vt-landing-mobile-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Help
+              </a>
+            </div>
+          )}
+        </header>
+      </div>
 
       <main className={fullBleed ? 'vt-public-main-full' : 'vt-public-main'}>{children}</main>
 
       <footer className="vt-landing-footer">
         <div className="vt-landing-footer-inner">
           <div className="row-center" style={{ gap: 10 }}>
-            <ShieldCheck size={18} />
-            <span style={{ fontWeight: 700, fontFamily: 'var(--font-display)' }}>
-              Digital Transcript System
-            </span>
+            <span className="vt-dt-monogram-footer" aria-hidden="true">DT</span>
+            <div>
+              <div style={{ fontWeight: 700, fontFamily: 'var(--font-display)', color: '#f8ebd8' }}>
+                Digital Transcript System
+              </div>
+              <div style={{ fontSize: 11, color: 'rgba(248, 235, 216, 0.65)' }}>
+                Official Academic Verification
+              </div>
+            </div>
           </div>
+
           <div className="vt-landing-footer-tagline">Secure. Verify. Trust.</div>
+
           <div className="vt-landing-footer-links">
-            <a href="/verify#help-section">Help</a>
-            <span>|</span>
-            <a href="/verify#why-choose-us">Privacy Policy</a>
-            <span>|</span>
-            <Link to="/login">Staff &amp; Student Login</Link>
+            <a href="/verify#how-verification-works">Help</a>
+            <span>•</span>
+            <a href="/#why-choose-us">Privacy Policy</a>
+            <span>•</span>
+            <Link to="/login">Support</Link>
           </div>
+        </div>
+
+        <div className="vt-landing-footer-icons" aria-hidden="true">
+          <Lock size={14} />
+          <Globe size={14} />
+          <Award size={14} />
         </div>
       </footer>
     </div>

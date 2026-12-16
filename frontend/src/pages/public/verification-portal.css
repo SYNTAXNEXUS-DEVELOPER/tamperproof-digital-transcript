@@ -1,15 +1,17 @@
-/* Landing & Public Verification Portal Styles */
+/* Landing (HomePage) & Dedicated VerificationPortalPage Styles */
 
+/* ===================== HOME PAGE ===================== */
 .vp-hero {
   position: relative;
   background-image: url('/images/hero-bg.jpg');
   background-size: cover;
   background-position: center right;
   background-repeat: no-repeat;
-  min-height: 480px;
+  min-height: 500px;
   display: flex;
   align-items: center;
   overflow: hidden;
+  padding-top: 76px;
 }
 
 .vp-hero::before {
@@ -20,8 +22,8 @@
     90deg,
     rgba(250, 246, 241, 0.96) 0%,
     rgba(250, 246, 241, 0.88) 44%,
-    rgba(250, 246, 241, 0.28) 78%,
-    rgba(250, 246, 241, 0.1) 100%
+    rgba(250, 246, 241, 0.25) 78%,
+    rgba(250, 246, 241, 0.08) 100%
   );
   z-index: 1;
 }
@@ -30,9 +32,9 @@
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 1200px;
+  max-width: 1160px;
   margin: 0 auto;
-  padding: 56px var(--space-6) 72px;
+  padding: 48px var(--space-6) 72px;
 }
 
 .vp-hero-content {
@@ -49,11 +51,12 @@
   align-self: flex-start;
   padding: 6px 14px;
   border-radius: var(--radius-full);
-  background-color: rgba(243, 229, 213, 0.92);
-  border: 1px solid rgba(124, 74, 36, 0.2);
-  color: #4a2e16;
-  font-size: 12px;
+  background-color: rgba(247, 237, 224, 0.95);
+  border: 1px solid rgba(138, 92, 52, 0.22);
+  color: #523218;
+  font-size: 11px;
   font-weight: 700;
+  letter-spacing: 0.4px;
 }
 
 .vp-hero-title {
@@ -92,7 +95,7 @@
   gap: 8px;
   padding: 11px 22px;
   border-radius: var(--radius-full);
-  background: linear-gradient(135deg, #6d4120 0%, #3d2412 100%);
+  background: linear-gradient(135deg, #6d4120 0%, #3b2210 100%);
   color: #ffffff;
   font-weight: 600;
   font-size: 14px;
@@ -114,7 +117,7 @@
   gap: 8px;
   padding: 10px 20px;
   border-radius: var(--radius-full);
-  background-color: rgba(255, 255, 255, 0.88);
+  background-color: rgba(255, 255, 255, 0.9);
   color: #3d2412;
   border: 1px solid rgba(124, 74, 36, 0.35);
   font-weight: 600;
@@ -127,22 +130,20 @@
   background-color: #ffffff;
 }
 
-/* Container for sections below hero */
 .vp-section-wrap {
-  max-width: 1200px;
+  max-width: 1160px;
   margin: 0 auto;
   padding: 0 var(--space-6);
 }
 
-/* Feature Strip */
 .vp-feature-strip {
   margin-top: -32px;
   position: relative;
   z-index: 5;
   background-color: #ffffff;
-  border: 1px solid var(--color-outline-variant);
+  border: 1px solid #eadfce;
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 8px 24px rgba(61, 36, 18, 0.06);
   padding: 18px 24px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -170,13 +171,12 @@
   flex-shrink: 0;
 }
 
-/* Verification Card with Wave Background */
 .vp-verify-card {
   margin-top: 32px;
   position: relative;
   border-radius: var(--radius-lg);
-  border: 1px solid var(--color-outline-variant);
-  box-shadow: var(--shadow-card);
+  border: 1px solid #eadfce;
+  box-shadow: 0 8px 24px rgba(61, 36, 18, 0.06);
   background-color: #ffffff;
   background-image: url('/images/verify-card-bg.jpg');
   background-size: cover;
@@ -196,7 +196,7 @@
 
 .vp-verify-right {
   background-color: rgba(255, 255, 255, 0.92);
-  border: 1px solid var(--color-outline-variant);
+  border: 1px solid #eadfce;
   border-radius: var(--radius-md);
   padding: 24px;
   display: flex;
@@ -204,19 +204,41 @@
   gap: 16px;
 }
 
-.vp-lookup-row {
+.vp-home-code-row {
   display: flex;
   gap: 10px;
-  align-items: flex-end;
+  align-items: center;
+}
+
+.vp-scan-qr-outline-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 18px;
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(109, 65, 32, 0.38);
+  background-color: #fdfaf6;
+  color: #3b2210;
+  font-weight: 600;
+  font-size: 14px;
+  transition: background-color var(--motion-fast);
+}
+
+.vp-scan-qr-outline-btn:hover {
+  background-color: #f6ebe0;
+  color: #2d1b10;
 }
 
 .vp-or-divider {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: var(--color-on-surface-variant);
-  font-size: 12px;
+  color: #8b7e74;
+  font-size: 11px;
   font-weight: 700;
+  letter-spacing: 0.6px;
 }
 
 .vp-or-divider::before,
@@ -224,10 +246,9 @@
   content: '';
   flex: 1;
   height: 1px;
-  background-color: var(--color-outline-variant);
+  background-color: #e6dccf;
 }
 
-/* Why Choose Us Section */
 .vp-trust-section {
   padding: 48px 0 56px;
 }
@@ -245,9 +266,9 @@
 
 .vp-trust-card {
   background-color: #ffffff;
-  border: 1px solid var(--color-outline-variant);
+  border: 1px solid #eadfce;
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 4px 16px rgba(61, 36, 18, 0.05);
   padding: 24px 20px;
   text-align: center;
   display: flex;
@@ -256,7 +277,386 @@
   gap: 10px;
 }
 
-/* Mobile Responsive Adjustments (matching mobile sample) */
+/* ===================== DEDICATED VERIFY PORTAL PAGE (/verify) ===================== */
+.vpp-page {
+  position: relative;
+  min-height: calc(100vh - 80px);
+  background-color: #faf6f0;
+  overflow: hidden;
+}
+
+.vpp-backdrop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 540px;
+  background-image: url('/images/verify-portal-bg.jpg');
+  background-size: cover;
+  background-position: center top;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+.vpp-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(250, 246, 240, 0.38) 0%,
+    rgba(250, 246, 240, 0.68) 55%,
+    #faf6f0 100%
+  );
+}
+
+.vpp-container {
+  position: relative;
+  z-index: 2;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 108px var(--space-6) 64px;
+}
+
+.vpp-header {
+  text-align: center;
+  max-width: 620px;
+  margin: 0 auto 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.vpp-portal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 16px;
+  border-radius: var(--radius-full);
+  background-color: rgba(255, 252, 247, 0.92);
+  border: 1px solid rgba(168, 130, 90, 0.35);
+  box-shadow: 0 2px 8px rgba(61, 36, 18, 0.06);
+  color: #6b4423;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+}
+
+.vpp-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 46px;
+  font-weight: 700;
+  line-height: 1.14;
+  color: #2c1a0e;
+  letter-spacing: -0.4px;
+}
+
+.vpp-subtitle {
+  font-size: 16px;
+  line-height: 24px;
+  color: #463b33;
+  max-width: 500px;
+}
+
+/* Central Verification Card */
+.vpp-card {
+  max-width: 650px;
+  margin: 0 auto;
+  background-color: #fffdfa;
+  background-image: url('/images/verify-card-bg.jpg');
+  background-size: cover;
+  background-position: left bottom;
+  border: 1px solid #e5d5c3;
+  border-radius: 20px;
+  box-shadow: 0 18px 42px rgba(61, 36, 18, 0.1), 0 4px 12px rgba(61, 36, 18, 0.05);
+  padding: 26px 28px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* 3-Tab Segmented Control */
+.vpp-tab-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background-color: #f3eae0;
+  border: 1px solid #e6d7c6;
+  border-radius: var(--radius-full);
+}
+
+.vpp-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 12px;
+  border-radius: var(--radius-full);
+  border: none;
+  background: transparent;
+  color: #5c4636;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+  white-space: nowrap;
+}
+
+.vpp-tab-btn:hover {
+  color: #2c1a0e;
+}
+
+.vpp-tab-btn-active {
+  background: linear-gradient(135deg, #5e3719 0%, #3b210e 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(59, 33, 14, 0.25);
+}
+
+.vpp-tab-btn-active:hover {
+  color: #ffffff;
+}
+
+.vpp-label-mobile {
+  display: none;
+}
+
+/* Dropzone */
+.vpp-dropzone {
+  border: 1.5px dashed #cbb7a1;
+  border-radius: 14px;
+  background-color: rgba(251, 247, 241, 0.86);
+  padding: 32px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+}
+
+.vpp-dropzone:hover,
+.vpp-dropzone-active {
+  border-color: #7c4a24;
+  background-color: rgba(248, 240, 229, 0.96);
+}
+
+.vpp-emblem {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 18px;
+  background: radial-gradient(circle at 30% 25%, #fff7ea 0%, #eed9be 70%, #dfc099 100%);
+  border: 1px solid rgba(168, 122, 70, 0.35);
+  box-shadow: 0 8px 18px rgba(109, 65, 32, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6d4120;
+  margin-bottom: 4px;
+}
+
+.vpp-emblem-shield {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-full);
+  background: linear-gradient(135deg, #8b572a 0%, #4a2b13 100%);
+  color: #fbe6c8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fffdfa;
+}
+
+.vpp-drop-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: #2c1a0e;
+}
+
+.vpp-drop-sub {
+  font-size: 13px;
+  color: #6d5f53;
+}
+
+.vpp-selected-file-pill {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  background-color: #efe2d1;
+  color: #3b210e;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Code Input + Verify Now Row */
+.vpp-code-form {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.vp-code-input-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.vp-code-input-icon {
+  position: absolute;
+  left: 14px;
+  color: #7d6b5d;
+  pointer-events: none;
+}
+
+.vp-code-input {
+  width: 100%;
+  padding: 12px 14px 12px 40px;
+  border-radius: 10px;
+  border: 1px solid #dfd1c1;
+  background-color: #ffffff;
+  color: #2c1a0e;
+  font-size: 13px;
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+}
+
+.vp-code-input:focus {
+  outline: none;
+  border-color: #7c4a24;
+  box-shadow: 0 0 0 3px rgba(124, 74, 36, 0.14);
+}
+
+.vp-bronze-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 24px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 173, 127, 0.4);
+  background: linear-gradient(135deg, #5e3719 0%, #361e0c 100%);
+  color: #ffffff;
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(54, 30, 12, 0.22);
+  transition: opacity var(--motion-fast), transform var(--motion-fast);
+}
+
+.vp-bronze-btn:hover:not(:disabled) {
+  opacity: 0.93;
+  transform: translateY(-1px);
+}
+
+.vp-bronze-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.vpp-privacy-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #6b5d52;
+  text-align: center;
+}
+
+/* QR Tab Box */
+.vpp-qr-panel {
+  border: 1px solid #e5d5c3;
+  border-radius: 14px;
+  background-color: rgba(251, 247, 241, 0.9);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.vpp-video-preview {
+  width: 100%;
+  max-width: 320px;
+  border-radius: 12px;
+  border: 2px solid #7c4a24;
+  background: #1a120b;
+}
+
+/* How Verification Works */
+.vpp-how-section {
+  margin-top: 52px;
+}
+
+.vpp-how-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 28px;
+  font-weight: 700;
+  color: #2c1a0e;
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.vpp-how-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.vpp-how-card {
+  background-color: #fffdfa;
+  border: 1px solid #eadfce;
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(61, 36, 18, 0.05);
+  padding: 26px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.vpp-how-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fbf1e3 0%, #edd8bd 100%);
+  border: 1px solid rgba(168, 122, 70, 0.3);
+  color: #6d4120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.vpp-how-card-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: #2c1a0e;
+}
+
+.vpp-how-card-desc {
+  font-size: 13px;
+  line-height: 19px;
+  color: #5c5046;
+}
+
+/* ===================== RESPONSIVE MOBILE ===================== */
 @media (max-width: 960px) {
   .vp-feature-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -270,9 +670,71 @@
   }
 }
 
+@media (max-width: 767px) {
+  .vpp-container {
+    padding: 92px var(--space-4) 48px;
+  }
+  .vpp-title {
+    font-size: 34px;
+  }
+  .vpp-subtitle {
+    font-size: 14px;
+    line-height: 21px;
+  }
+  .vpp-card {
+    padding: 18px 16px;
+    border-radius: 18px;
+  }
+  .vpp-label-desktop {
+    display: none;
+  }
+  .vpp-label-mobile {
+    display: inline;
+  }
+  .vpp-tab-btn {
+    font-size: 12px;
+    padding: 8px 8px;
+    gap: 5px;
+  }
+  .vpp-dropzone {
+    padding: 24px 14px;
+  }
+  .vpp-code-form,
+  .vp-home-code-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .vp-bronze-btn {
+    width: 100%;
+  }
+  /* Mobile stacked horizontal-row cards for How Verification Works (exact match to mobile sample) */
+  .vpp-how-section {
+    margin-top: 38px;
+  }
+  .vpp-how-title {
+    font-size: 24px;
+    margin-bottom: 16px;
+  }
+  .vpp-how-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .vpp-how-card {
+    flex-direction: row;
+    align-items: center;
+    text-align: left;
+    padding: 16px;
+    gap: 14px;
+  }
+  .vpp-how-icon {
+    width: 46px;
+    height: 46px;
+  }
+}
+
 @media (max-width: 639px) {
   .vp-hero {
-    min-height: 420px;
+    min-height: 440px;
     background-position: 75% center;
   }
   .vp-hero::before {
@@ -284,7 +746,7 @@
     );
   }
   .vp-hero-inner {
-    padding: 32px var(--space-4) 48px;
+    padding: 28px var(--space-4) 48px;
   }
   .vp-hero-title {
     font-size: 32px;
@@ -315,10 +777,6 @@
   }
   .vp-verify-right {
     padding: 16px;
-  }
-  .vp-lookup-row {
-    flex-direction: column;
-    align-items: stretch;
   }
   .vp-trust-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
