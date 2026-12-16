@@ -1,63 +1,109 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { ShieldCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { FileCheck2, Lock, Menu, ShieldCheck, X } from 'lucide-react';
 import './layouts.css';
 
 interface PublicPortalLayoutProps {
+  fullBleed?: boolean;
   children: React.ReactNode;
 }
 
-export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({ children }) => {
+export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
+  fullBleed = false,
+  children,
+}) => {
+  const location = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const navLinks = [
+    { label: 'Home', to: '/verify#top' },
+    { label: 'Verify Transcript', to: '/verify#check-authenticity' },
+    { label: 'About', to: '/verify#why-choose-us' },
+    { label: 'Help', to: '/verify#help-section' },
+  ];
+
   return (
     <div className="vt-public-shell">
-      <header className="vt-public-header">
-        <div className="vt-public-header-inner">
-          <Link to="/verify" style={{ color: '#ffffff', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 'var(--radius-default)',
-                backgroundColor: 'var(--color-tertiary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <ShieldCheck size={20} color="#ffffff" />
+      <header className="vt-landing-header">
+        <div className="vt-landing-header-inner">
+          <Link to="/verify" className="vt-landing-brand" onClick={() => setMobileMenuOpen(false)}>
+            <div className="vt-landing-logo-badge">
+              <FileCheck2 size={20} />
             </div>
-            <div>
-              <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 17 }}>
-                VeriTranscript
-              </div>
-              <div className="label-sm" style={{ color: 'var(--color-on-primary-container)' }}>
-                Official Academic Credential Verification
-              </div>
+            <div className="vt-landing-brand-text">
+              <span className="vt-landing-brand-title">Digital Transcript System</span>
+              <span className="vt-landing-brand-sub">VeriTranscript Registry</span>
             </div>
           </Link>
 
-          <div className="row-center">
-            <Link to="/verify" style={{ color: '#ffffff', fontSize: 13, fontWeight: 600 }}>
-              Verify Transcript
+          <nav className="vt-landing-nav" aria-label="Public navigation">
+            {navLinks.map((item) => {
+              const isHome = item.label === 'Home' && location.pathname.startsWith('/verify');
+              return (
+                <a
+                  key={item.label}
+                  href={item.to}
+                  className={`vt-landing-nav-link ${isHome ? 'vt-landing-nav-link-active' : ''}`}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
+          </nav>
+
+          <div className="vt-landing-header-actions">
+            <Link to="/login" className="vt-landing-login-btn">
+              <Lock size={14} />
+              <span>Login</span>
             </Link>
-            <Link
-              to="/login"
-              style={{
-                color: '#ffffff',
-                fontSize: 13,
-                fontWeight: 600,
-                padding: '7px 14px',
-                borderRadius: 'var(--radius-default)',
-                border: '1px solid rgba(255,255,255,0.28)',
-              }}
+            <button
+              type="button"
+              className="vt-landing-hamburger"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileMenuOpen}
             >
-              Institutional Sign In
-            </Link>
+              {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
           </div>
         </div>
+
+        {mobileMenuOpen && (
+          <div className="vt-landing-mobile-menu">
+            {navLinks.map((item) => (
+              <a
+                key={item.label}
+                href={item.to}
+                className="vt-landing-mobile-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                {item.label}
+              </a>
+            ))}
+          </div>
+        )}
       </header>
 
-      <main className="vt-public-main">{children}</main>
+      <main className={fullBleed ? 'vt-public-main-full' : 'vt-public-main'}>{children}</main>
+
+      <footer className="vt-landing-footer">
+        <div className="vt-landing-footer-inner">
+          <div className="row-center" style={{ gap: 10 }}>
+            <ShieldCheck size={18} />
+            <span style={{ fontWeight: 700, fontFamily: 'var(--font-display)' }}>
+              Digital Transcript System
+            </span>
+          </div>
+          <div className="vt-landing-footer-tagline">Secure. Verify. Trust.</div>
+          <div className="vt-landing-footer-links">
+            <a href="/verify#help-section">Help</a>
+            <span>|</span>
+            <a href="/verify#why-choose-us">Privacy Policy</a>
+            <span>|</span>
+            <Link to="/login">Staff &amp; Student Login</Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 };
