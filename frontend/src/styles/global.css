@@ -13,6 +13,7 @@ body {
   background-color: var(--color-background);
   color: var(--color-on-background);
   font-family: var(--font-body);
+  font-optical-sizing: auto;
   font-size: 14px;
   line-height: 20px;
   -webkit-font-smoothing: antialiased;

@@ -236,7 +236,7 @@ export const HodDashboard: React.FC = () => {
                     <div className="pt-cert-watermark">DRAFT — PENDING APPROVAL</div>
 
                     <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 700, fontSize: 22, color: '#6d4120' }}>
+                      <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 22, color: '#6d4120' }}>
                         DT
                       </div>
                       <div style={{ fontWeight: 800, fontSize: 12.5, letterSpacing: 0.4 }}>

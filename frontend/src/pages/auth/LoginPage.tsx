@@ -104,7 +104,7 @@ export const LoginPage: React.FC = () => {
             <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
               <div
                 style={{
-                  fontFamily: "'Playfair Display', Georgia, serif",
+                  fontFamily: 'var(--font-display)',
                   fontSize: 40,
                   fontWeight: 700,
                   lineHeight: 1,
@@ -116,7 +116,7 @@ export const LoginPage: React.FC = () => {
               </div>
               <h2
                 style={{
-                  fontFamily: "'Playfair Display', Georgia, serif",
+                  fontFamily: 'var(--font-display)',
                   fontSize: 23,
                   fontWeight: 700,
                   color: '#2c1a0e',

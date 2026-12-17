@@ -254,7 +254,7 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
                   <div>
                     <div
                       style={{
-                        fontFamily: "'Playfair Display', Georgia, serif",
+                        fontFamily: 'var(--font-display)',
                         fontStyle: 'italic',
                         fontSize: 22,
                         color: '#2c1a0e',
