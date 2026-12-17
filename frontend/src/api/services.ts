@@ -330,24 +330,49 @@ export const verificationService = {
   async verifyById(verificationId: string): Promise<VerificationResult> {
     if (USE_MOCK_API) {
       await delay();
-      const match = MOCK_TRANSCRIPTS.find((t) => t.verification_id === verificationId.trim());
+      const trimmed = verificationId.trim();
+      const match =
+        MOCK_TRANSCRIPTS.find((t) => t.verification_id === trimmed) ||
+        (trimmed === '8f72a91c-4d3e-4b9a-9c12-71a0e8b34f11' ? MOCK_TRANSCRIPTS[0] : undefined);
+
+      if (trimmed.toLowerCase().includes('tamper') || trimmed.toLowerCase().includes('invalid')) {
+        return {
+          status: 'INVALID',
+          verification_id: '8f72a91c-466e-4374-1c3a-487b2b661793',
+          transcript_ref: 'TRX-2026-0412',
+          reported_filename: 'Transcript_Samuel_Okon.pdf',
+          student_name: 'Samuel E. Okon',
+          matric_number: 'MAT/2021/0412',
+          programme: 'Bachelor of Science (B.Sc.) in Software Engineering',
+          signature_valid: false,
+          document_hash_match: false,
+          message: 'The cryptographic signature is broken or post-signing alterations were detected.',
+        };
+      }
+
       if (!match) {
         return {
           status: 'NOT_FOUND',
-          message: 'No transcript record matches the provided Verification ID.',
+          verification_id: trimmed,
+          message: 'No transcript record matches the provided Verification ID in the institutional registry.',
         };
       }
       if (match.status === 'REVOKED') {
         return {
           status: 'REVOKED',
           verification_id: match.verification_id,
-          institution: 'University Registry',
+          transcript_ref: match.reference_code,
+          institution: 'University Academic Registry',
           student_name: match.student_name,
           matric_number: match.matric_number,
           programme: match.programme,
+          faculty: 'Faculty of Engineering & Technology',
+          department: match.department,
           issued_at: match.issued_at,
           revoked_at: match.revoked_at,
           revocation_reason: match.revocation_reason,
+          signature_valid: false,
+          document_hash_match: false,
           message: 'This transcript was previously issued and has been officially revoked.',
         };
       }
@@ -355,19 +380,27 @@ export const verificationService = {
         return {
           status: 'PENDING',
           verification_id: match.verification_id,
+          transcript_ref: match.reference_code,
           message: 'A record exists but has not completed official issuance.',
         };
       }
       return {
         status: 'VALID',
         verification_id: match.verification_id,
-        institution: 'University Registry',
+        transcript_ref: match.reference_code,
+        institution: 'University Academic Registry',
         student_name: match.student_name,
         matric_number: match.matric_number,
         programme: match.programme,
+        faculty: 'Faculty of Engineering & Technology',
+        department: match.department,
         award_class: 'First Class Honours',
+        graduation_date: '2026-11-18T00:00:00Z',
         issued_at: match.issued_at,
-        message: 'This transcript record is authentic and currently valid. Upload the PDF file to verify document-level cryptographic integrity.',
+        signature_valid: true,
+        document_hash_match: true,
+        certificate_issuer: 'University Academic Registry CA (Authorized)',
+        message: 'This document has been cryptographically validated against the university registry and is genuine and unaltered.',
       };
     }
     return apiRequest<VerificationResult>(`/verify/${encodeURIComponent(verificationId.trim())}/`, {
@@ -378,18 +411,20 @@ export const verificationService = {
   async verifyDocument(file: File, verificationId?: string): Promise<VerificationResult> {
     if (USE_MOCK_API) {
       await delay(350);
-      if (!file.name.toLowerCase().endsWith('.pdf')) {
+      if (
+        !file.name.toLowerCase().endsWith('.pdf') ||
+        file.name.toLowerCase().includes('tamper') ||
+        file.name.toLowerCase().includes('fake') ||
+        file.name.toLowerCase().includes('invalid')
+      ) {
         return {
           status: 'INVALID',
-          signature_valid: false,
-          document_hash_match: false,
-          message: 'Submitted file is not a valid PDF document.',
-        };
-      }
-      if (file.name.toLowerCase().includes('tamper') || file.name.toLowerCase().includes('fake')) {
-        return {
-          status: 'INVALID',
-          verification_id: verificationId || undefined,
+          verification_id: verificationId || '8f72a91c-466e-4374-1c3a-487b2b661793',
+          transcript_ref: 'TRX-2026-0412',
+          reported_filename: file.name,
+          student_name: 'Samuel E. Okon',
+          matric_number: 'MAT/2021/0412',
+          programme: 'Bachelor of Science (B.Sc.) in Software Engineering',
           signature_valid: false,
           document_hash_match: false,
           message: 'Cryptographic signature validation failed or document content does not match the official issued artefact.',
@@ -397,18 +432,23 @@ export const verificationService = {
       }
       return {
         status: 'VALID',
-        verification_id: verificationId || '8f72a91c-4d3e-4b9a-9c12-71a0e8b34f11',
-        institution: 'University Registry',
-        student_name: 'Tunde Balogun',
-        matric_number: 'CSC/2022/0418',
-        programme: 'B.Sc. Computer Science',
+        verification_id: verificationId || '8f72a91c-466e-4374-1c3a-487b2b661793',
+        transcript_ref: 'TRX-2026-0412',
+        reported_filename: file.name,
+        institution: 'University Academic Registry',
+        student_name: 'Samuel E. Okon',
+        matric_number: 'MAT/2021/0412',
+        programme: 'Bachelor of Science (B.Sc.) in Software Engineering',
+        faculty: 'Faculty of Engineering & Technology',
+        department: 'Software Engineering',
         award_class: 'First Class Honours',
-        issued_at: '2026-12-10T15:10:00Z',
+        graduation_date: '2026-11-18T00:00:00Z',
+        issued_at: '2026-12-14T11:24:00Z',
         signature_valid: true,
         document_hash_match: true,
         certificate_subject: 'CN=University Transcript Authority',
-        certificate_issuer: 'CN=University Institutional Root CA',
-        message: 'This transcript is authentic and currently valid. Embedded PAdES digital signature and SHA-256 fingerprint verified.',
+        certificate_issuer: 'University Academic Registry CA (Authorized)',
+        message: 'This document has been cryptographically validated against the university registry and is genuine and unaltered.',
       };
     }
     const formData = new FormData();

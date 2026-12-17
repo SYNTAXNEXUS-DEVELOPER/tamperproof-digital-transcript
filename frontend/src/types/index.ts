@@ -130,11 +130,16 @@ export interface TranscriptRequest {
 export interface VerificationResult {
   status: VerificationOutcome;
   verification_id?: string;
+  transcript_ref?: string;
+  reported_filename?: string;
   institution?: string;
   student_name?: string;
   matric_number?: string;
   programme?: string;
+  faculty?: string;
+  department?: string;
   award_class?: string;
+  graduation_date?: string;
   issued_at?: string;
   revoked_at?: string;
   revocation_reason?: string;

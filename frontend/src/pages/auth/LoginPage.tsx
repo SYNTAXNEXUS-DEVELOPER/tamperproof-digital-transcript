@@ -133,7 +133,7 @@ export const LoginPage: React.FC = () => {
                   <span>Quick-fill synthetic accounts (any password, 6-digit MFA for staff):</span>
                   <div className="row-center" style={{ gap: 6 }}>
                     {[
-                      { label: 'Student', email: 't.balogun@student.university.edu.ng' },
+                      { label: 'Student', email: 's.okon@student.university.edu.ng' },
                       { label: 'Registry', email: 'registry@university.edu.ng' },
                       { label: 'Exam Officer', email: 'exams@university.edu.ng' },
                       { label: 'HOD', email: 'hod.csc@university.edu.ng' },
