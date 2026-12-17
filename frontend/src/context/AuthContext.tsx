@@ -6,7 +6,7 @@ import type { LoginResponse, User } from '../types';
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<LoginResponse>;
+  login: (identifier: string, password: string, remember?: boolean) => Promise<LoginResponse>;
   verifyMfa: (mfaSessionToken: string, code: string) => Promise<LoginResponse>;
   logout: () => void;
 }
@@ -16,6 +16,8 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const [remember, setRemember] = useState(true);
 
   useEffect(() => {
     const { access } = getStoredTokens();
@@ -30,10 +32,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .finally(() => setLoading(false));
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const res = await authService.login(email, password);
+  const login = useCallback(async (identifier: string, password: string, rememberMe = true) => {
+    setRemember(rememberMe);
+    const res = await authService.login(identifier, password);
     if (!res.mfa_required && res.tokens && res.user) {
-      setStoredTokens(res.tokens.access, res.tokens.refresh);
+      setStoredTokens(res.tokens.access, res.tokens.refresh, rememberMe);
       setUser(res.user);
     }
     return res;
@@ -42,11 +45,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const verifyMfa = useCallback(async (mfaSessionToken: string, code: string) => {
     const res = await authService.verifyMfa(mfaSessionToken, code);
     if (res.tokens && res.user) {
-      setStoredTokens(res.tokens.access, res.tokens.refresh);
+      setStoredTokens(res.tokens.access, res.tokens.refresh, remember);
       setUser(res.user);
     }
     return res;
-  }, []);
+  }, [remember]);
 
   const logout = useCallback(() => {
     clearStoredTokens();

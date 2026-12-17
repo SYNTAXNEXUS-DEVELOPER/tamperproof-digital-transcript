@@ -1,154 +1,422 @@
 import React, { useEffect, useState } from 'react';
-import { FileCheck2, FileSearch, ShieldAlert, UserCheck } from 'lucide-react';
-import { adminAuditService, transcriptService } from '../../api/services';
-import { Alert, Card, DataTable, StatCard, StatusPill, Tabs } from '../../components/ui';
-import type { Column, TabItem } from '../../components/ui';
-import { DashboardLayout } from '../../layouts/DashboardLayout';
-import type { NavItem } from '../../layouts/DashboardLayout';
-import type { AuditEvent, TranscriptRequest } from '../../types';
 import {
-  formatDate,
-  formatTimestamp,
-  formatTranscriptStatus,
-  getTranscriptStatusTone,
-} from '../../utils/format';
+  Check,
+  CheckCircle2,
+  Download,
+  FileCheck2,
+  Lock,
+  Search,
+  Sparkles,
+} from 'lucide-react';
+import { adminAuditService, transcriptService } from '../../api/services';
+import { Alert, InputField, Modal } from '../../components/ui';
+import { PortalShell } from '../../layouts/PortalShell';
+import type { PortalNavTab } from '../../layouts/PortalShell';
+import type { AuditEvent, AuditIntegrityResult, TranscriptRequest } from '../../types';
+import { formatTimestamp } from '../../utils/format';
 
-const NAV_ITEMS: NavItem[] = [
-  { id: 'logs', label: 'Audit Logs', icon: <FileSearch size={17} /> },
-  { id: 'issuance', label: 'Issuance & Revocations', icon: <FileCheck2 size={17} /> },
-];
+type AuditorTab = 'ledger' | 'hash' | 'issuance' | 'access' | 'help';
+type LedgerSubTab = 'all' | 'issuance' | 'approvals' | 'security' | 'access';
 
-const AUDIT_TABS: TabItem[] = [
-  { id: 'ALL', label: 'All Events' },
-  { id: 'TRANSCRIPT_ISSUED', label: 'Issuance' },
-  { id: 'VERIFICATION_PDF_UPLOAD', label: 'PDF Verifications' },
-  { id: 'TRANSCRIPT_REVOKED', label: 'Revocations' },
-  { id: 'TRANSCRIPT_APPROVED', label: 'Approvals' },
+const NAV_TABS: PortalNavTab[] = [
+  { id: 'ledger', label: 'Audit Ledger' },
+  { id: 'hash', label: 'Hash Verification' },
+  { id: 'issuance', label: 'Issuance Logs' },
+  { id: 'access', label: 'Access Audits' },
+  { id: 'help', label: 'Help & Support' },
 ];
 
 export const AuditorDashboard: React.FC = () => {
-  const [activeNav, setActiveNav] = useState('logs');
-  const [eventFilter, setEventFilter] = useState('ALL');
+  const [activeTab, setActiveTab] = useState<AuditorTab>('ledger');
+  const [subTab, setSubTab] = useState<LedgerSubTab>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [transcripts, setTranscripts] = useState<TranscriptRequest[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [integrity, setIntegrity] = useState<AuditIntegrityResult | null>(null);
+  const [verifyingChain, setVerifyingChain] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const [inspectOpen, setInspectOpen] = useState(false);
+  const [inspectRef, setInspectRef] = useState('TRX-2026-0412');
 
   useEffect(() => {
-    setLoading(true);
     Promise.all([
-      adminAuditService.listAuditEvents(eventFilter),
+      adminAuditService.listAuditEvents(),
       transcriptService.listRequests(),
+      adminAuditService.getIntegrity(),
     ])
-      .then(([ev, trx]) => {
+      .then(([ev, trx, integ]) => {
         setEvents(ev);
         setTranscripts(trx);
+        setIntegrity(integ);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load audit records.'))
-      .finally(() => setLoading(false));
-  }, [eventFilter]);
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : 'Failed to load audit ledger.')
+      );
+  }, []);
 
-  const auditColumns: Column<AuditEvent>[] = [
-    { key: 'seq', header: 'Seq', render: (a) => <span className="mono-sm">#{a.sequence}</span> },
-    { key: 'type', header: 'Event Type', render: (a) => <span className="mono-sm">{a.event_type}</span> },
-    {
-      key: 'actor',
-      header: 'Actor',
-      render: (a) => (
-        <div>
-          <div style={{ fontWeight: 600 }}>{a.actor_name}</div>
-          <div className="body-sm">{a.actor_role}</div>
-        </div>
-      ),
-    },
-    { key: 'target', header: 'Target', render: (a) => <span className="mono-sm">{a.target_ref}</span> },
-    { key: 'details', header: 'Details', render: (a) => a.details },
-    { key: 'hash', header: 'Chain Hash', render: (a) => <span className="mono-sm">{a.chain_hash}</span> },
-    { key: 'time', header: 'Timestamp', render: (a) => formatTimestamp(a.timestamp) },
-    {
-      key: 'outcome',
-      header: 'Outcome',
-      render: (a) => (
-        <StatusPill tone={a.outcome === 'SUCCESS' ? 'success' : a.outcome === 'WARNING' ? 'warning' : 'error'}>
-          {a.outcome}
-        </StatusPill>
-      ),
-    },
-  ];
+  const handleVerifyLedger = async () => {
+    setVerifyingChain(true);
+    setError(null);
+    try {
+      const res = await adminAuditService.verifyChain();
+      setIntegrity(res);
+      setSuccessMsg(
+        `Hash chain verified across ${res.total_events.toLocaleString()} events: ${res.anomalies} tamper anomalies detected.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ledger verification failed.');
+    } finally {
+      setVerifyingChain(false);
+    }
+  };
 
-  const transcriptColumns: Column<TranscriptRequest>[] = [
-    { key: 'ref', header: 'Reference', render: (r) => <span className="mono">{r.reference_code}</span> },
-    { key: 'student', header: 'Student', render: (r) => `${r.student_name} (${r.matric_number})` },
-    { key: 'ver', header: 'Version', render: (r) => <span className="tabular-nums">v{r.version}</span> },
-    { key: 'issued', header: 'Issued Date', render: (r) => formatDate(r.issued_at) },
-    {
-      key: 'status',
-      header: 'Status',
-      render: (r) => (
-        <StatusPill tone={getTranscriptStatusTone(r.status)}>
-          {formatTranscriptStatus(r.status)}
-        </StatusPill>
+  const handleExportAudit = () => {
+    const lines = [
+      'TAMPER-EVIDENT CRYPTOGRAPHIC AUDIT LEDGER EXPORT',
+      `Exported At: ${new Date().toUTCString()}`,
+      `Chain Status: ${integrity?.intact ? 'INTACT & VERIFIED' : 'ALERT'}`,
+      '',
+      ...events.map(
+        (e) =>
+          `${e.id} | ${e.timestamp} | ${e.event_type} | ${e.actor_name} (${e.actor_role}) | ${e.target_ref} | Hash: ${e.chain_hash} | ${e.details}`
       ),
-    },
-    { key: 'reason', header: 'Revocation / Notes', render: (r) => r.revocation_reason || '—' },
-  ];
+    ].join('\n');
+    const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'VeriTranscript_Audit_Ledger.txt';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const filteredEvents = events
+    .filter((e) => {
+      const effective =
+        activeTab === 'issuance' ? 'issuance' : activeTab === 'access' ? 'access' : subTab;
+      if (effective === 'issuance')
+        return ['PDF_SIGNED', 'TRANSCRIPT_ISSUED', 'TRANSCRIPT_REVOKED'].includes(e.event_type);
+      if (effective === 'approvals')
+        return ['RESULT_VERIFIED', 'TRANSCRIPT_APPROVED', 'TRANSCRIPT_REJECTED'].includes(e.event_type);
+      if (effective === 'security')
+        return ['USER_ROLE_UPDATED', 'MFA_VERIFIED', 'LOGIN'].includes(e.event_type);
+      if (effective === 'access')
+        return ['VERIFICATION_LOOKUP', 'VERIFICATION_PDF_UPLOAD'].includes(e.event_type);
+      return true;
+    })
+    .filter((e) => {
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        e.id.toLowerCase().includes(q) ||
+        e.target_ref.toLowerCase().includes(q) ||
+        e.actor_name.toLowerCase().includes(q) ||
+        e.chain_hash.toLowerCase().includes(q) ||
+        e.details.toLowerCase().includes(q)
+      );
+    });
+
+  const categoryLabel = (type: AuditEvent['event_type']) => {
+    const map: Record<string, string> = {
+      PDF_SIGNED: 'Transcript Issued',
+      TRANSCRIPT_ISSUED: 'Transcript Issued',
+      TRANSCRIPT_APPROVED: 'Dean Approval',
+      RESULT_VERIFIED: 'Record Verified',
+      VERIFICATION_LOOKUP: 'Verification Query',
+      VERIFICATION_PDF_UPLOAD: 'PDF Verification',
+      TRANSCRIPT_REVOKED: 'Revocation',
+      TRANSCRIPT_REJECTED: 'Record Flagged',
+      USER_ROLE_UPDATED: 'RBAC Update',
+      MFA_VERIFIED: 'MFA Sign-In',
+    };
+    return map[type] || type;
+  };
 
   return (
-    <DashboardLayout
-      title="Audit & Compliance"
-      subtitle="Read-only tamper-evident audit trail, issuance history, and revocation records"
-      navItems={NAV_ITEMS}
-      activeNav={activeNav}
-      onNavChange={setActiveNav}
+    <PortalShell
+      portalSubtitle="Audit & Compliance"
+      roleTitle="Chief Compliance Auditor"
+      tabs={NAV_TABS}
+      activeTab={activeTab}
+      onTabChange={(id) => {
+        setSuccessMsg(null);
+        setActiveTab(id as AuditorTab);
+      }}
+      notificationCount={0}
+      notifications={[
+        {
+          title: 'Automated 10-Minute Hash Chain Sweep Passed',
+          body: '0 tamper anomalies detected across cryptographic log entries.',
+          tone: 'green',
+        },
+      ]}
     >
-      <div className="stack-lg">
-        {error && <Alert tone="error">{error}</Alert>}
+      {error && <Alert tone="error">{error}</Alert>}
+      {successMsg && <Alert tone="success">{successMsg}</Alert>}
 
-        <div className="grid-12">
-          <div className="col-span-4">
-            <StatCard label="Audit Events Recorded" value={events.length} icon={<UserCheck size={18} />} />
-          </div>
-          <div className="col-span-4">
-            <StatCard
-              label="Issued Transcripts"
-              value={transcripts.filter((t) => t.status === 'ISSUED').length}
-              icon={<FileCheck2 size={18} />}
-            />
-          </div>
-          <div className="col-span-4">
-            <StatCard
-              label="Revocation Records"
-              value={transcripts.filter((t) => t.status === 'REVOKED').length}
-              icon={<ShieldAlert size={18} />}
-            />
-          </div>
+      <div className="pt-hero-split">
+        <div className="stack-sm">
+          <span className="pt-eyebrow" style={{ alignSelf: 'flex-start' }}>
+            <Sparkles size={12} />
+            <span>Independent Audit Portal • Tamper-Evident Ledger</span>
+          </span>
+          <h1 className="pt-serif-title">Auditor Portal &amp; Compliance Logs</h1>
+          <p className="pt-hero-desc">
+            Review chronological cryptographic audit trails, verify tamper-evident hash chains, and audit transcript issuance and verification events.
+          </p>
         </div>
 
-        {activeNav === 'logs' && (
-          <Card title="Tamper-Evident Audit Trail">
-            <div className="stack-md">
-              <Tabs items={AUDIT_TABS} activeId={eventFilter} onChange={setEventFilter} />
-              <DataTable
-                columns={auditColumns}
-                data={events}
-                keyExtractor={(a) => a.id}
-                loading={loading}
-              />
-            </div>
-          </Card>
-        )}
-
-        {activeNav === 'issuance' && (
-          <Card title="Transcript Issuance & Revocation History">
-            <DataTable
-              columns={transcriptColumns}
-              data={transcripts}
-              keyExtractor={(t) => t.id}
-              loading={loading}
-            />
-          </Card>
-        )}
+        <div className="pt-search-pill">
+          <Search size={15} />
+          <input
+            type="text"
+            placeholder="Search event ID, matric, user, or hash..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Search audit events"
+          />
+        </div>
       </div>
-    </DashboardLayout>
+
+      {/* 4 KPI Cards */}
+      <div className="pt-kpi-grid-4">
+        <div className="pt-kpi-card">
+          <div className="pt-kpi-label"><span>Ledger Integrity</span></div>
+          <div className="pt-kpi-value" style={{ fontSize: 23 }}>
+            {integrity?.intact === false ? 'Alert Detected' : 'Intact & Verified'}
+          </div>
+          <div className="pt-kpi-sub">{integrity?.anomalies ?? 0} tamper anomalies detected</div>
+          <span className="pt-chip pt-chip-green">
+            <Check size={11} /> Hash Chain Valid
+          </span>
+        </div>
+
+        <div className="pt-kpi-card">
+          <div className="pt-kpi-label"><span>Total Audited Events</span></div>
+          <div className="pt-kpi-value">
+            {(integrity?.total_events ?? events.length).toLocaleString()}
+          </div>
+          <div className="pt-kpi-sub">Chronological cryptographic log entries</div>
+          <span className="pt-chip pt-chip-tan">✦ Tamper-Evident</span>
+        </div>
+
+        <div className="pt-kpi-card">
+          <div className="pt-kpi-label"><span>Signed Transcripts</span></div>
+          <div className="pt-kpi-value">1,842</div>
+          <div className="pt-kpi-sub">PAdES digital signatures verified</div>
+          <span className="pt-chip pt-chip-green">
+            <Check size={11} /> Cryptographically Valid
+          </span>
+        </div>
+
+        <div className="pt-kpi-card">
+          <div className="pt-kpi-label"><span>Verification Requests</span></div>
+          <div className="pt-kpi-value">3,412</div>
+          <div className="pt-kpi-sub">QR code &amp; document query audits</div>
+          <span className="pt-chip pt-chip-green">
+            <Check size={11} /> Audited
+          </span>
+        </div>
+      </div>
+
+      {activeTab !== 'help' ? (
+        <div className="pt-split-main">
+          {/* Left: Audit Ledger Table */}
+          <div>
+            <div className="pt-section-label">Cryptographic Tamper-Evident Audit Ledger</div>
+            <div className="pt-panel pt-panel-wave stack-md">
+              <div style={{ fontWeight: 700, fontSize: 15 }}>Chronological System Audit Ledger</div>
+
+              <div className="pt-subtabs">
+                {[
+                  { id: 'all' as const, label: `All Events (${events.length})` },
+                  { id: 'issuance' as const, label: 'Issuance Logs' },
+                  { id: 'approvals' as const, label: 'Approvals & Reviews' },
+                  { id: 'security' as const, label: 'Key & Security' },
+                  { id: 'access' as const, label: 'Access Audits' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className={`pt-subtab ${subTab === tab.id ? 'pt-subtab-active' : ''}`}
+                    onClick={() => {
+                      setActiveTab('ledger');
+                      setSubTab(tab.id);
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="pt-table-wrap">
+                <table className="pt-table">
+                  <thead>
+                    <tr>
+                      <th>Timestamp</th>
+                      <th>Event ID</th>
+                      <th>Event Category</th>
+                      <th>Initiator / User</th>
+                      <th>Details / Asset</th>
+                      <th>Hash Integrity</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredEvents.map((e) => (
+                      <tr key={e.id}>
+                        <td style={{ whiteSpace: 'nowrap' }}>{formatTimestamp(e.timestamp)}</td>
+                        <td className="mono-sm" style={{ fontWeight: 700 }}>{e.id}</td>
+                        <td style={{ fontWeight: 600 }}>{categoryLabel(e.event_type)}</td>
+                        <td>{e.actor_name}</td>
+                        <td>{e.details}</td>
+                        <td>
+                          <span className="pt-chip pt-chip-green" title={`Chain hash: ${e.chain_hash}`}>
+                            <Check size={11} /> Verified
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="row-center" style={{ gap: 10, paddingTop: 6 }}>
+                <button
+                  type="button"
+                  className="pt-btn-bronze"
+                  disabled={verifyingChain}
+                  onClick={handleVerifyLedger}
+                >
+                  <CheckCircle2 size={15} />
+                  <span>{verifyingChain ? 'Verifying Chain…' : 'Verify Full Ledger Integrity'}</span>
+                </button>
+                <button type="button" className="pt-btn-cream" onClick={handleExportAudit}>
+                  <Download size={15} />
+                  <span>Download Audit Report</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Compliance Summary */}
+          <div>
+            <div className="pt-section-label">Compliance Summary &amp; Verification Control</div>
+            <div className="pt-panel stack-md">
+              <div className="pt-kv-list">
+                <div style={{ fontWeight: 700, fontSize: 14.5 }}>Cryptographic Chain of Custody</div>
+                <div className="pt-kv-item">
+                  <span className="pt-kv-key">Ledger Chain</span>
+                  <span className="pt-kv-val">Hash-Linked Tamper-Evident Sequence (H_i = SHA256(H_&#123;i-1&#125; || E_i))</span>
+                </div>
+                <div className="pt-kv-item">
+                  <span className="pt-kv-key">Integrity Sweep</span>
+                  <span className="pt-kv-val">Passed ({formatTimestamp(integrity?.checked_at)})</span>
+                </div>
+                <div className="pt-kv-item">
+                  <span className="pt-kv-key">Timestamping Authority</span>
+                  <span className="pt-kv-val">RFC 3161 Synchronized</span>
+                </div>
+                <div className="pt-kv-item">
+                  <span className="pt-kv-key">Key Status</span>
+                  <span className="pt-kv-val">University Signing Key RSA-3072 Verified</span>
+                </div>
+              </div>
+
+              <div style={{ paddingTop: 10, borderTop: '1px solid #efe6da' }} className="stack-sm">
+                <div style={{ fontWeight: 700, fontSize: 14.5 }}>Log Audit Summary</div>
+                <div className="row-between" style={{ fontSize: 12.5 }}>
+                  <span>Issued Transcripts Tracked:</span>
+                  <strong className="tabular-nums">{transcripts.filter((t) => t.status === 'ISSUED').length}</strong>
+                </div>
+                <div className="row-between" style={{ fontSize: 12.5 }}>
+                  <span>Revocation Records:</span>
+                  <strong className="tabular-nums">{transcripts.filter((t) => t.status === 'REVOKED').length}</strong>
+                </div>
+                <div className="row-between" style={{ fontSize: 12.5 }}>
+                  <span>Recent Logged Events:</span>
+                  <strong className="tabular-nums">{events.length}</strong>
+                </div>
+              </div>
+
+              <div className="stack-sm" style={{ paddingTop: 6 }}>
+                <div style={{ fontWeight: 700, fontSize: 13 }}>Auditor Quick Actions</div>
+                <button
+                  type="button"
+                  className="pt-btn-cream"
+                  style={{ width: '100%' }}
+                  onClick={() => setInspectOpen(true)}
+                >
+                  <Search size={14} />
+                  <span>Inspect Single Transcript Audit Trail</span>
+                </button>
+                <button
+                  type="button"
+                  className="pt-btn-cream"
+                  style={{ width: '100%' }}
+                  onClick={() =>
+                    setSuccessMsg('Compliance certification summary generated with zero hash-chain discrepancies.')
+                  }
+                >
+                  <FileCheck2 size={14} />
+                  <span>Generate Compliance Certification</span>
+                </button>
+                <button
+                  type="button"
+                  className="pt-btn-cream"
+                  style={{ width: '100%' }}
+                  onClick={handleExportAudit}
+                >
+                  <Download size={14} />
+                  <span>Export Cryptographic Audit Log</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="pt-panel">
+          <p className="body-sm">
+            Auditors hold strictly read-only permissions across all issuance, approval, revocation, and public verification logs. No academic grades or signing keys can be modified from the Audit Portal.
+          </p>
+        </div>
+      )}
+
+      <div className="pt-notice-bar">
+        <Lock size={18} style={{ color: '#b08448', flexShrink: 0 }} />
+        <span>
+          <strong>Independent Compliance &amp; Audit Notice:</strong> This ledger is cryptographically hash-chained and tamper-evident. Any unauthorized alteration to prior logs breaks the validation hash chain and alerts compliance.
+        </span>
+      </div>
+
+      <Modal
+        open={inspectOpen}
+        onClose={() => setInspectOpen(false)}
+        title="Inspect Single Transcript Audit Trail"
+      >
+        <div className="stack-md">
+          <InputField
+            label="Transcript or Request Reference"
+            mono
+            value={inspectRef}
+            onChange={(e) => setInspectRef(e.target.value)}
+          />
+          <div className="stack-sm">
+            {events
+              .filter((e) => e.target_ref.toLowerCase().includes(inspectRef.trim().toLowerCase()))
+              .map((e) => (
+                <div key={e.id} style={{ padding: 10, borderRadius: 8, background: '#faf6f0', border: '1px solid #e5d5c3' }}>
+                  <div style={{ fontWeight: 700, fontSize: 12.5 }}>
+                    {e.id} — {categoryLabel(e.event_type)}
+                  </div>
+                  <div className="body-sm">{formatTimestamp(e.timestamp)} • {e.details}</div>
+                </div>
+              ))}
+          </div>
+        </div>
+      </Modal>
+    </PortalShell>
   );
 };

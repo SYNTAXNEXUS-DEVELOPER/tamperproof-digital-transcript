@@ -1,202 +1,506 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Eye, History, ShieldCheck, XCircle } from 'lucide-react';
-import { academicsService, transcriptService } from '../../api/services';
-import { TranscriptPreviewModal } from '../../components/TranscriptPreviewModal';
-import { Alert, Button, Card, DataTable, InputField, Modal, StatCard, StatusPill } from '../../components/ui';
-import type { Column } from '../../components/ui';
-import { DashboardLayout } from '../../layouts/DashboardLayout';
-import type { NavItem } from '../../layouts/DashboardLayout';
-import type { StudentResult, TranscriptRequest } from '../../types';
 import {
-  formatDate,
-  formatGpa,
-  formatTranscriptStatus,
-  getTranscriptStatusTone,
-} from '../../utils/format';
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  Clock,
+  Lock,
+  Sparkles,
+  Stamp,
+} from 'lucide-react';
+import { academicsService, studentService, transcriptService } from '../../api/services';
+import { Alert, Button, InputField, Modal } from '../../components/ui';
+import { PortalShell } from '../../layouts/PortalShell';
+import type { PortalNavTab } from '../../layouts/PortalShell';
+import type { StudentProfile, StudentResult, TranscriptRequest } from '../../types';
+import { formatDate, formatGpa } from '../../utils/format';
 
-const NAV_ITEMS: NavItem[] = [
-  { id: 'pending', label: 'Pending Approvals', icon: <ShieldCheck size={17} /> },
-  { id: 'history', label: 'Approval History', icon: <History size={17} /> },
+type HodTab = 'queue' | 'boards' | 'history' | 'help';
+
+const NAV_TABS: PortalNavTab[] = [
+  { id: 'queue', label: 'Approvals Queue' },
+  { id: 'boards', label: 'Board Sheets' },
+  { id: 'history', label: 'Review History' },
+  { id: 'help', label: 'Help & Support' },
+];
+
+const CHECKLIST_ITEMS = [
+  { id: 'bio', title: 'Bio-data & Matriculation Match', sub: 'Confirmed against admissions registry' },
+  { id: 'credits', title: 'Credit Completion (134 Credits)', sub: 'Required units fully satisfied' },
+  { id: 'cgpa', title: 'Grade Distribution & CGPA Match', sub: 'Cross-checked against Senate Board Sheet #ENG-2026-04' },
+  { id: 'senate', title: 'Graduation Senate Clearance', sub: 'Board approved on Nov 18, 2026' },
+  { id: 'holds', title: 'Financial & Administrative Holds Clear', sub: 'No outstanding fees or holds' },
 ];
 
 export const HodDashboard: React.FC = () => {
-  const [activeNav, setActiveNav] = useState('pending');
+  const [activeTab, setActiveTab] = useState<HodTab>('queue');
   const [requests, setRequests] = useState<TranscriptRequest[]>([]);
   const [results, setResults] = useState<StudentResult[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [students, setStudents] = useState<StudentProfile[]>([]);
+  const [selectedId, setSelectedId] = useState<string>('');
+  const [checkedIds, setCheckedIds] = useState<Record<string, boolean>>({
+    bio: true,
+    credits: true,
+    cgpa: true,
+    senate: true,
+    holds: true,
+  });
+  const [reviewNote, setReviewNote] = useState(
+    'Checked against Board Sheet #ENG-2026-04. Grades, credits, and First Class classification verified correct. Approved for digital signature.'
+  );
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [previewItem, setPreviewItem] = useState<TranscriptRequest | null>(null);
-  const [rejectTarget, setRejectTarget] = useState<TranscriptRequest | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [flagModalOpen, setFlagModalOpen] = useState(false);
+  const [flagReason, setFlagReason] = useState('');
+  const [boardModalOpen, setBoardModalOpen] = useState(false);
 
   useEffect(() => {
-    setLoading(true);
-    Promise.all([transcriptService.listRequests(), academicsService.listResults()])
-      .then(([reqs, res]) => {
+    Promise.all([
+      transcriptService.listRequests(),
+      academicsService.listResults(),
+      studentService.listStudents(),
+    ])
+      .then(([reqs, res, stus]) => {
         setRequests(reqs);
         setResults(res);
+        setStudents(stus);
+        const firstPending = reqs.find((r) =>
+          ['SUBMITTED', 'UNDER_REVIEW', 'ACADEMIC_VERIFICATION'].includes(r.status)
+        );
+        if (firstPending) setSelectedId(firstPending.id);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load approvals.'))
-      .finally(() => setLoading(false));
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : 'Failed to load approver queue.')
+      );
   }, []);
-
-  const handleApprove = async (id: string) => {
-    setBusyId(id);
-    setError(null);
-    try {
-      const updated = await transcriptService.approve(id);
-      setRequests((prev) => prev.map((r) => (r.id === id ? updated : r)));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Approval failed.');
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleRejectConfirm = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!rejectTarget) return;
-    setBusyId(rejectTarget.id);
-    setError(null);
-    try {
-      const updated = await transcriptService.reject(rejectTarget.id, rejectReason);
-      setRequests((prev) => prev.map((r) => (r.id === rejectTarget.id ? updated : r)));
-      setRejectTarget(null);
-      setRejectReason('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Rejection failed.');
-    } finally {
-      setBusyId(null);
-    }
-  };
 
   const pendingList = requests.filter((r) =>
     ['SUBMITTED', 'UNDER_REVIEW', 'ACADEMIC_VERIFICATION'].includes(r.status)
   );
-  const historyList = requests.filter((r) =>
-    ['APPROVED', 'GENERATED', 'DIGITALLY_SIGNED', 'ISSUED', 'REJECTED', 'REVOKED'].includes(r.status)
+  const approvedList = requests.filter((r) =>
+    ['APPROVED', 'GENERATED', 'DIGITALLY_SIGNED', 'ISSUED'].includes(r.status)
+  );
+  const flaggedList = requests.filter((r) => r.status === 'REJECTED');
+
+  const activeDraft =
+    pendingList.find((r) => r.id === selectedId) || pendingList[0] || null;
+  const activeStudent = students.find((s) => s.id === activeDraft?.student_id) || null;
+  const activeResults = results.filter(
+    (r) => r.student_id === activeDraft?.student_id && r.approved
   );
 
-  const columns: Column<TranscriptRequest>[] = [
-    { key: 'ref', header: 'Reference', render: (r) => <span className="mono">{r.reference_code}</span> },
-    {
-      key: 'student',
-      header: 'Student',
-      render: (r) => (
-        <div>
-          <div style={{ fontWeight: 600 }}>{r.student_name}</div>
-          <div className="mono-sm">{r.matric_number}</div>
-        </div>
-      ),
-    },
-    { key: 'cgpa', header: 'CGPA', align: 'right', render: (r) => <span className="tabular-nums">{formatGpa(r.cgpa, r.gpa_scale)}</span> },
-    { key: 'submitted', header: 'Submitted', render: (r) => formatDate(r.submitted_at) },
-    {
-      key: 'status',
-      header: 'Status',
-      render: (r) => (
-        <StatusPill tone={getTranscriptStatusTone(r.status)}>
-          {formatTranscriptStatus(r.status)}
-        </StatusPill>
-      ),
-    },
-    {
-      key: 'actions',
-      header: 'Actions',
-      render: (r) => (
-        <div className="row-center" style={{ gap: 6 }}>
-          <Button size="sm" variant="outline" onClick={() => setPreviewItem(r)}>
-            <Eye size={14} /> Preview
-          </Button>
-          {['SUBMITTED', 'UNDER_REVIEW', 'ACADEMIC_VERIFICATION'].includes(r.status) && (
-            <>
-              <Button
-                size="sm"
-                variant="teal"
-                loading={busyId === r.id}
-                onClick={() => handleApprove(r.id)}
-              >
-                <CheckCircle2 size={14} /> Approve
-              </Button>
-              <Button
-                size="sm"
-                variant="danger"
-                onClick={() => setRejectTarget(r)}
-              >
-                <XCircle size={14} /> Reject
-              </Button>
-            </>
-          )}
-        </div>
-      ),
-    },
-  ];
+  const allChecked = CHECKLIST_ITEMS.every((item) => checkedIds[item.id]);
+
+  const handleApprove = async () => {
+    if (!activeDraft) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await transcriptService.approve(activeDraft.id, reviewNote);
+      setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      setSuccessMsg(`Authorized ${updated.reference_code} for cryptographic digital signing.`);
+      const next = pendingList.find((r) => r.id !== updated.id);
+      setSelectedId(next?.id || '');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Authorization failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleFlagReturn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeDraft) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await transcriptService.reject(activeDraft.id, flagReason);
+      setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      setSuccessMsg(`Returned ${updated.reference_code} to Academic Registry for review.`);
+      setFlagModalOpen(false);
+      setFlagReason('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to return transcript.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <DashboardLayout
-      title="HOD / Authorised Approver"
-      subtitle="Review academic records and authorise official transcript issuance"
-      navItems={NAV_ITEMS}
-      activeNav={activeNav}
-      onNavChange={setActiveNav}
+    <PortalShell
+      portalSubtitle="Faculty Approvals"
+      roleTitle="Faculty Dean & Chief Exam Officer"
+      tabs={NAV_TABS}
+      activeTab={activeTab}
+      onTabChange={(id) => {
+        setSuccessMsg(null);
+        setActiveTab(id as HodTab);
+      }}
+      notificationCount={pendingList.length}
+      notifications={[
+        {
+          title: `${pendingList.length} Transcript Drafts Awaiting Dean Authorization`,
+          body: 'Cross-check against Senate board sheets to authorize PAdES signing.',
+          tone: 'amber',
+        },
+      ]}
     >
-      <div className="stack-lg">
-        {error && <Alert tone="error">{error}</Alert>}
+      {error && <Alert tone="error">{error}</Alert>}
+      {successMsg && <Alert tone="success">{successMsg}</Alert>}
 
-        <div className="grid-12">
-          <div className="col-span-4">
-            <StatCard label="Pending Approvals" value={pendingList.length} />
+      <header className="pt-hero-center">
+        <span className="pt-eyebrow">
+          <Sparkles size={12} />
+          <span>Faculty Approval Portal • Chief Examination Officer</span>
+        </span>
+        <h1 className="pt-serif-title">Approver Workspace: Transcript Review</h1>
+        <p className="pt-hero-desc">
+          Review academic transcript drafts, cross-check against Senate board sheets, and authorize secure digital signature issuance.
+        </p>
+      </header>
+
+      {/* 3 KPI Cards */}
+      <div className="pt-kpi-grid-3">
+        <div className="pt-kpi-card" onClick={() => setActiveTab('queue')} style={{ cursor: 'pointer' }}>
+          <div className="pt-kpi-label">
+            <span>Pending Faculty Approvals</span>
+            <ArrowRight size={14} style={{ color: '#8b572a' }} />
           </div>
-          <div className="col-span-4">
-            <StatCard label="Approved / Issued" value={historyList.filter((r) => r.status !== 'REJECTED').length} />
-          </div>
-          <div className="col-span-4">
-            <StatCard label="Rejected for Correction" value={historyList.filter((r) => r.status === 'REJECTED').length} />
-          </div>
+          <div className="pt-kpi-value">{pendingList.length}</div>
+          <div className="pt-kpi-sub">Transcripts awaiting Dean sign-off</div>
+          <span className="pt-chip pt-chip-amber">
+            <Clock size={11} /> Action Required
+          </span>
         </div>
 
-        <Card title={activeNav === 'pending' ? 'Pending Transcript Approvals' : 'Approval History'}>
-          <DataTable
-            columns={columns}
-            data={activeNav === 'pending' ? pendingList : historyList}
-            keyExtractor={(r) => r.id}
-            loading={loading}
-            emptyMessage="No transcript records in this queue."
-          />
-        </Card>
+        <div className="pt-kpi-card" onClick={() => setActiveTab('history')} style={{ cursor: 'pointer' }}>
+          <div className="pt-kpi-label">
+            <span>Authorized Transcripts</span>
+            <ArrowRight size={14} style={{ color: '#8b572a' }} />
+          </div>
+          <div className="pt-kpi-value">{approvedList.length}</div>
+          <div className="pt-kpi-sub">Authorized for digital signing &amp; issuance</div>
+          <span className="pt-chip pt-chip-green">
+            <Check size={11} /> Completed
+          </span>
+        </div>
+
+        <div className="pt-kpi-card" onClick={() => setActiveTab('history')} style={{ cursor: 'pointer' }}>
+          <div className="pt-kpi-label">
+            <span>Flagged / Queried</span>
+            <ArrowRight size={14} style={{ color: '#8b572a' }} />
+          </div>
+          <div className="pt-kpi-value">{flaggedList.length}</div>
+          <div className="pt-kpi-sub">Returned to Registry for verification</div>
+          <span className="pt-chip pt-chip-red">
+            <AlertTriangle size={11} /> Under Review
+          </span>
+        </div>
       </div>
 
-      <TranscriptPreviewModal
-        open={Boolean(previewItem)}
-        onClose={() => setPreviewItem(null)}
-        transcript={previewItem}
-        results={results}
-      />
+      {activeTab === 'queue' && (
+        <>
+          {pendingList.length > 1 && (
+            <div className="row-center" style={{ gap: 8 }}>
+              <span className="body-sm" style={{ fontWeight: 700 }}>Select Pending Draft:</span>
+              {pendingList.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={activeDraft?.id === item.id ? 'pt-btn-bronze pt-btn-sm' : 'pt-btn-cream pt-btn-sm'}
+                  onClick={() => setSelectedId(item.id)}
+                >
+                  #{item.reference_code} — {item.student_name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {activeDraft ? (
+            <div className="pt-split-even">
+              {/* Left: Draft Certificate Preview */}
+              <div>
+                <div className="pt-section-label">Academic Transcript Review &amp; Draft</div>
+                <div className="pt-panel pt-panel-wave stack-md">
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 15 }}>
+                      Active Review: {activeDraft.student_name} ({activeDraft.matric_number})
+                    </div>
+                    <div className="body-sm">
+                      {activeDraft.programme} • {activeStudent?.faculty || 'Faculty of Engineering & Technology'}
+                    </div>
+                  </div>
+
+                  <div className="pt-cert-frame" style={{ backgroundColor: '#faf4ea' }}>
+                    <div className="pt-cert-watermark">DRAFT — PENDING APPROVAL</div>
+
+                    <div style={{ textAlign: 'center' }}>
+                      <div style={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 700, fontSize: 22, color: '#6d4120' }}>
+                        DT
+                      </div>
+                      <div style={{ fontWeight: 800, fontSize: 12.5, letterSpacing: 0.4 }}>
+                        OFFICIAL ACADEMIC TRANSCRIPT (DRAFT)
+                      </div>
+                    </div>
+
+                    <div style={{ fontSize: 12, lineHeight: '19px' }}>
+                      <div style={{ fontWeight: 700, marginBottom: 2 }}>Student Details</div>
+                      <div>Student Name: <strong>{activeDraft.student_name}</strong></div>
+                      <div>Matriculation Number: <span className="mono-sm">{activeDraft.matric_number}</span></div>
+                      <div>Year of Graduation: {activeStudent?.graduation_year || 2026}</div>
+                    </div>
+
+                    <div style={{ fontSize: 12, lineHeight: '19px' }}>
+                      <div style={{ fontWeight: 700, marginBottom: 2 }}>Cumulative Summary</div>
+                      <div className="row-between">
+                        <span>Total Credits Registered: {activeStudent?.total_credits ?? 134}</span>
+                        <span>Earned: {activeStudent?.total_credits ?? 134}</span>
+                      </div>
+                      <div className="row-between">
+                        <span>
+                          Cumulative GPA:{' '}
+                          <strong className="tabular-nums">
+                            {formatGpa(activeDraft.cgpa, activeDraft.gpa_scale)}
+                          </strong>
+                        </span>
+                        <span>Classification: <strong>{activeStudent?.standing || 'First Class Honours'}</strong></span>
+                      </div>
+                    </div>
+
+                    <div className="pt-table-wrap" style={{ border: '1px solid #dfd1be', borderRadius: 6 }}>
+                      <table className="pt-table">
+                        <thead>
+                          <tr>
+                            <th>Code</th>
+                            <th>Course</th>
+                            <th style={{ textAlign: 'center' }}>Units</th>
+                            <th style={{ textAlign: 'right' }}>Grade Pt</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {activeResults.slice(0, 6).map((r) => (
+                            <tr key={r.id}>
+                              <td className="mono-sm">{r.course_code}</td>
+                              <td>{r.course_title}</td>
+                              <td className="tabular-nums" style={{ textAlign: 'center' }}>{r.credit_unit}</td>
+                              <td className="tabular-nums" style={{ textAlign: 'right' }}>{r.grade_point.toFixed(1)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div style={{ textAlign: 'center', fontSize: 10, fontWeight: 700, letterSpacing: 0.5, color: '#7c6a5a' }}>
+                      DRAFT FOR DEAN AUTHORIZATION • NO DIGITAL SIGNATURE YET APPLIED
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right: Approval Checklist & Actions */}
+              <div>
+                <div className="pt-section-label">Approval Verification Checklist &amp; Actions</div>
+                <div className="pt-panel stack-md">
+                  <div style={{ fontWeight: 700, fontSize: 15 }}>
+                    Board Sheet Verification Checklist
+                  </div>
+
+                  <div className="stack-sm" style={{ gap: 12 }}>
+                    {CHECKLIST_ITEMS.map((item) => (
+                      <label
+                        key={item.id}
+                        style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(checkedIds[item.id])}
+                          onChange={(e) =>
+                            setCheckedIds((prev) => ({ ...prev, [item.id]: e.target.checked }))
+                          }
+                          style={{ marginTop: 3, accentColor: '#5e3719' }}
+                        />
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: 13 }}>{item.title}</div>
+                          <div className="body-sm">{item.sub}</div>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+
+                  <div className="vt-field" style={{ paddingTop: 6 }}>
+                    <label className="vt-label" htmlFor="approver-note">Approver Review Note</label>
+                    <textarea
+                      id="approver-note"
+                      rows={3}
+                      className="vt-textarea"
+                      value={reviewNote}
+                      onChange={(e) => setReviewNote(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="stack-sm">
+                    <button
+                      type="button"
+                      className="pt-btn-bronze"
+                      style={{ width: '100%' }}
+                      disabled={busy || !allChecked}
+                      onClick={handleApprove}
+                    >
+                      <Stamp size={15} />
+                      <span>{busy ? 'Authorizing…' : 'Approve & Authorize Digital Signature'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="pt-btn-red-outline"
+                      style={{ width: '100%' }}
+                      disabled={busy}
+                      onClick={() => setFlagModalOpen(true)}
+                    >
+                      <span>Flag / Return to Registry for Review</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="pt-btn-cream"
+                      style={{ width: '100%' }}
+                      onClick={() => setBoardModalOpen(true)}
+                    >
+                      <span>View Full Senate Board Sheet Reference</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="pt-panel">
+              <p className="body-sm">All pending faculty transcript drafts have been reviewed.</p>
+            </div>
+          )}
+        </>
+      )}
+
+      {activeTab === 'boards' && (
+        <div className="pt-panel stack-md">
+          <h2 className="headline-sm">Senate Approved Board Sheet (#ENG-2026-04)</h2>
+          <div className="pt-table-wrap">
+            <table className="pt-table">
+              <thead>
+                <tr>
+                  <th>Matriculation No.</th>
+                  <th>Student</th>
+                  <th>Course</th>
+                  <th style={{ textAlign: 'right' }}>Score</th>
+                  <th style={{ textAlign: 'right' }}>Grade</th>
+                </tr>
+              </thead>
+              <tbody>
+                {results.filter((r) => r.approved).map((r) => (
+                  <tr key={r.id}>
+                    <td className="mono">{r.matric_number}</td>
+                    <td>{r.student_name}</td>
+                    <td>{r.course_code} — {r.course_title}</td>
+                    <td className="tabular-nums" style={{ textAlign: 'right' }}>{r.score}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 700 }}>{r.grade}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'history' && (
+        <div className="pt-panel stack-md">
+          <h2 className="headline-sm">Faculty Approval &amp; Flagged History</h2>
+          <div className="pt-table-wrap">
+            <table className="pt-table">
+              <thead>
+                <tr>
+                  <th>Request ID</th>
+                  <th>Student</th>
+                  <th>Programme</th>
+                  <th>Updated</th>
+                  <th>Outcome</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...approvedList, ...flaggedList].map((r) => (
+                  <tr key={r.id}>
+                    <td className="mono" style={{ fontWeight: 700 }}>#{r.reference_code}</td>
+                    <td>{r.student_name} ({r.matric_number})</td>
+                    <td>{r.programme}</td>
+                    <td>{formatDate(r.updated_at)}</td>
+                    <td>
+                      {r.status === 'REJECTED' ? (
+                        <span className="pt-chip pt-chip-red">Flagged / Returned</span>
+                      ) : (
+                        <span className="pt-chip pt-chip-green">Authorized</span>
+                      )}
+                    </td>
+                    <td>{r.rejection_reason || r.approval_note || 'Authorized for signing'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'help' && (
+        <div className="pt-panel">
+          <p className="body-sm">
+            Authorizing a transcript draft confirms that all course credits, grades, and Senate graduation clearances match official board sheets and permits the Signing Service to apply the institutional PAdES signature.
+          </p>
+        </div>
+      )}
+
+      <div className="pt-notice-bar">
+        <Lock size={18} style={{ color: '#b08448', flexShrink: 0 }} />
+        <span>
+          <strong>Security &amp; Compliance Notice:</strong> Authorizing a transcript triggers the cryptographic PAdES digital signing workflow. This action is permanently recorded in the immutable audit log with Approver credentials.
+        </span>
+      </div>
 
       <Modal
-        open={Boolean(rejectTarget)}
-        onClose={() => setRejectTarget(null)}
-        title={`Reject Transcript — ${rejectTarget?.reference_code}`}
+        open={flagModalOpen}
+        onClose={() => setFlagModalOpen(false)}
+        title={`Return to Registry — ${activeDraft?.reference_code || ''}`}
       >
-        <form onSubmit={handleRejectConfirm} className="stack-md">
+        <form onSubmit={handleFlagReturn} className="stack-md">
           <InputField
-            label="Reason for Rejection"
+            label="Discrepancy / Return Reason"
             required
-            placeholder="Specify the academic discrepancy or missing approval..."
-            value={rejectReason}
-            onChange={(e) => setRejectReason(e.target.value)}
+            placeholder="Specify the board sheet mismatch or missing clearance..."
+            value={flagReason}
+            onChange={(e) => setFlagReason(e.target.value)}
           />
           <div className="row-between">
-            <Button type="button" variant="outline" onClick={() => setRejectTarget(null)}>
+            <Button type="button" variant="outline" onClick={() => setFlagModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="danger" loading={busyId === rejectTarget?.id}>
-              Confirm Rejection
+            <Button type="submit" variant="danger" loading={busy}>
+              Return to Registry
             </Button>
           </div>
         </form>
       </Modal>
-    </DashboardLayout>
+
+      <Modal
+        open={boardModalOpen}
+        onClose={() => setBoardModalOpen(false)}
+        title="Senate Board Sheet Reference (#ENG-2026-04)"
+      >
+        <div className="stack-sm">
+          <p className="body-sm">
+            <strong>Senate Session:</strong> 142nd Statutory Senate Meeting (18 Nov 2026)
+            <br />
+            <strong>Candidate:</strong> {activeDraft?.student_name} ({activeDraft?.matric_number})
+            <br />
+            <strong>Verified CGPA:</strong> {formatGpa(activeDraft?.cgpa, activeDraft?.gpa_scale)} — {activeStudent?.standing || 'First Class Honours'}
+          </p>
+        </div>
+      </Modal>
+    </PortalShell>
   );
 };

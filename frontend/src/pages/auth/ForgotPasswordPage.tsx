@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowLeft, Mail, Sparkles } from 'lucide-react';
 import { authService } from '../../api/services';
-import { Alert, Button, Card, InputField } from '../../components/ui';
+import { Alert } from '../../components/ui';
 import { PublicPortalLayout } from '../../layouts/PublicPortalLayout';
+import '../public/verification-portal.css';
 
 export const ForgotPasswordPage: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -26,35 +28,54 @@ export const ForgotPasswordPage: React.FC = () => {
   };
 
   return (
-    <PublicPortalLayout>
-      <div style={{ maxWidth: 'var(--max-auth-width)', margin: '24px auto' }}>
-        <Card
-          title="Forgot Password"
-          subtitle="Enter your institutional email address to receive password reset instructions."
-        >
-          <div className="stack-md">
+    <PublicPortalLayout fullBleed>
+      <div className="vpp-page">
+        <div className="vpp-backdrop" aria-hidden="true" />
+        <div className="vpp-container">
+          <header className="vpp-header">
+            <span className="vpp-portal-pill">
+              <Sparkles size={12} />
+              <span>Account Recovery</span>
+            </span>
+            <h1 className="vpp-title">Reset Your Password</h1>
+            <p className="vpp-subtitle">
+              Enter your institutional email address to receive a secure password reset link.
+            </p>
+          </header>
+
+          <section className="vpp-card" style={{ maxWidth: 480 }}>
             {message && <Alert tone="success">{message}</Alert>}
             {error && <Alert tone="error">{error}</Alert>}
+
             <form onSubmit={handleSubmit} className="stack-md">
-              <InputField
-                label="Institutional Email"
-                type="email"
-                required
-                placeholder="name@university.edu.ng"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
+              <div className="vt-field">
+                <label className="vt-label" htmlFor="reset-email">Institutional Email</label>
+                <div className="vp-code-input-wrap">
+                  <Mail size={16} className="vp-code-input-icon" />
+                  <input
+                    id="reset-email"
+                    type="email"
+                    required
+                    className="vp-code-input"
+                    placeholder="name@university.edu.ng"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+              </div>
+
               <div className="row-between">
-                <Link to="/login" style={{ fontSize: 13, fontWeight: 600 }}>
-                  ← Back to Sign In
+                <Link to="/login" className="row-center" style={{ gap: 6, fontSize: 13, fontWeight: 700, color: '#6d4120' }}>
+                  <ArrowLeft size={14} />
+                  <span>Back to Sign In</span>
                 </Link>
-                <Button type="submit" variant="primary" loading={loading}>
-                  Send Reset Link
-                </Button>
+                <button type="submit" className="vp-bronze-btn" disabled={loading}>
+                  <span>{loading ? 'Sending…' : 'Send Reset Link'}</span>
+                </button>
               </div>
             </form>
-          </div>
-        </Card>
+          </section>
+        </div>
       </div>
     </PublicPortalLayout>
   );

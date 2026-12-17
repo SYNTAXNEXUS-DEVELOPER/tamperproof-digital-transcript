@@ -1,9 +1,13 @@
-import { apiDownloadBlob, apiRequest, USE_MOCK_API } from './client';
+import { apiDownloadBlob, apiRequest, getStoredTokens, USE_MOCK_API } from './client';
 import {
+  MOCK_ACCESS_EVENTS,
   MOCK_AUDIT_EVENTS,
+  MOCK_AUDIT_INTEGRITY,
   MOCK_COURSES,
   MOCK_RESULTS,
   MOCK_SESSIONS,
+  MOCK_SHARES,
+  MOCK_SIGNING_STATUS,
   MOCK_STUDENTS,
   MOCK_SYSTEM_OVERVIEW,
   MOCK_TRANSCRIPTS,
@@ -12,14 +16,18 @@ import {
 import type {
   AcademicSession,
   AuditEvent,
+  AuditIntegrityResult,
   Course,
   LoginResponse,
+  SigningServiceStatus,
   StudentProfile,
   StudentResult,
   SystemOverview,
   TranscriptRequest,
+  TranscriptShare,
   User,
   UserRole,
+  VerificationAccessEvent,
   VerificationResult,
 } from '../types';
 
@@ -27,11 +35,33 @@ function delay(ms = 220) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function mockTransition(
+  id: string,
+  status: TranscriptRequest['status'],
+  live: () => Promise<TranscriptRequest>,
+  extra: Partial<TranscriptRequest> = {}
+): Promise<TranscriptRequest> {
+  if (!USE_MOCK_API) return live();
+  await delay();
+  const item = MOCK_TRANSCRIPTS.find((t) => t.id === id);
+  if (!item) throw new Error('Transcript not found');
+  Object.assign(item, extra, { status, updated_at: new Date().toISOString() });
+  return { ...item };
+}
+
+
 export const authService = {
-  async login(email: string, password: string): Promise<LoginResponse> {
+  /**
+   * `identifier` is a Matriculation Number, staff ID, or institutional email.
+   * PROPOSED CONTRACT: POST /auth/login/ { identifier, password } (confirm with Team 2).
+   */
+  async login(identifier: string, password: string): Promise<LoginResponse> {
     if (USE_MOCK_API) {
       await delay();
-      const user = MOCK_USERS.find((u) => u.email.toLowerCase() === email.toLowerCase()) || MOCK_USERS[4];
+      const id = identifier.trim().toLowerCase();
+      const user =
+        MOCK_USERS.find((u) => u.email.toLowerCase() === id || u.staff_id?.toLowerCase() === id) ||
+        MOCK_USERS[4];
       if (!password) throw new Error('Password is required.');
       if (user.mfa_enabled) {
         return { mfa_required: true, mfa_session_token: `mock-mfa-${user.id}`, user };
@@ -44,7 +74,7 @@ export const authService = {
     }
     return apiRequest<LoginResponse>('/auth/login/', {
       method: 'POST',
-      body: { email, password },
+      body: { identifier, password },
       skipAuth: true,
     });
   },
@@ -73,7 +103,7 @@ export const authService = {
   async getCurrentUser(): Promise<User> {
     if (USE_MOCK_API) {
       await delay(100);
-      const token = localStorage.getItem('vt_access_token') || '';
+      const token = getStoredTokens().access || '';
       const userId = token.replace('mock-jwt-', '');
       const found = MOCK_USERS.find((u) => u.id === userId);
       if (!found) throw new Error('Session expired');
@@ -192,24 +222,32 @@ export const transcriptService = {
     recipient_email: string;
     purpose: string;
     delivery_mode: 'DIGITAL' | 'OFFICIAL_PORTAL';
+    recipient_reference?: string;
+    declaration_accepted?: boolean;
   }): Promise<TranscriptRequest> {
     if (USE_MOCK_API) {
       await delay();
+      const me = MOCK_STUDENTS[0];
       const created: TranscriptRequest = {
         id: `trx-${Date.now()}`,
-        reference_code: `TRX-2026-00${MOCK_TRANSCRIPTS.length + 1}`,
-        student_id: 'stu-001',
-        matric_number: 'CSC/2022/0418',
-        student_name: 'Tunde Balogun',
-        programme: 'B.Sc. Computer Science',
-        department: 'Computer Science',
-        ...payload,
+        reference_code: `REQ-2026-0${900 + MOCK_TRANSCRIPTS.length}`,
+        student_id: me.id,
+        matric_number: me.matric_number,
+        student_name: me.full_name,
+        programme: me.programme,
+        department: me.department,
+        recipient_name: payload.recipient_name,
+        recipient_organization: payload.recipient_organization,
+        recipient_email: payload.recipient_email,
+        purpose: payload.purpose,
+        delivery_mode: payload.delivery_mode,
+        recipient_reference: payload.recipient_reference,
         status: 'SUBMITTED',
         version: 1,
         submitted_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
-        cgpa: 4.42,
-        gpa_scale: 5.0,
+        cgpa: me.cgpa,
+        gpa_scale: me.gpa_scale,
       };
       MOCK_TRANSCRIPTS.unshift(created);
       return created;
@@ -218,6 +256,30 @@ export const transcriptService = {
       method: 'POST',
       body: payload,
     });
+  },
+
+  /** PROPOSED: POST /transcripts/{id}/review/ — Registry starts academic record check (SUBMITTED → UNDER_REVIEW). */
+  async startReview(id: string): Promise<TranscriptRequest> {
+    return mockTransition(id, 'UNDER_REVIEW', () =>
+      apiRequest<TranscriptRequest>(`/transcripts/${id}/review/`, { method: 'POST' })
+    );
+  },
+
+  /** PROPOSED: POST /transcripts/{id}/verify-records/ — Registry confirms records and routes to approver (→ ACADEMIC_VERIFICATION). */
+  async verifyRecords(id: string): Promise<TranscriptRequest> {
+    return mockTransition(id, 'ACADEMIC_VERIFICATION', () =>
+      apiRequest<TranscriptRequest>(`/transcripts/${id}/verify-records/`, { method: 'POST' })
+    );
+  },
+
+  /** PROPOSED: POST /transcripts/{id}/flag/ { reason } — Registry flags a discrepancy for department review. */
+  async flag(id: string, reason: string): Promise<TranscriptRequest> {
+    return mockTransition(
+      id,
+      'REJECTED',
+      () => apiRequest<TranscriptRequest>(`/transcripts/${id}/flag/`, { method: 'POST', body: { reason } }),
+      { rejection_reason: reason }
+    );
   },
 
   async generate(id: string): Promise<TranscriptRequest> {
@@ -232,16 +294,20 @@ export const transcriptService = {
     return apiRequest<TranscriptRequest>(`/transcripts/${id}/generate/`, { method: 'POST' });
   },
 
-  async approve(id: string): Promise<TranscriptRequest> {
+  async approve(id: string, note?: string): Promise<TranscriptRequest> {
     if (USE_MOCK_API) {
       await delay();
       const item = MOCK_TRANSCRIPTS.find((t) => t.id === id);
       if (!item) throw new Error('Transcript not found');
       item.status = 'APPROVED';
+      item.approval_note = note;
       item.updated_at = new Date().toISOString();
       return { ...item };
     }
-    return apiRequest<TranscriptRequest>(`/transcripts/${id}/approve/`, { method: 'POST' });
+    return apiRequest<TranscriptRequest>(`/transcripts/${id}/approve/`, {
+      method: 'POST',
+      body: note ? { note } : undefined,
+    });
   },
 
   async reject(id: string, reason: string): Promise<TranscriptRequest> {
@@ -504,5 +570,147 @@ export const adminAuditService = {
     }
     const qs = eventType && eventType !== 'ALL' ? `?event_type=${encodeURIComponent(eventType)}` : '';
     return apiRequest<AuditEvent[]>(`/audit/${qs}`);
+  },
+
+  /** PROPOSED: POST /users/ — create a staff account (backend sends activation email; no password set here). */
+  async createUser(payload: {
+    full_name: string;
+    email: string;
+    role: UserRole;
+    department?: string;
+    staff_id?: string;
+  }): Promise<User> {
+    if (USE_MOCK_API) {
+      await delay();
+      const created: User = {
+        id: `usr-${Date.now()}`,
+        ...payload,
+        mfa_enabled: payload.role !== 'STUDENT',
+        is_active: true,
+      };
+      MOCK_USERS.push(created);
+      return created;
+    }
+    return apiRequest<User>('/users/', { method: 'POST', body: payload });
+  },
+
+  /** PROPOSED (Team 3): GET /audit/integrity/ — latest hash-chain integrity sweep result. */
+  async getIntegrity(): Promise<AuditIntegrityResult> {
+    if (USE_MOCK_API) {
+      await delay();
+      return { ...MOCK_AUDIT_INTEGRITY };
+    }
+    return apiRequest<AuditIntegrityResult>('/audit/integrity/');
+  },
+
+  /** PROPOSED (Team 3): POST /audit/verify-chain/ — recompute H_i = SHA256(H_(i-1) || E_i) across the ledger. */
+  async verifyChain(): Promise<AuditIntegrityResult> {
+    if (USE_MOCK_API) {
+      await delay(700);
+      MOCK_AUDIT_INTEGRITY.checked_at = new Date().toISOString();
+      return { ...MOCK_AUDIT_INTEGRITY };
+    }
+    return apiRequest<AuditIntegrityResult>('/audit/verify-chain/', { method: 'POST' });
+  },
+};
+
+/** PROPOSED CONTRACTS (Team 2/3): secure recipient sharing of issued transcripts. */
+export const shareService = {
+  async listShares(): Promise<TranscriptShare[]> {
+    if (USE_MOCK_API) {
+      await delay();
+      return MOCK_SHARES.map((s) => ({ ...s }));
+    }
+    return apiRequest<TranscriptShare[]>('/students/me/shares/');
+  },
+
+  async createShare(payload: {
+    transcript_id: string;
+    recipient_name: string;
+    recipient_email: string;
+    expires_at?: string;
+  }): Promise<TranscriptShare> {
+    if (USE_MOCK_API) {
+      await delay();
+      const t = MOCK_TRANSCRIPTS.find((x) => x.id === payload.transcript_id);
+      const created: TranscriptShare = {
+        id: `shr-${Date.now()}`,
+        transcript_id: payload.transcript_id,
+        transcript_ref: t?.reference_code || '',
+        recipient_name: payload.recipient_name,
+        recipient_email: payload.recipient_email,
+        kind: 'DIRECT',
+        status: 'ACTIVE',
+        view_count: 0,
+        expires_at: payload.expires_at || null,
+        created_at: new Date().toISOString(),
+      };
+      MOCK_SHARES.unshift(created);
+      return created;
+    }
+    return apiRequest<TranscriptShare>(`/transcripts/${payload.transcript_id}/shares/`, {
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  async revokeShare(shareId: string): Promise<TranscriptShare> {
+    if (USE_MOCK_API) {
+      await delay();
+      const s = MOCK_SHARES.find((x) => x.id === shareId);
+      if (!s) throw new Error('Share not found');
+      s.status = 'REVOKED';
+      return { ...s };
+    }
+    return apiRequest<TranscriptShare>(`/shares/${shareId}/revoke/`, { method: 'POST' });
+  },
+
+  async listAccessEvents(): Promise<VerificationAccessEvent[]> {
+    if (USE_MOCK_API) {
+      await delay();
+      return [...MOCK_ACCESS_EVENTS];
+    }
+    return apiRequest<VerificationAccessEvent[]>('/students/me/verification-access/');
+  },
+};
+
+/**
+ * PROPOSED CONTRACTS (Team 3): signing service status and operator checks.
+ * The frontend never handles private keys; these endpoints return status only.
+ */
+export const signingService = {
+  async getStatus(): Promise<SigningServiceStatus> {
+    if (USE_MOCK_API) {
+      await delay();
+      return {
+        ...MOCK_SIGNING_STATUS,
+        queue_pending: MOCK_TRANSCRIPTS.filter((t) => t.status === 'APPROVED' || t.status === 'GENERATED').length,
+      };
+    }
+    return apiRequest<SigningServiceStatus>('/signing/status/');
+  },
+
+  async runKeyTest(): Promise<{ ok: boolean; detail: string; checked_at: string }> {
+    if (USE_MOCK_API) {
+      await delay(600);
+      return { ok: true, detail: 'Test signature created and validated against the institutional certificate chain.', checked_at: new Date().toISOString() };
+    }
+    return apiRequest('/signing/key-test/', { method: 'POST' });
+  },
+
+  async checkTimestampAuthority(): Promise<{ ok: boolean; detail: string; checked_at: string }> {
+    if (USE_MOCK_API) {
+      await delay(500);
+      return { ok: true, detail: 'RFC 3161 time-stamp token received and verified.', checked_at: new Date().toISOString() };
+    }
+    return apiRequest('/signing/tsa-check/', { method: 'POST' });
+  },
+
+  async scheduleKeyRotation(reason: string): Promise<{ detail: string }> {
+    if (USE_MOCK_API) {
+      await delay(400);
+      return { detail: 'Key rotation request recorded. A second authorised administrator must approve it.' };
+    }
+    return apiRequest('/signing/key-rotation/', { method: 'POST', body: { reason } });
   },
 };

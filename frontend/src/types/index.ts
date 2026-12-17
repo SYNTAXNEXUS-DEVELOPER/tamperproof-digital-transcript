@@ -31,6 +31,7 @@ export interface User {
   role: UserRole;
   department?: string;
   faculty?: string;
+  staff_id?: string;
   mfa_enabled: boolean;
   is_active: boolean;
   last_login?: string;
@@ -119,6 +120,8 @@ export interface TranscriptRequest {
   certificate_serial?: string;
   rejection_reason?: string;
   revocation_reason?: string;
+  recipient_reference?: string;
+  approval_note?: string;
   submitted_at: string;
   updated_at: string;
   issued_at?: string;
@@ -187,4 +190,59 @@ export interface SystemOverview {
   verifications_24h: number;
   security_alerts_open: number;
   signing_key_status: 'ACTIVE' | 'ROTATION_DUE' | 'UNAVAILABLE';
+  total_users?: number;
+  service_health?: 'HEALTHY' | 'DEGRADED' | 'DOWN';
+  uptime_pct?: number;
+  key_storage_status?: 'ONLINE' | 'OFFLINE';
+  key_storage_label?: string;
+}
+
+/** PROPOSED CONTRACT (needs Team 2/3 agreement): secure recipient share of an issued transcript. */
+export interface TranscriptShare {
+  id: string;
+  transcript_id: string;
+  transcript_ref: string;
+  recipient_name: string;
+  recipient_email?: string;
+  kind: 'DIRECT' | 'PUBLIC';
+  status: 'ACTIVE' | 'ACCESSED' | 'REVOKED' | 'EXPIRED';
+  view_count: number;
+  expires_at?: string | null;
+  created_at: string;
+}
+
+/** PROPOSED CONTRACT: verification access event visible to the student who owns the transcript. */
+export interface VerificationAccessEvent {
+  id: string;
+  timestamp: string;
+  accessor: string;
+  method: 'SHARED_LINK' | 'SECURE_DISPATCH' | 'QR_SCAN' | 'PDF_UPLOAD' | 'ISSUANCE';
+  transcript_ref: string;
+  outcome: VerificationOutcome | 'ISSUED';
+}
+
+/** PROPOSED CONTRACT (Team 3): read-only status of the signing service. Never contains key material. */
+export interface SigningServiceStatus {
+  service_status: 'OPERATIONAL' | 'DEGRADED' | 'OFFLINE';
+  key_status: 'ACTIVE' | 'ROTATION_DUE' | 'UNAVAILABLE';
+  certificate_subject: string;
+  certificate_issuer: string;
+  algorithm: string;
+  valid_until: string;
+  key_storage: string;
+  timestamp_authority: string;
+  tsa_connected: boolean;
+  signature_standard: string;
+  queue_pending: number;
+  issued_this_semester: number;
+  next_key_rotation?: string;
+}
+
+/** PROPOSED CONTRACT (Team 3): result of recomputing the hash-linked audit chain. */
+export interface AuditIntegrityResult {
+  intact: boolean;
+  total_events: number;
+  anomalies: number;
+  first_broken_sequence?: number | null;
+  checked_at: string;
 }

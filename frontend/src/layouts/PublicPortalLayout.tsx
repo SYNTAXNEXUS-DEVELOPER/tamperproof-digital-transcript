@@ -62,6 +62,10 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
                 <Link to={getRoleHomePath(user.role)} className="vt-landing-login-btn">
                   <span>Dashboard</span>
                 </Link>
+              ) : location.pathname === '/login' ? (
+                <Link to="/" className="vt-landing-login-btn">
+                  <span>Portal Home</span>
+                </Link>
               ) : (
                 <Link to="/login" className="vt-landing-login-btn">
                   <Lock size={13} />

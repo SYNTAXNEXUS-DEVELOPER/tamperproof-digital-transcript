@@ -8,21 +8,32 @@ const REFRESH_TOKEN_KEY = 'vt_refresh_token';
 
 export function getStoredTokens() {
   return {
-    access: localStorage.getItem(ACCESS_TOKEN_KEY),
-    refresh: localStorage.getItem(REFRESH_TOKEN_KEY),
+    access: localStorage.getItem(ACCESS_TOKEN_KEY) || sessionStorage.getItem(ACCESS_TOKEN_KEY),
+    refresh: localStorage.getItem(REFRESH_TOKEN_KEY) || sessionStorage.getItem(REFRESH_TOKEN_KEY),
   };
 }
 
-export function setStoredTokens(access: string, refresh?: string) {
-  localStorage.setItem(ACCESS_TOKEN_KEY, access);
+/**
+ * Stores tokens. `persist=false` keeps them only for this browser tab session
+ * ("Keep me signed in" unchecked).
+ */
+export function setStoredTokens(access: string, refresh?: string, persist?: boolean) {
+  const usePersistent = persist ?? localStorage.getItem(ACCESS_TOKEN_KEY) !== null;
+  const store = usePersistent ? localStorage : sessionStorage;
+  const other = usePersistent ? sessionStorage : localStorage;
+  other.removeItem(ACCESS_TOKEN_KEY);
+  other.removeItem(REFRESH_TOKEN_KEY);
+  store.setItem(ACCESS_TOKEN_KEY, access);
   if (refresh) {
-    localStorage.setItem(REFRESH_TOKEN_KEY, refresh);
+    store.setItem(REFRESH_TOKEN_KEY, refresh);
   }
 }
 
 export function clearStoredTokens() {
-  localStorage.removeItem(ACCESS_TOKEN_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
+  [localStorage, sessionStorage].forEach((s) => {
+    s.removeItem(ACCESS_TOKEN_KEY);
+    s.removeItem(REFRESH_TOKEN_KEY);
+  });
 }
 
 export class ApiError extends Error {
