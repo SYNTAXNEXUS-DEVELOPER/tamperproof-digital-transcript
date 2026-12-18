@@ -28,6 +28,7 @@ export const App: React.FC = () => {
           <Route path="/verify" element={<VerificationPortalPage />} />
           <Route path="/verify/:verificationId" element={<VerificationPortalPage />} />
           <Route path="/transcript/:verificationId" element={<VerificationPortalPage />} />
+          <Route path="/about" element={<TrustRegistryPage />} />
           <Route path="/trust-registry" element={<TrustRegistryPage />} />
 
           {/* Authentication */}

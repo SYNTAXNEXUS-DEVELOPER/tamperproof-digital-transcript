@@ -21,7 +21,8 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
   const isHomeActive = location.pathname === '/' || location.pathname === '/home';
   const isVerifyActive =
     location.pathname.startsWith('/verify') || location.pathname.startsWith('/transcript');
-  const isTrustActive = location.pathname.startsWith('/trust-registry');
+  const isTrustActive =
+    location.pathname.startsWith('/about') || location.pathname.startsWith('/trust-registry');
 
   return (
     <div className="vt-public-shell">
@@ -52,10 +53,10 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
                 Verify Transcript
               </Link>
               <Link
-                to="/trust-registry"
+                to="/about"
                 className={`vt-landing-nav-link ${isTrustActive ? 'vt-landing-nav-link-active' : ''}`}
               >
-                Public Key Registry
+                About
               </Link>
               <a href="/verify#how-verification-works" className="vt-landing-nav-link">
                 Help
@@ -106,11 +107,11 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
                 Verify Transcript
               </Link>
               <Link
-                to="/trust-registry"
+                to="/about"
                 className="vt-landing-mobile-link"
                 onClick={() => setMobileMenuOpen(false)}
               >
-                Public Key Registry
+                About
               </Link>
               <a
                 href="/verify#how-verification-works"

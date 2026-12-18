@@ -1,7 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Download, FileKey2, Lock, ShieldCheck, Sparkles } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  FileCheck2,
+  GraduationCap,
+  HelpCircle,
+  QrCode,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import { verificationService } from '../../api/services';
-import { Alert } from '../../components/ui';
+import { PORTAL_CONFIG } from '../../config/portal';
 import { PublicPortalLayout } from '../../layouts/PublicPortalLayout';
 import type { PublicCertificateRecord } from '../../types';
 import { formatDate } from '../../utils/format';
@@ -10,34 +25,23 @@ import '../../styles/portal-theme.css';
 
 export const TrustRegistryPage: React.FC = () => {
   const [certs, setCerts] = useState<PublicCertificateRecord[]>([]);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   useEffect(() => {
     verificationService
       .listPublicCertificates()
       .then(setCerts)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : 'Unable to load public key registry.')
-      );
+      .catch(() => setCerts([]));
   }, []);
 
-  const handleCopyPem = async (cert: PublicCertificateRecord) => {
-    try {
-      await navigator.clipboard.writeText(cert.public_key_pem);
-      setCopiedId(cert.key_id);
-      setTimeout(() => setCopiedId(null), 2400);
-    } catch {
-      setCopiedId(null);
-    }
-  };
+  const activeCert = certs.find((c) => c.status === 'ACTIVE') || certs[0];
 
-  const handleDownloadPem = (cert: PublicCertificateRecord) => {
+  const handleDownloadCert = (cert: PublicCertificateRecord) => {
     const blob = new Blob([cert.public_key_pem], { type: 'application/x-pem-file' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${cert.key_id}.pem`;
+    a.download = 'University_Verification_Certificate.pem';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -47,134 +51,185 @@ export const TrustRegistryPage: React.FC = () => {
       <div className="vpp-page">
         <div className="vpp-backdrop" aria-hidden="true" />
         <div className="vpp-container">
+          {/* Plain-English Hero */}
           <header className="vpp-header">
             <span className="vpp-portal-pill">
               <Sparkles size={12} />
-              <span>Public-Key Infrastructure • PAdES Trust Anchor</span>
+              <span>About the Platform • Simple &amp; Trusted</span>
             </span>
-            <h1 className="vpp-title">Institutional Public-Key Registry</h1>
+            <h1 className="vpp-title">How Our Digital Transcripts Work</h1>
             <p className="vpp-subtitle">
-              Download official university public keys and certificate fingerprints to independently validate PAdES-signed PDF transcripts offline.
+              An official, easy-to-verify way for students to receive their university transcripts and for employers or schools to confirm they are genuine in seconds.
             </p>
           </header>
 
-          {error && <Alert tone="error">{error}</Alert>}
-
           <div className="stack-lg">
-            {certs.map((cert) => (
-              <section key={cert.key_id} className="pt-panel pt-panel-wave stack-md">
-                <div className="row-between">
-                  <div className="row-center" style={{ gap: 10 }}>
-                    <FileKey2 size={20} style={{ color: '#6d4120' }} />
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 16 }}>{cert.key_id}</div>
-                      <div className="body-sm">Serial: <span className="mono-sm">{cert.serial_number}</span></div>
-                    </div>
-                  </div>
-
-                  {cert.status === 'ACTIVE' ? (
-                    <span className="pt-chip pt-chip-green">
-                      <Check size={12} /> Active Signing Certificate
-                    </span>
-                  ) : cert.status === 'ROTATED' ? (
-                    <span className="pt-chip pt-chip-tan">Historical (Rotated — Valid for Prior Signatures)</span>
-                  ) : (
-                    <span className="pt-chip pt-chip-red">Revoked</span>
-                  )}
+            {/* 3 Audience Cards in Plain English */}
+            <div className="vpp-how-grid">
+              <div className="vpp-how-card">
+                <div className="vpp-how-icon">
+                  <GraduationCap size={22} />
                 </div>
-
-                <div className="grid-12" style={{ gap: 12 }}>
-                  <div className="col-span-6 stack-sm">
-                    <div>
-                      <div className="pt-kv-key">Certificate Subject</div>
-                      <div className="pt-kv-val" style={{ fontSize: 12 }}>{cert.subject}</div>
-                    </div>
-                    <div>
-                      <div className="pt-kv-key">Issuing Authority</div>
-                      <div className="pt-kv-val" style={{ fontSize: 12 }}>{cert.issuer}</div>
-                    </div>
-                  </div>
-                  <div className="col-span-6 stack-sm">
-                    <div>
-                      <div className="pt-kv-key">Signature Profile &amp; Algorithm</div>
-                      <div className="pt-kv-val" style={{ fontSize: 12 }}>{cert.algorithm}</div>
-                    </div>
-                    <div>
-                      <div className="pt-kv-key">Validity Window</div>
-                      <div className="pt-kv-val" style={{ fontSize: 12 }}>
-                        {formatDate(cert.valid_from)} — {formatDate(cert.valid_until)}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
                 <div>
-                  <div className="pt-kv-key">SHA-256 Certificate Fingerprint</div>
-                  <div
-                    className="mono-sm"
-                    style={{
-                      marginTop: 4,
-                      padding: '8px 12px',
-                      borderRadius: 8,
-                      background: '#f5ede2',
-                      border: '1px solid #e3d3c0',
-                      wordBreak: 'break-all',
-                    }}
-                  >
-                    {cert.sha256_fingerprint}
-                  </div>
+                  <h2 className="vpp-how-card-title">For Students &amp; Graduates</h2>
+                  <p className="vpp-how-card-desc">
+                    Request your official transcript online, track approval progress step by step, download your signed PDF, and share it directly with employers or universities.
+                  </p>
                 </div>
+              </div>
 
-                <pre
-                  className="mono-sm"
-                  style={{
-                    margin: 0,
-                    padding: 12,
-                    borderRadius: 10,
-                    background: '#1e140c',
-                    color: '#f8ebd8',
-                    overflowX: 'auto',
-                    fontSize: 11,
-                  }}
-                >
-                  {cert.public_key_pem}
-                </pre>
-
-                <div className="row-center" style={{ gap: 10 }}>
-                  <button
-                    type="button"
-                    className="pt-btn-bronze pt-btn-sm"
-                    onClick={() => handleDownloadPem(cert)}
-                  >
-                    <Download size={14} />
-                    <span>Download Public Key (.pem)</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="pt-btn-cream pt-btn-sm"
-                    onClick={() => handleCopyPem(cert)}
-                  >
-                    <Copy size={14} />
-                    <span>{copiedId === cert.key_id ? 'Copied PEM!' : 'Copy PEM'}</span>
-                  </button>
+              <div className="vpp-how-card">
+                <div className="vpp-how-icon">
+                  <Building2 size={22} />
                 </div>
-              </section>
-            ))}
+                <div>
+                  <h2 className="vpp-how-card-title">For Employers &amp; Schools</h2>
+                  <p className="vpp-how-card-desc">
+                    No need to wait weeks for paper mail. Scan the QR code on any transcript or upload the PDF file to confirm immediately whether it is real and unaltered.
+                  </p>
+                </div>
+              </div>
 
-            <div className="pt-notice-bar">
-              <ShieldCheck size={20} style={{ color: '#166534', flexShrink: 0 }} />
-              <div>
-                <strong>Independent PAdES Verification Standards (NIST FIPS 186-5 &amp; ETSI EN 319 142):</strong>{' '}
-                Recipients can verify issued PDFs directly in Adobe Acrobat Reader, pyHanko, or PDF signature validators using the public key above, or upload the PDF on the Verification Portal.
+              <div className="vpp-how-card">
+                <div className="vpp-how-icon">
+                  <ShieldCheck size={22} />
+                </div>
+                <div>
+                  <h2 className="vpp-how-card-title">For the University</h2>
+                  <p className="vpp-how-card-desc">
+                    Every transcript goes through Exam Office, Registry, and Faculty Dean review before it is officially sealed—preventing fake or edited transcripts.
+                  </p>
+                </div>
               </div>
             </div>
 
-            <div className="pt-notice-bar">
-              <Lock size={18} style={{ color: '#b08448', flexShrink: 0 }} />
-              <span>
-                <strong>Key Protection Notice:</strong> Only public verification keys are published here. University signing private keys never leave the isolated backend signing service / HSM.
-              </span>
-            </div>
+            {/* Plain-English FAQ */}
+            <section className="pt-panel pt-panel-wave stack-md">
+              <div className="row-center" style={{ gap: 8 }}>
+                <HelpCircle size={18} style={{ color: '#6d4120' }} />
+                <h2 className="headline-sm">Common Questions (Plain &amp; Simple)</h2>
+              </div>
+
+              <div className="grid-12" style={{ gap: 16 }}>
+                <div
+                  className="col-span-6"
+                  style={{ padding: 16, borderRadius: 12, background: 'rgba(255,255,255,0.9)', border: '1px solid #eadfce' }}
+                >
+                  <div className="row-center" style={{ gap: 8, fontWeight: 700, marginBottom: 6 }}>
+                    <FileCheck2 size={16} style={{ color: '#166534' }} />
+                    <span>How do I check if a transcript is real?</span>
+                  </div>
+                  <p className="body-sm">
+                    Open the <strong>Verify Transcript</strong> page and upload the PDF file (or type the Verification Code printed next to the QR code). You will immediately see a green <strong>Confirmed</strong> badge if it is genuine.
+                  </p>
+                </div>
+
+                <div
+                  className="col-span-6"
+                  style={{ padding: 16, borderRadius: 12, background: 'rgba(255,255,255,0.9)', border: '1px solid #eadfce' }}
+                >
+                  <div className="row-center" style={{ gap: 8, fontWeight: 700, marginBottom: 6 }}>
+                    <QrCode size={16} style={{ color: '#6d4120' }} />
+                    <span>What if someone copies a real QR code onto a fake PDF?</span>
+                  </div>
+                  <p className="body-sm">
+                    Scanning a QR code checks that the record exists, while <strong>uploading the PDF file</strong> checks the actual document itself. If even one grade or letter was changed after the university issued it, our portal flags it as <strong>Altered / Invalid</strong>.
+                  </p>
+                </div>
+
+                <div
+                  className="col-span-6"
+                  style={{ padding: 16, borderRadius: 12, background: 'rgba(255,255,255,0.9)', border: '1px solid #eadfce' }}
+                >
+                  <div className="row-center" style={{ gap: 8, fontWeight: 700, marginBottom: 6 }}>
+                    <ShieldAlert size={16} style={{ color: '#991b1b' }} />
+                    <span>What does &ldquo;Revoked&rdquo; mean?</span>
+                  </div>
+                  <p className="body-sm">
+                    If the university updates an older transcript (for example, to fix a typo or reissue an updated copy), the old version is marked <strong>Revoked</strong> and replaced by a new official version.
+                  </p>
+                </div>
+
+                <div
+                  className="col-span-6"
+                  style={{ padding: 16, borderRadius: 12, background: 'rgba(255,255,255,0.9)', border: '1px solid #eadfce' }}
+                >
+                  <div className="row-center" style={{ gap: 8, fontWeight: 700, marginBottom: 6 }}>
+                    <CheckCircle2 size={16} style={{ color: '#166534' }} />
+                    <span>Is student grade privacy protected?</span>
+                  </div>
+                  <p className="body-sm">
+                    Yes. Anyone scanning a QR code only sees basic confirmation details (name, programme, issue status)—never your full list of course grades unless you share the PDF with them.
+                  </p>
+                </div>
+              </div>
+
+              <div className="row-between" style={{ paddingTop: 8 }}>
+                <span className="body-sm">
+                  Need help from the Academic Registry? Email{' '}
+                  <a href={`mailto:${PORTAL_CONFIG.registryEmail}`} style={{ color: '#6d4120', fontWeight: 700 }}>
+                    {PORTAL_CONFIG.registryEmail}
+                  </a>
+                </span>
+                <Link to="/verify" className="pt-btn-bronze">
+                  <span>Go to Verify Transcript</span>
+                  <ArrowRight size={15} />
+                </Link>
+              </div>
+            </section>
+
+            {/* Optional Collapsible Section for IT / Adobe Reader Verification */}
+            {activeCert && (
+              <div className="pt-panel" style={{ padding: '16px 22px' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced((prev) => !prev)}
+                  className="row-between"
+                  style={{
+                    width: '100%',
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    color: '#2c1a0e',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                      Official University Digital Seal Status (Optional — For IT &amp; PDF Readers)
+                    </div>
+                    <div className="body-sm">
+                      Issued by {PORTAL_CONFIG.institutionName} • Active through {formatDate(activeCert.valid_until)}
+                    </div>
+                  </div>
+                  {showAdvanced ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                </button>
+
+                {showAdvanced && (
+                  <div
+                    style={{
+                      marginTop: 14,
+                      paddingTop: 14,
+                      borderTop: '1px solid #efe6da',
+                    }}
+                    className="row-between"
+                  >
+                    <p className="body-sm" style={{ maxWidth: 560 }}>
+                      Organizations that verify signed PDFs offline in Adobe Acrobat Reader can download the university&apos;s official public verification certificate below.
+                    </p>
+                    <button
+                      type="button"
+                      className="pt-btn-cream pt-btn-sm"
+                      onClick={() => handleDownloadCert(activeCert)}
+                    >
+                      <Download size={14} />
+                      <span>Download University Certificate</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

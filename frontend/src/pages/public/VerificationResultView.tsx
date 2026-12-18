@@ -6,7 +6,6 @@ import {
   Award,
   CheckCircle2,
   Clock,
-  FileKey2,
   FileUp,
   Flag,
   HelpCircle,
@@ -120,9 +119,9 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
               <ArrowLeft size={15} />
               <span>Try Another Verification ID or Upload PDF</span>
             </button>
-            <Link to="/trust-registry" className="pt-btn-cream">
-              <FileKey2 size={14} />
-              <span>Public-Key Registry</span>
+            <Link to="/about" className="pt-btn-cream">
+              <HelpCircle size={14} />
+              <span>How Verification Works</span>
             </Link>
           </div>
         </section>
@@ -399,8 +398,8 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
               <ArrowLeft size={15} />
               <span>Verify Another Transcript</span>
             </button>
-            <Link to="/trust-registry" style={{ fontSize: 12, fontWeight: 700, color: '#6d4120' }}>
-              Inspect University Public Signing Key (.pem) →
+            <Link to="/about" style={{ fontSize: 12, fontWeight: 700, color: '#6d4120' }}>
+              How does verification work? →
             </Link>
           </div>
         </section>
