@@ -39,11 +39,11 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
         <header className="vt-landing-header">
           <div className="vt-landing-header-inner">
             <Link to="/" className="vt-landing-brand" onClick={() => setMobileMenuOpen(false)}>
-              <div className="vt-dt-monogram" aria-hidden="true">
-                DT
-              </div>
               <div className="vt-landing-brand-text">
-                <span className="vt-landing-brand-title">DIGITAL TRANSCRIPT SYSTEM</span>
+                <span className="vt-landing-brand-title-row">
+                  <span className="vt-landing-brand-title">DIGITAL TRANSCRIPT SYSTEM</span>
+                  <span className="vt-student-project-tag">STUDENT PROJECT</span>
+                </span>
                 <span className="vt-landing-brand-sub">University Verification Portal</span>
               </div>
             </Link>
@@ -156,10 +156,12 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
       <footer className="vt-landing-footer">
         <div className="vt-landing-footer-inner">
           <div className="row-center" style={{ gap: 10 }}>
-            <span className="vt-dt-monogram-footer" aria-hidden="true">DT</span>
             <div>
-              <div style={{ fontWeight: 700, fontFamily: 'var(--font-display)', color: '#f8ebd8' }}>
-                Digital Transcript System
+              <div className="vt-landing-brand-title-row">
+                <span style={{ fontWeight: 700, fontFamily: 'var(--font-display)', color: '#f8ebd8' }}>
+                  Digital Transcript System
+                </span>
+                <span className="vt-student-project-tag">STUDENT PROJECT</span>
               </div>
               <div style={{ fontSize: 11, color: 'rgba(248, 235, 216, 0.65)' }}>
                 Official Academic Verification

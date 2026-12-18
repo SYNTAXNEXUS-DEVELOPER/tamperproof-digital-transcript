@@ -187,6 +187,13 @@
 
 .pt-hamburger {
   display: none;
+  background: transparent;
+  border: none;
+  padding: 4px;
+  color: #4a2e16;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
 }
 
 /* Main Container */

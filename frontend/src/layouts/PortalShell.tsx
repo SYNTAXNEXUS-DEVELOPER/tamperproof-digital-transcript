@@ -95,9 +95,11 @@ export const PortalShell: React.FC<PortalShellProps> = ({
               className="vt-landing-brand"
               style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}
             >
-              <div className="vt-dt-monogram" aria-hidden="true">DT</div>
               <div className="vt-landing-brand-text">
-                <span className="vt-landing-brand-title">DIGITAL TRANSCRIPT SYSTEM</span>
+                <span className="vt-landing-brand-title-row">
+                  <span className="vt-landing-brand-title">DIGITAL TRANSCRIPT SYSTEM</span>
+                  <span className="vt-student-project-tag">STUDENT PROJECT</span>
+                </span>
                 <span className="vt-landing-brand-sub">{portalSubtitle}</span>
               </div>
             </button>
@@ -163,7 +165,7 @@ export const PortalShell: React.FC<PortalShellProps> = ({
               <HamburgerButton
                 open={mobileOpen}
                 onToggle={() => setMobileOpen((prev) => !prev)}
-                className="pt-icon-btn pt-hamburger"
+                className="pt-hamburger"
                 controlsId="portal-nav-overlay"
                 ariaLabel="Toggle navigation"
               />
@@ -255,10 +257,12 @@ export const PortalShell: React.FC<PortalShellProps> = ({
       <footer className="vt-landing-footer">
         <div className="vt-landing-footer-inner">
           <div className="row-center" style={{ gap: 10 }}>
-            <span className="vt-dt-monogram-footer" aria-hidden="true">DT</span>
             <div>
-              <div style={{ fontWeight: 700, fontFamily: 'var(--font-display)', color: '#f8ebd8' }}>
-                Digital Transcript System
+              <div className="vt-landing-brand-title-row">
+                <span style={{ fontWeight: 700, fontFamily: 'var(--font-display)', color: '#f8ebd8' }}>
+                  Digital Transcript System
+                </span>
+                <span className="vt-student-project-tag">STUDENT PROJECT</span>
               </div>
               <div style={{ fontSize: 11, color: 'rgba(248, 235, 216, 0.65)' }}>
                 Official Academic Verification
