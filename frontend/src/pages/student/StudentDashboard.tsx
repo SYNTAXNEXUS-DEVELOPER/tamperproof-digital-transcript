@@ -41,13 +41,14 @@ import { StudentRequestForm } from './StudentRequestForm';
 import '../public/verification-portal.css';
 import './student-portal.css';
 
-type StudentTab = 'dashboard' | 'request' | 'applications' | 'records' | 'viewer' | 'help';
+type StudentTab = 'dashboard' | 'request' | 'applications' | 'records' | 'profile' | 'viewer' | 'help';
 
 const NAV_TABS: PortalNavTab[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'request', label: 'Request Transcript' },
   { id: 'applications', label: 'My Applications' },
   { id: 'records', label: 'Academic Records' },
+  { id: 'profile', label: 'Profile & Privacy' },
   { id: 'verify', label: 'Verify a Document', href: '/verify' },
   { id: 'help', label: 'Help & Support' },
 ];
@@ -551,6 +552,88 @@ export const StudentDashboard: React.FC = () => {
           onDownload={handleDownload}
           onCreateShare={async (org, email) => handleCreateShare(org, email)}
         />
+      )}
+
+      {activeTab === 'profile' && profile && (
+        <div className="pt-split-main">
+          <div className="pt-panel pt-panel-wave stack-md">
+            <h2 className="headline-sm">Official Student Academic Profile</h2>
+            <div className="grid-12" style={{ gap: 14 }}>
+              <div className="col-span-6 pt-kv-item">
+                <span className="pt-kv-key">Full Legal Name</span>
+                <span className="pt-kv-val">{profile.full_name}</span>
+              </div>
+              <div className="col-span-6 pt-kv-item">
+                <span className="pt-kv-key">Matriculation Number</span>
+                <span className="pt-kv-val mono">{profile.matric_number}</span>
+              </div>
+              <div className="col-span-6 pt-kv-item">
+                <span className="pt-kv-key">Institutional Email</span>
+                <span className="pt-kv-val">{profile.email}</span>
+              </div>
+              <div className="col-span-6 pt-kv-item">
+                <span className="pt-kv-key">Faculty</span>
+                <span className="pt-kv-val">{profile.faculty}</span>
+              </div>
+              <div className="col-span-6 pt-kv-item">
+                <span className="pt-kv-key">Department</span>
+                <span className="pt-kv-val">{profile.department}</span>
+              </div>
+              <div className="col-span-6 pt-kv-item">
+                <span className="pt-kv-key">Degree Programme</span>
+                <span className="pt-kv-val">{profile.programme}</span>
+              </div>
+              <div className="col-span-4 pt-kv-item">
+                <span className="pt-kv-key">Admission Year</span>
+                <span className="pt-kv-val tabular-nums">{profile.admission_year}</span>
+              </div>
+              <div className="col-span-4 pt-kv-item">
+                <span className="pt-kv-key">Graduation Year</span>
+                <span className="pt-kv-val tabular-nums">{profile.graduation_year || 'In Progress'}</span>
+              </div>
+              <div className="col-span-4 pt-kv-item">
+                <span className="pt-kv-key">Cumulative GPA</span>
+                <span className="pt-kv-val tabular-nums">{formatGpa(profile.cgpa, profile.gpa_scale)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-panel stack-md">
+            <h2 className="headline-sm">Privacy &amp; Controlled Verification Disclosure</h2>
+            <p className="body-sm">
+              Control what optional award metadata is displayed when an anonymous external verifier scans your transcript QR code without uploading the signed PDF.
+            </p>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 10,
+                padding: 14,
+                borderRadius: 12,
+                background: '#faf4ea',
+                border: '1px solid #e5d5c3',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={profile.privacy_consent_public_award ?? true}
+                onChange={async (e) => {
+                  const updated = await studentService.updatePrivacyConsent(e.target.checked);
+                  setProfile(updated);
+                  setSuccessMsg('Public verification disclosure preference updated.');
+                }}
+                style={{ marginTop: 3 }}
+              />
+              <div style={{ fontSize: 12.5 }}>
+                <strong>Disclose Degree Classification on Public QR Lookup</strong>
+                <div className="body-sm" style={{ marginTop: 2 }}>
+                  When enabled, public QR lookups display your honours class ({profile.standing}). Course-by-course grades are never exposed to anonymous QR scanners.
+                </div>
+              </div>
+            </label>
+          </div>
+        </div>
       )}
 
       {activeTab === 'help' && (

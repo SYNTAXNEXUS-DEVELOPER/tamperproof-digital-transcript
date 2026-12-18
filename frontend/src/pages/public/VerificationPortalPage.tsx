@@ -212,7 +212,11 @@ export const VerificationPortalPage: React.FC = () => {
 
         <div className="vpp-container">
           {result ? (
-            <VerificationResultView result={result} onReset={handleReset} />
+            <VerificationResultView
+              result={result}
+              onReset={handleReset}
+              onUploadPdfForRecord={(file) => runPdfVerification(file)}
+            />
           ) : (
             <>
               {/* Header */}

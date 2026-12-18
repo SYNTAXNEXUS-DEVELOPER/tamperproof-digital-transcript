@@ -64,6 +64,7 @@ export interface StudentProfile {
   gpa_scale: number;
   total_credits: number;
   standing: string;
+  privacy_consent_public_award?: boolean;
 }
 
 export interface AcademicSession {
@@ -96,6 +97,7 @@ export interface StudentResult {
   grade: string;
   grade_point: number;
   approved: boolean;
+  is_carryover?: boolean;
   verified_by?: string;
   verified_at?: string;
 }
@@ -120,6 +122,9 @@ export interface TranscriptRequest {
   certificate_serial?: string;
   rejection_reason?: string;
   revocation_reason?: string;
+  revocation_pending?: boolean;
+  revocation_initiated_by?: string;
+  supersedes_ref?: string;
   recipient_reference?: string;
   approval_note?: string;
   submitted_at: string;
@@ -132,6 +137,7 @@ export interface TranscriptRequest {
 
 export interface VerificationResult {
   status: VerificationOutcome;
+  verification_mode?: 'QR_LOOKUP' | 'PDF_UPLOAD';
   verification_id?: string;
   transcript_ref?: string;
   reported_filename?: string;
@@ -245,4 +251,82 @@ export interface AuditIntegrityResult {
   anomalies: number;
   first_broken_sequence?: number | null;
   checked_at: string;
+}
+
+/** Dual-approval revocation record (Guide Section 12, steps 10-15). */
+export interface RevocationRecord {
+  id: string;
+  transcript_id: string;
+  transcript_ref: string;
+  student_name: string;
+  matric_number: string;
+  version: number;
+  reason: string;
+  initiated_by: string;
+  initiated_at: string;
+  approved_by?: string;
+  approved_at?: string;
+  status: 'PENDING_SECOND_APPROVAL' | 'REVOKED';
+}
+
+/** Public verification log record (Guide Section 5 verification_logs & Figure 8). */
+export interface VerificationLogEntry {
+  id: string;
+  verification_id: string;
+  transcript_ref: string;
+  method: 'QR_LOOKUP' | 'PDF_UPLOAD';
+  outcome: VerificationOutcome;
+  ip_masked: string;
+  timestamp: string;
+  note: string;
+}
+
+/** Security & login monitoring alert (Guide Sections 4, 10, 11). */
+export interface SecurityAlert {
+  id: string;
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  category: 'TAMPER_DETECTED' | 'LOGIN_ANOMALY' | 'RATE_LIMIT' | 'KEY_GOVERNANCE';
+  title: string;
+  details: string;
+  ip_address?: string;
+  timestamp: string;
+  resolved: boolean;
+}
+
+/** Academic structure record (Guide Section 5 departments / programmes). */
+export interface DepartmentProgramme {
+  id: string;
+  faculty: string;
+  department: string;
+  programme: string;
+  degree_code: string;
+  gpa_scale: number;
+  min_graduation_credits: number;
+}
+
+/** Public institutional signing certificate metadata (Guide Sections 2, 4, 5 cryptographic_keys). */
+export interface PublicCertificateRecord {
+  key_id: string;
+  serial_number: string;
+  subject: string;
+  issuer: string;
+  algorithm: string;
+  sha256_fingerprint: string;
+  valid_from: string;
+  valid_until: string;
+  status: 'ACTIVE' | 'ROTATED' | 'REVOKED';
+  public_key_pem: string;
+}
+
+/** Prototype evaluation & operational performance indicators (Guide Sections 13 & 18). */
+export interface EvaluationMetrics {
+  qr_lookup_latency_ms: number;
+  pdf_validation_latency_ms: number;
+  qr_generation_latency_ms: number;
+  signing_overhead_ms: number;
+  tamper_detection_rate_pct: number;
+  authentic_validation_rate_pct: number;
+  false_acceptance_rate_pct: number;
+  false_rejection_rate_pct: number;
+  throughput_rps: number;
 }

@@ -4,7 +4,12 @@ import {
   MOCK_AUDIT_EVENTS,
   MOCK_AUDIT_INTEGRITY,
   MOCK_COURSES,
+  MOCK_DEPARTMENTS,
+  MOCK_EVALUATION_METRICS,
+  MOCK_PUBLIC_CERTIFICATES,
   MOCK_RESULTS,
+  MOCK_REVOCATIONS,
+  MOCK_SECURITY_ALERTS,
   MOCK_SESSIONS,
   MOCK_SHARES,
   MOCK_SIGNING_STATUS,
@@ -12,13 +17,19 @@ import {
   MOCK_SYSTEM_OVERVIEW,
   MOCK_TRANSCRIPTS,
   MOCK_USERS,
+  MOCK_VERIFICATION_LOGS,
 } from './mockData';
 import type {
   AcademicSession,
   AuditEvent,
   AuditIntegrityResult,
   Course,
+  DepartmentProgramme,
+  EvaluationMetrics,
   LoginResponse,
+  PublicCertificateRecord,
+  RevocationRecord,
+  SecurityAlert,
   SigningServiceStatus,
   StudentProfile,
   StudentResult,
@@ -28,6 +39,8 @@ import type {
   User,
   UserRole,
   VerificationAccessEvent,
+  VerificationLogEntry,
+  VerificationOutcome,
   VerificationResult,
 } from '../types';
 
@@ -162,36 +175,146 @@ export const studentService = {
   async getMyProfile(): Promise<StudentProfile> {
     if (USE_MOCK_API) {
       await delay();
-      return MOCK_STUDENTS[0];
+      return { ...MOCK_STUDENTS[0], privacy_consent_public_award: MOCK_STUDENTS[0].privacy_consent_public_award ?? true };
     }
     return apiRequest<StudentProfile>('/students/me/profile/');
   },
+
+  async updatePrivacyConsent(allowAwardDisclosure: boolean): Promise<StudentProfile> {
+    if (USE_MOCK_API) {
+      await delay();
+      MOCK_STUDENTS[0].privacy_consent_public_award = allowAwardDisclosure;
+      return { ...MOCK_STUDENTS[0] };
+    }
+    return apiRequest<StudentProfile>('/students/me/profile/', {
+      method: 'PATCH',
+      body: { privacy_consent_public_award: allowAwardDisclosure },
+    });
+  },
 };
 
+function computeGradeFromScore(score: number): { grade: string; point: number } {
+  if (score >= 70) return { grade: 'A', point: 5.0 };
+  if (score >= 60) return { grade: 'B', point: 4.0 };
+  if (score >= 50) return { grade: 'C', point: 3.0 };
+  if (score >= 45) return { grade: 'D', point: 2.0 };
+  if (score >= 40) return { grade: 'E', point: 1.0 };
+  return { grade: 'F', point: 0.0 };
+}
+
 export const academicsService = {
+  async listDepartments(): Promise<DepartmentProgramme[]> {
+    if (USE_MOCK_API) {
+      await delay();
+      return [...MOCK_DEPARTMENTS];
+    }
+    return apiRequest<DepartmentProgramme[]>('/academics/programmes/');
+  },
+
   async listSessions(): Promise<AcademicSession[]> {
     if (USE_MOCK_API) {
       await delay();
-      return MOCK_SESSIONS;
+      return [...MOCK_SESSIONS];
     }
     return apiRequest<AcademicSession[]>('/academics/sessions/');
+  },
+
+  async createSession(name: string, isCurrent: boolean): Promise<AcademicSession> {
+    if (USE_MOCK_API) {
+      await delay();
+      if (isCurrent) {
+        MOCK_SESSIONS.forEach((s) => {
+          s.is_current = false;
+        });
+      }
+      const created: AcademicSession = {
+        id: `ses-${Date.now()}`,
+        name,
+        is_current: isCurrent,
+        semesters: [
+          { id: `sem-${Date.now()}-1`, name: 'First' },
+          { id: `sem-${Date.now()}-2`, name: 'Second' },
+        ],
+      };
+      MOCK_SESSIONS.unshift(created);
+      return created;
+    }
+    return apiRequest<AcademicSession>('/academics/sessions/', {
+      method: 'POST',
+      body: { name, is_current: isCurrent },
+    });
   },
 
   async listCourses(): Promise<Course[]> {
     if (USE_MOCK_API) {
       await delay();
-      return MOCK_COURSES;
+      return [...MOCK_COURSES];
     }
     return apiRequest<Course[]>('/academics/courses/');
+  },
+
+  async createCourse(payload: Omit<Course, 'id'>): Promise<Course> {
+    if (USE_MOCK_API) {
+      await delay();
+      const created: Course = { id: `crs-${Date.now()}`, ...payload };
+      MOCK_COURSES.unshift(created);
+      return created;
+    }
+    return apiRequest<Course>('/academics/courses/', { method: 'POST', body: payload });
   },
 
   async listResults(studentId?: string): Promise<StudentResult[]> {
     if (USE_MOCK_API) {
       await delay();
-      return studentId ? MOCK_RESULTS.filter((r) => r.student_id === studentId) : MOCK_RESULTS;
+      return studentId ? MOCK_RESULTS.filter((r) => r.student_id === studentId) : [...MOCK_RESULTS];
     }
     const path = studentId ? `/results/${studentId}/` : '/results/';
     return apiRequest<StudentResult[]>(path);
+  },
+
+  async recordResult(payload: {
+    student_id: string;
+    course_id: string;
+    session_name: string;
+    semester: 'First' | 'Second';
+    score: number;
+    is_carryover?: boolean;
+  }): Promise<StudentResult> {
+    if (USE_MOCK_API) {
+      await delay();
+      const stu = MOCK_STUDENTS.find((s) => s.id === payload.student_id) || MOCK_STUDENTS[0];
+      const crs = MOCK_COURSES.find((c) => c.id === payload.course_id) || MOCK_COURSES[0];
+      const duplicate = MOCK_RESULTS.some(
+        (r) =>
+          r.student_id === stu.id &&
+          r.course_code === crs.course_code &&
+          r.session_name === payload.session_name &&
+          r.semester === payload.semester
+      );
+      if (duplicate) {
+        throw new Error(`Duplicate registration: ${stu.matric_number} already has a result for ${crs.course_code} in ${payload.session_name} (${payload.semester}).`);
+      }
+      const { grade, point } = computeGradeFromScore(payload.score);
+      const created: StudentResult = {
+        id: `res-${Date.now()}`,
+        student_id: stu.id,
+        matric_number: stu.matric_number,
+        student_name: stu.full_name,
+        session_name: payload.session_name,
+        semester: payload.semester,
+        course_code: crs.course_code,
+        course_title: crs.course_title,
+        credit_unit: crs.credit_unit,
+        score: payload.score,
+        grade,
+        grade_point: point,
+        approved: false,
+        is_carryover: payload.is_carryover,
+      };
+      MOCK_RESULTS.unshift(created);
+      return created;
+    }
+    return apiRequest<StudentResult>('/results/', { method: 'POST', body: payload });
   },
 
   async verifyResult(resultId: string): Promise<StudentResult> {
@@ -392,18 +515,38 @@ export const transcriptService = {
   },
 };
 
+type RawBackendVerification = Omit<VerificationResult, 'status'> & { status: string };
+
+function normalizeBackendOutcome(
+  raw: RawBackendVerification,
+  mode: 'QR_LOOKUP' | 'PDF_UPLOAD'
+): VerificationResult {
+  const mappedStatus: VerificationOutcome =
+    raw.status === 'RECORD_FOUND'
+      ? 'VALID'
+      : raw.status === 'NOT_ISSUED'
+        ? 'PENDING'
+        : (raw.status as VerificationOutcome);
+  return {
+    ...raw,
+    status: mappedStatus,
+    verification_mode: raw.verification_mode || mode,
+  };
+}
+
 export const verificationService = {
   async verifyById(verificationId: string): Promise<VerificationResult> {
     if (USE_MOCK_API) {
       await delay();
       const trimmed = verificationId.trim();
       const match =
-        MOCK_TRANSCRIPTS.find((t) => t.verification_id === trimmed) ||
+        MOCK_TRANSCRIPTS.find((t) => t.verification_id === trimmed || t.reference_code.toLowerCase() === trimmed.toLowerCase()) ||
         (trimmed === '8f72a91c-4d3e-4b9a-9c12-71a0e8b34f11' ? MOCK_TRANSCRIPTS[0] : undefined);
 
       if (trimmed.toLowerCase().includes('tamper') || trimmed.toLowerCase().includes('invalid')) {
         return {
           status: 'INVALID',
+          verification_mode: 'QR_LOOKUP',
           verification_id: '8f72a91c-466e-4374-1c3a-487b2b661793',
           transcript_ref: 'TRX-2026-0412',
           reported_filename: 'Transcript_Samuel_Okon.pdf',
@@ -416,9 +559,20 @@ export const verificationService = {
         };
       }
 
+      if (trimmed.toLowerCase().includes('pending')) {
+        return {
+          status: 'PENDING',
+          verification_mode: 'QR_LOOKUP',
+          verification_id: trimmed,
+          transcript_ref: 'REQ-2026-0894',
+          message: 'A transcript application exists in the university workflow, but it has not completed official signing and issuance.',
+        };
+      }
+
       if (!match) {
         return {
           status: 'NOT_FOUND',
+          verification_mode: 'QR_LOOKUP',
           verification_id: trimmed,
           message: 'No transcript record matches the provided Verification ID in the institutional registry.',
         };
@@ -426,6 +580,7 @@ export const verificationService = {
       if (match.status === 'REVOKED') {
         return {
           status: 'REVOKED',
+          verification_mode: 'QR_LOOKUP',
           verification_id: match.verification_id,
           transcript_ref: match.reference_code,
           institution: 'University Academic Registry',
@@ -437,21 +592,23 @@ export const verificationService = {
           issued_at: match.issued_at,
           revoked_at: match.revoked_at,
           revocation_reason: match.revocation_reason,
-          signature_valid: false,
-          document_hash_match: false,
           message: 'This transcript was previously issued and has been officially revoked.',
         };
       }
       if (match.status !== 'ISSUED') {
         return {
           status: 'PENDING',
-          verification_id: match.verification_id,
+          verification_mode: 'QR_LOOKUP',
+          verification_id: match.verification_id || match.reference_code,
           transcript_ref: match.reference_code,
-          message: 'A record exists but has not completed official issuance.',
+          message: 'A record exists in the registry workflow, but it has not completed official digital signing and issuance.',
         };
       }
+      const stu = MOCK_STUDENTS.find((s) => s.id === match.student_id);
+      const allowAward = stu?.privacy_consent_public_award ?? true;
       return {
         status: 'VALID',
+        verification_mode: 'QR_LOOKUP',
         verification_id: match.verification_id,
         transcript_ref: match.reference_code,
         institution: 'University Academic Registry',
@@ -460,18 +617,18 @@ export const verificationService = {
         programme: match.programme,
         faculty: 'Faculty of Engineering & Technology',
         department: match.department,
-        award_class: 'First Class Honours',
+        award_class: allowAward ? stu?.standing || 'First Class Honours' : 'Controlled Disclosure (Student Consent Required)',
         graduation_date: '2026-11-18T00:00:00Z',
         issued_at: match.issued_at,
-        signature_valid: true,
-        document_hash_match: true,
         certificate_issuer: 'University Academic Registry CA (Authorized)',
-        message: 'This document has been cryptographically validated against the university registry and is genuine and unaltered.',
+        message: 'Authoritative registry record confirmed active and valid. Upload the PDF file below to verify its embedded PAdES digital signature and detect copied QR codes.',
       };
     }
-    return apiRequest<VerificationResult>(`/verify/${encodeURIComponent(verificationId.trim())}/`, {
-      skipAuth: true,
-    });
+    const raw = await apiRequest<RawBackendVerification>(
+      `/verify/${encodeURIComponent(verificationId.trim())}/`,
+      { skipAuth: true }
+    );
+    return normalizeBackendOutcome(raw, 'QR_LOOKUP');
   },
 
   async verifyDocument(file: File, verificationId?: string): Promise<VerificationResult> {
@@ -485,6 +642,7 @@ export const verificationService = {
       ) {
         return {
           status: 'INVALID',
+          verification_mode: 'PDF_UPLOAD',
           verification_id: verificationId || '8f72a91c-466e-4374-1c3a-487b2b661793',
           transcript_ref: 'TRX-2026-0412',
           reported_filename: file.name,
@@ -498,6 +656,7 @@ export const verificationService = {
       }
       return {
         status: 'VALID',
+        verification_mode: 'PDF_UPLOAD',
         verification_id: verificationId || '8f72a91c-466e-4374-1c3a-487b2b661793',
         transcript_ref: 'TRX-2026-0412',
         reported_filename: file.name,
@@ -522,11 +681,28 @@ export const verificationService = {
     if (verificationId?.trim()) {
       formData.append('verification_id', verificationId.trim());
     }
-    return apiRequest<VerificationResult>('/verify/document/', {
+    const raw = await apiRequest<RawBackendVerification>('/verify/document/', {
       method: 'POST',
       body: formData,
       skipAuth: true,
     });
+    return normalizeBackendOutcome(raw, 'PDF_UPLOAD');
+  },
+
+  async listVerificationLogs(): Promise<VerificationLogEntry[]> {
+    if (USE_MOCK_API) {
+      await delay();
+      return [...MOCK_VERIFICATION_LOGS];
+    }
+    return apiRequest<VerificationLogEntry[]>('/verify/logs/');
+  },
+
+  async listPublicCertificates(): Promise<PublicCertificateRecord[]> {
+    if (USE_MOCK_API) {
+      await delay();
+      return [...MOCK_PUBLIC_CERTIFICATES];
+    }
+    return apiRequest<PublicCertificateRecord[]>('/signing/certificates/', { skipAuth: true });
   },
 };
 
@@ -712,5 +888,90 @@ export const signingService = {
       return { detail: 'Key rotation request recorded. A second authorised administrator must approve it.' };
     }
     return apiRequest('/signing/key-rotation/', { method: 'POST', body: { reason } });
+  },
+};
+
+/**
+ * Dual-control revocation workflow (Development Guide Section 12, steps 10–15):
+ * Step 10: Authorised officer initiates revocation request with reason.
+ * Step 11: Second authorised officer co-approves revocation.
+ * Step 12: Transcript status becomes REVOKED and event is logged.
+ */
+export const revocationService = {
+  async listRevocations(): Promise<RevocationRecord[]> {
+    if (USE_MOCK_API) {
+      await delay();
+      return [...MOCK_REVOCATIONS];
+    }
+    return apiRequest<RevocationRecord[]>('/revocations/');
+  },
+
+  async initiateRevocation(transcriptId: string, reason: string, actorName: string): Promise<RevocationRecord> {
+    if (USE_MOCK_API) {
+      await delay();
+      const target = MOCK_TRANSCRIPTS.find((t) => t.id === transcriptId);
+      if (!target) throw new Error('Transcript record not found');
+      target.revocation_pending = true;
+      target.revocation_initiated_by = actorName;
+      const created: RevocationRecord = {
+        id: `rev-${Date.now()}`,
+        transcript_id: target.id,
+        transcript_ref: target.reference_code,
+        student_name: target.student_name,
+        matric_number: target.matric_number,
+        version: target.version,
+        reason,
+        initiated_by: actorName,
+        initiated_at: new Date().toISOString(),
+        status: 'PENDING_SECOND_APPROVAL',
+      };
+      MOCK_REVOCATIONS.unshift(created);
+      return created;
+    }
+    return apiRequest<RevocationRecord>(`/transcripts/${transcriptId}/revoke/initiate/`, {
+      method: 'POST',
+      body: { reason },
+    });
+  },
+
+  async approveRevocation(revocationId: string, approverName: string): Promise<RevocationRecord> {
+    if (USE_MOCK_API) {
+      await delay();
+      const rec = MOCK_REVOCATIONS.find((r) => r.id === revocationId);
+      if (!rec) throw new Error('Revocation request not found');
+      rec.status = 'REVOKED';
+      rec.approved_by = approverName;
+      rec.approved_at = new Date().toISOString();
+      const trx = MOCK_TRANSCRIPTS.find((t) => t.id === rec.transcript_id);
+      if (trx) {
+        trx.status = 'REVOKED';
+        trx.revocation_pending = false;
+        trx.revocation_reason = rec.reason;
+        trx.revoked_at = rec.approved_at;
+        trx.updated_at = rec.approved_at;
+      }
+      return { ...rec };
+    }
+    return apiRequest<RevocationRecord>(`/revocations/${revocationId}/approve/`, {
+      method: 'POST',
+    });
+  },
+};
+
+export const monitoringService = {
+  async listSecurityAlerts(): Promise<SecurityAlert[]> {
+    if (USE_MOCK_API) {
+      await delay();
+      return [...MOCK_SECURITY_ALERTS];
+    }
+    return apiRequest<SecurityAlert[]>('/admin/security-alerts/');
+  },
+
+  async getEvaluationMetrics(): Promise<EvaluationMetrics> {
+    if (USE_MOCK_API) {
+      await delay();
+      return { ...MOCK_EVALUATION_METRICS };
+    }
+    return apiRequest<EvaluationMetrics>('/admin/evaluation-metrics/');
   },
 };

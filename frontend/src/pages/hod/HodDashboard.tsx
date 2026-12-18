@@ -8,17 +8,29 @@ import {
   Sparkles,
   Stamp,
 } from 'lucide-react';
-import { academicsService, studentService, transcriptService } from '../../api/services';
+import {
+  academicsService,
+  revocationService,
+  studentService,
+  transcriptService,
+} from '../../api/services';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
+import { useAuth } from '../../context/AuthContext';
 import { PortalShell } from '../../layouts/PortalShell';
 import type { PortalNavTab } from '../../layouts/PortalShell';
-import type { StudentProfile, StudentResult, TranscriptRequest } from '../../types';
-import { formatDate, formatGpa } from '../../utils/format';
+import type {
+  RevocationRecord,
+  StudentProfile,
+  StudentResult,
+  TranscriptRequest,
+} from '../../types';
+import { formatDate, formatGpa, formatTimestamp } from '../../utils/format';
 
-type HodTab = 'queue' | 'boards' | 'history' | 'help';
+type HodTab = 'queue' | 'revocations' | 'boards' | 'history' | 'help';
 
 const NAV_TABS: PortalNavTab[] = [
   { id: 'queue', label: 'Approvals Queue' },
+  { id: 'revocations', label: 'Revocation Co-Approvals' },
   { id: 'boards', label: 'Board Sheets' },
   { id: 'history', label: 'Review History' },
   { id: 'help', label: 'Help & Support' },
@@ -33,10 +45,12 @@ const CHECKLIST_ITEMS = [
 ];
 
 export const HodDashboard: React.FC = () => {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<HodTab>('queue');
   const [requests, setRequests] = useState<TranscriptRequest[]>([]);
   const [results, setResults] = useState<StudentResult[]>([]);
   const [students, setStudents] = useState<StudentProfile[]>([]);
+  const [revocations, setRevocations] = useState<RevocationRecord[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [checkedIds, setCheckedIds] = useState<Record<string, boolean>>({
     bio: true,
@@ -60,11 +74,13 @@ export const HodDashboard: React.FC = () => {
       transcriptService.listRequests(),
       academicsService.listResults(),
       studentService.listStudents(),
+      revocationService.listRevocations(),
     ])
-      .then(([reqs, res, stus]) => {
+      .then(([reqs, res, stus, revs]) => {
         setRequests(reqs);
         setResults(res);
         setStudents(stus);
+        setRevocations(revs);
         const firstPending = reqs.find((r) =>
           ['SUBMITTED', 'UNDER_REVIEW', 'ACADEMIC_VERIFICATION'].includes(r.status)
         );
@@ -377,6 +393,72 @@ export const HodDashboard: React.FC = () => {
             </div>
           )}
         </>
+      )}
+
+      {activeTab === 'revocations' && (
+        <div className="pt-panel pt-panel-wave stack-md">
+          <h2 className="headline-sm">Dual-Control Transcript Revocation Co-Approvals</h2>
+          <p className="body-sm">
+            Institutional policy requires a second authorised officer to co-approve any transcript revocation initiated by the Academic Registry.
+          </p>
+          <div className="pt-table-wrap">
+            <table className="pt-table">
+              <thead>
+                <tr>
+                  <th>Transcript Ref</th>
+                  <th>Student</th>
+                  <th>Reason</th>
+                  <th>Initiated By</th>
+                  <th>Initiated At</th>
+                  <th>Status / Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {revocations.map((rev) => (
+                  <tr key={rev.id}>
+                    <td className="mono" style={{ fontWeight: 700 }}>{rev.transcript_ref} (v{rev.version})</td>
+                    <td>{rev.student_name} ({rev.matric_number})</td>
+                    <td>{rev.reason}</td>
+                    <td>{rev.initiated_by}</td>
+                    <td>{formatTimestamp(rev.initiated_at)}</td>
+                    <td>
+                      {rev.status === 'PENDING_SECOND_APPROVAL' ? (
+                        <button
+                          type="button"
+                          className="pt-btn-bronze pt-btn-sm"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              const updated = await revocationService.approveRevocation(
+                                rev.id,
+                                user?.full_name || 'Faculty Dean'
+                              );
+                              setRevocations((prev) =>
+                                prev.map((r) => (r.id === updated.id ? updated : r))
+                              );
+                              setSuccessMsg(
+                                `Co-approved revocation of ${updated.transcript_ref}. Status is now REVOKED.`
+                              );
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        >
+                          Co-Approve Revocation
+                        </button>
+                      ) : (
+                        <span className="pt-chip pt-chip-red">
+                          Revoked ({rev.approved_by || 'Co-Approved'})
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       {activeTab === 'boards' && (

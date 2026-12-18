@@ -9,6 +9,7 @@ import { AuditorDashboard } from './pages/auditor/AuditorDashboard';
 import { ExamOfficerDashboard } from './pages/exam/ExamOfficerDashboard';
 import { HodDashboard } from './pages/hod/HodDashboard';
 import { HomePage } from './pages/public/HomePage';
+import { TrustRegistryPage } from './pages/public/TrustRegistryPage';
 import { VerificationPortalPage } from './pages/public/VerificationPortalPage';
 import { RegistryDashboard } from './pages/registry/RegistryDashboard';
 import { StudentDashboard } from './pages/student/StudentDashboard';
@@ -23,9 +24,11 @@ export const App: React.FC = () => {
           <Route path="/" element={<HomePage />} />
           <Route path="/home" element={<HomePage />} />
 
-          {/* Dedicated Public Verification Portal */}
+          {/* Dedicated Public Verification Portal & Guide QR URL (/transcript/:verificationId) */}
           <Route path="/verify" element={<VerificationPortalPage />} />
           <Route path="/verify/:verificationId" element={<VerificationPortalPage />} />
+          <Route path="/transcript/:verificationId" element={<VerificationPortalPage />} />
+          <Route path="/trust-registry" element={<TrustRegistryPage />} />
 
           {/* Authentication */}
           <Route path="/login" element={<LoginPage />} />

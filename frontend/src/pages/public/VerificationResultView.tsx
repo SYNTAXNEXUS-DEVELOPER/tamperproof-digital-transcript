@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
   Award,
   CheckCircle2,
-  Download,
+  Clock,
+  FileKey2,
+  FileUp,
   Flag,
+  HelpCircle,
   Link2,
   Lock,
   Mail,
@@ -14,7 +18,6 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
-import { transcriptService } from '../../api/services';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
 import type { VerificationResult } from '../../types';
 import { formatDate, formatTimestamp } from '../../utils/format';
@@ -22,11 +25,13 @@ import { formatDate, formatTimestamp } from '../../utils/format';
 interface VerificationResultViewProps {
   result: VerificationResult;
   onReset: () => void;
+  onUploadPdfForRecord?: (file: File) => void;
 }
 
 export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
   result,
   onReset,
+  onUploadPdfForRecord,
 }) => {
   const [copied, setCopied] = useState(false);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
@@ -34,10 +39,11 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
   const [fraudNotes, setFraudNotes] = useState('');
   const [fraudSubmitted, setFraudSubmitted] = useState(false);
 
-  const isValid = result.status === 'VALID';
+  const isPdfVerified = result.status === 'VALID' && result.verification_mode === 'PDF_UPLOAD';
+  const isQrLookupValid = result.status === 'VALID' && result.verification_mode !== 'PDF_UPLOAD';
 
   const handleShareCopy = async () => {
-    const shareUrl = `${window.location.origin}/verify/${encodeURIComponent(
+    const shareUrl = `${window.location.origin}/transcript/${encodeURIComponent(
       result.verification_id || ''
     )}`;
     try {
@@ -49,75 +55,200 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
     }
   };
 
-  const handleDownloadPdf = async () => {
-    try {
-      const blob = await transcriptService.downloadPdf(result.transcript_ref || 'trx-001');
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${result.transcript_ref || 'Verified_Transcript'}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      // Ignore in fallback
-    }
-  };
-
   const handleDownloadReport = () => {
     const reportLines = [
-      'UNIVERSITY DIGITAL TRANSCRIPT VERIFICATION REPORT',
-      '=================================================',
+      'UNIVERSITY DIGITAL TRANSCRIPT VERIFICATION CERTIFICATE',
+      '======================================================',
       `Checked At: ${new Date().toUTCString()}`,
+      `Verification Mode: ${result.verification_mode || 'QR_LOOKUP'}`,
       `Outcome: ${result.status}`,
       `Verification ID: ${result.verification_id || 'N/A'}`,
       `Document ID: ${result.transcript_ref || 'N/A'}`,
-      `Reported File: ${result.reported_filename || 'Manual Lookup'}`,
-      `Signature Check: ${result.signature_valid ? 'VALID' : 'FAILED / INVALID'}`,
-      `SHA-256 Integrity: ${result.document_hash_match ? 'MATCHED' : 'MISMATCH'}`,
-      `Details: ${result.message}`,
+      `Reported File: ${result.reported_filename || 'Registry Identifier Lookup'}`,
+      `PAdES Signature Check: ${
+        result.signature_valid === undefined
+          ? 'NOT SUPPLIED (QR/ID Lookup Only)'
+          : result.signature_valid
+            ? 'VALID'
+            : 'FAILED / INVALID'
+      }`,
+      `SHA-256 Integrity: ${
+        result.document_hash_match === undefined
+          ? 'NOT SUPPLIED (Upload PDF to verify document bytes)'
+          : result.document_hash_match
+            ? 'MATCHED'
+            : 'MISMATCH'
+      }`,
+      `Summary: ${result.message}`,
     ].join('\n');
     const blob = new Blob([reportLines], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Verification_Report_${result.transcript_ref || 'Alert'}.txt`;
+    a.download = `Verification_Report_${result.transcript_ref || result.status}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  if (isValid) {
+  // OUTCOME 4: NEUTRAL NOT_FOUND (Guide Section 9, Page 13)
+  if (result.status === 'NOT_FOUND') {
+    return (
+      <>
+        <header className="vpp-header">
+          <span className="vpp-portal-pill">
+            <HelpCircle size={12} />
+            <span>Registry Lookup • Identifier Not Recognised</span>
+          </span>
+          <h1 className="vpp-title">Transcript Record Not Found</h1>
+          <p className="vpp-subtitle">
+            No official transcript record in the university registry matches the supplied identifier.
+          </p>
+        </header>
+
+        <section className="vrv-main-card" style={{ maxWidth: 680 }} aria-label="Transcript Not Found">
+          <Alert tone="info" title="Neutral Lookup Result">
+            {result.message} Check for typographical errors in the Verification ID, or upload the signed PDF transcript directly so its embedded signature can be inspected.
+          </Alert>
+
+          <div className="vrv-field-row">
+            <span className="vrv-field-label">Queried Verification Identifier</span>
+            <span className="vrv-field-value mono">{result.verification_id || '—'}</span>
+          </div>
+
+          <div className="row-between">
+            <button type="button" className="pt-btn-bronze" onClick={onReset}>
+              <ArrowLeft size={15} />
+              <span>Try Another Verification ID or Upload PDF</span>
+            </button>
+            <Link to="/trust-registry" className="pt-btn-cream">
+              <FileKey2 size={14} />
+              <span>Public-Key Registry</span>
+            </Link>
+          </div>
+        </section>
+      </>
+    );
+  }
+
+  // OUTCOME 5: PENDING / NOT ISSUED (Guide Section 9, Page 13 & Page 14)
+  if (result.status === 'PENDING') {
+    return (
+      <>
+        <header className="vpp-header">
+          <span className="vpp-portal-pill" style={{ background: '#fbf0db', borderColor: '#e5c388', color: '#92400e' }}>
+            <Clock size={12} />
+            <span>Issuance Incomplete • Not Yet Official</span>
+          </span>
+          <h1 className="vpp-title">Transcript Pending Issuance</h1>
+          <p className="vpp-subtitle">
+            A transcript request exists in the university workflow, but it has not completed official digital signing and issuance.
+          </p>
+        </header>
+
+        <section className="vrv-main-card" style={{ maxWidth: 680 }} aria-label="Pending Transcript">
+          <Alert tone="warning" title="Do Not Accept as an Issued Transcript">
+            {result.message} Draft or in-progress records carry no legal or academic standing until PAdES cryptographic signing is completed.
+          </Alert>
+
+          <div className="grid-12" style={{ gap: 12 }}>
+            <div className="col-span-6 vrv-field-row">
+              <span className="vrv-field-label">Application Reference</span>
+              <span className="vrv-field-value mono">{result.transcript_ref || 'In Progress'}</span>
+            </div>
+            <div className="col-span-6 vrv-field-row">
+              <span className="vrv-field-label">Current Registry Status</span>
+              <span className="pt-chip pt-chip-amber">PENDING / NOT ISSUED</span>
+            </div>
+          </div>
+
+          <div>
+            <button type="button" className="pt-btn-bronze" onClick={onReset}>
+              <ArrowLeft size={15} />
+              <span>Return to Verification Portal</span>
+            </button>
+          </div>
+        </section>
+      </>
+    );
+  }
+
+  // OUTCOME 1: VALID (distinguishes QR-only Registry Lookup vs Full Signed PDF Verification per Guide Pages 6 & 14)
+  if (result.status === 'VALID') {
     return (
       <>
         <header className="vpp-header">
           <span className="vrv-pill-valid">
             <Sparkles size={12} />
-            <span>Verified Authentic • Digital Signature Valid</span>
+            <span>
+              {isPdfVerified
+                ? 'Verified Authentic • PAdES Digital Signature Valid'
+                : 'Authoritative Record Found • Active & Current'}
+            </span>
           </span>
-          <h1 className="vpp-title">Transcript Authenticity Confirmed</h1>
-          <p className="vpp-subtitle">
-            This document has been cryptographically validated against the university registry and is genuine and unaltered.
-          </p>
+          <h1 className="vpp-title">
+            {isPdfVerified ? 'Transcript Authenticity Confirmed' : 'Official Registry Record Confirmed'}
+          </h1>
+          <p className="vpp-subtitle">{result.message}</p>
         </header>
 
         <section className="vrv-main-card" aria-label="Authentic Transcript Details">
           <div className="vrv-banner-valid">
             <div className="row-center" style={{ gap: 10 }}>
               <CheckCircle2 size={20} style={{ color: '#16a34a', flexShrink: 0 }} />
-              <span>Cryptographic Signature Verified • Document Untampered</span>
+              <span>
+                {isPdfVerified
+                  ? 'Cryptographic PAdES Signature Verified • Document Untampered'
+                  : 'Registry Identifier Active & Valid • Privacy-Minimised Disclosure'}
+              </span>
             </div>
             <Award size={22} style={{ color: '#15803d', flexShrink: 0 }} />
           </div>
 
           {copied && (
             <Alert tone="success">
-              Official verification certificate URL copied to clipboard.
+              Official verification link copied to clipboard.
             </Alert>
           )}
 
+          {/* Guide Page 6 & 14: When only QR/ID was checked, prompt verifier to upload the PDF to defeat cloned QR attacks */}
+          {isQrLookupValid && onUploadPdfForRecord && (
+            <div
+              style={{
+                padding: '14px 16px',
+                borderRadius: 12,
+                backgroundColor: '#fbf4e8',
+                border: '1px dashed #b88b52',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ fontSize: 12, color: '#4a3520', maxWidth: 520 }}>
+                <strong>Document-Level Assurance Check (Recommended):</strong> A QR/ID lookup confirms the registry record exists, but cannot by itself prove a separate PDF file was not altered. Upload the PDF copy you received to verify its embedded PAdES signature.
+              </div>
+              <label htmlFor="upgrade-pdf-check" className="pt-btn-bronze pt-btn-sm" style={{ cursor: 'pointer' }}>
+                <FileUp size={14} />
+                <span>Upload PDF to Verify Signature</span>
+              </label>
+              <input
+                id="upgrade-pdf-check"
+                type="file"
+                accept="application/pdf,.pdf"
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) onUploadPdfForRecord(f);
+                }}
+              />
+            </div>
+          )}
+
           <div className="vrv-split">
-            {/* Left Column: Academic Record Information */}
+            {/* Left Column: Privacy-Conscious Academic Record Information (no full course grades exposed to anonymous scanners) */}
             <div className="vrv-left-col">
-              <h2 className="vrv-section-heading">Academic Record Information</h2>
+              <h2 className="vrv-section-heading">Verified Identity &amp; Award Summary</h2>
 
               <div className="vrv-field-row">
                 <span className="vrv-field-label">Student Full Name</span>
@@ -160,7 +291,7 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
 
               <div className="vrv-snapshot-note">
                 <Lock size={14} style={{ color: '#6d4120', flexShrink: 0 }} />
-                <span>Verified Record Snapshot • Locked &amp; Immutable in Institutional Registry</span>
+                <span>Privacy-Conscious Disclosure • Individual course grades withheld on public lookup</span>
               </div>
             </div>
 
@@ -189,9 +320,31 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
                 <div className="vrv-check-item">
                   <CheckCircle2 size={17} style={{ color: '#16a34a', flexShrink: 0, marginTop: 1 }} />
                   <div>
-                    <div className="vrv-check-title">Digital Signature: Valid</div>
+                    <div className="vrv-check-title">
+                      {isPdfVerified ? 'Digital Signature: Valid' : 'Registry Record: Active'}
+                    </div>
                     <div className="vrv-check-sub">
-                      Signed by {result.certificate_issuer || 'University Academic Registry CA (Authorized)'}
+                      Issued by {result.certificate_issuer || 'University Academic Registry CA (Authorized)'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="vrv-check-item">
+                  {isPdfVerified ? (
+                    <CheckCircle2 size={17} style={{ color: '#16a34a', flexShrink: 0, marginTop: 1 }} />
+                  ) : (
+                    <Clock size={17} style={{ color: '#b45309', flexShrink: 0, marginTop: 1 }} />
+                  )}
+                  <div>
+                    <div className="vrv-check-title">
+                      {isPdfVerified
+                        ? 'Document Integrity: Unaltered'
+                        : 'PDF File Check: Awaiting File Upload'}
+                    </div>
+                    <div className="vrv-check-sub">
+                      {isPdfVerified
+                        ? 'SHA-256 fingerprint & PAdES byte-range match official artefact'
+                        : 'Upload the PDF file to verify its embedded digital signature'}
                     </div>
                   </div>
                 </div>
@@ -199,16 +352,8 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
                 <div className="vrv-check-item">
                   <CheckCircle2 size={17} style={{ color: '#16a34a', flexShrink: 0, marginTop: 1 }} />
                   <div>
-                    <div className="vrv-check-title">Document Integrity: Unaltered</div>
-                    <div className="vrv-check-sub">SHA-256 fingerprint matches original issued file</div>
-                  </div>
-                </div>
-
-                <div className="vrv-check-item">
-                  <CheckCircle2 size={17} style={{ color: '#16a34a', flexShrink: 0, marginTop: 1 }} />
-                  <div>
                     <div className="vrv-check-title">Status: Active &amp; Current</div>
-                    <div className="vrv-check-sub">Not revoked, withdrawn, or suspended</div>
+                    <div className="vrv-check-sub">Not revoked, withdrawn, or superseded</div>
                   </div>
                 </div>
 
@@ -216,7 +361,7 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
                   <CheckCircle2 size={17} style={{ color: '#16a34a', flexShrink: 0, marginTop: 1 }} />
                   <div>
                     <div className="vrv-check-title">Cryptographic Standard: PAdES Baseline</div>
-                    <div className="vrv-check-sub">Validated institutional certificate</div>
+                    <div className="vrv-check-sub">Validated institutional certificate chain</div>
                   </div>
                 </div>
 
@@ -230,22 +375,21 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
               </div>
 
               <div className="vrv-actions-stack">
-                <button type="button" className="vrv-btn-primary" onClick={handleDownloadPdf}>
-                  <Download size={15} />
-                  <span>Download Verified PDF</span>
+                <button type="button" className="vrv-btn-primary" onClick={handleDownloadReport}>
+                  <span>Download Verification Certificate (.txt)</span>
                 </button>
                 <button type="button" className="vrv-btn-outline" onClick={() => setAuditModalOpen(true)}>
                   <span>View Verification Audit Log</span>
                 </button>
                 <button type="button" className="vrv-btn-outline" onClick={handleShareCopy}>
                   <Link2 size={15} />
-                  <span>Share Verification Certificate</span>
+                  <span>Copy Official Verification URL</span>
                 </button>
               </div>
             </div>
           </div>
 
-          <div style={{ borderTop: '1px solid #eadfce', paddingTop: 14 }}>
+          <div className="row-between" style={{ borderTop: '1px solid #eadfce', paddingTop: 14 }}>
             <button
               type="button"
               className="vt-btn vt-btn-ghost vt-btn-sm"
@@ -255,6 +399,9 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
               <ArrowLeft size={15} />
               <span>Verify Another Transcript</span>
             </button>
+            <Link to="/trust-registry" style={{ fontSize: 12, fontWeight: 700, color: '#6d4120' }}>
+              Inspect University Public Signing Key (.pem) →
+            </Link>
           </div>
         </section>
 
@@ -265,7 +412,7 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
               Secure Verification Guarantee
             </div>
             <div className="body-sm" style={{ color: '#5c5046' }}>
-              This transcript features an embedded PAdES digital signature. Any unauthorized alteration to the PDF will instantly invalidate the signature.
+              Issued transcripts carry an embedded PAdES digital signature. Any post-signing edit to grades, CGPA, or names invalidates the cryptographic signature.
             </div>
           </div>
         </div>
@@ -285,7 +432,9 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
                 <div className="body-sm">{formatTimestamp(result.issued_at)} • University Academic Registry CA</div>
               </div>
               <div style={{ padding: 12, borderRadius: 8, background: '#f7f9fb', border: '1px solid #cbd5e1' }}>
-                <div style={{ fontWeight: 700, fontSize: 13 }}>Public Verification Completed</div>
+                <div style={{ fontWeight: 700, fontSize: 13 }}>
+                  Public Verification ({isPdfVerified ? 'Signed PDF Upload' : 'QR / Verification ID Lookup'})
+                </div>
                 <div className="body-sm">{formatTimestamp(new Date().toISOString())} • Outcome: VALID</div>
               </div>
             </div>
@@ -295,9 +444,8 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
     );
   }
 
-  // INVALID / REVOKED / NOT_FOUND / PENDING View
+  // OUTCOME 2 & 3: INVALID (Tampered / Cloned QR) and REVOKED (Withdrawn)
   const isRevoked = result.status === 'REVOKED';
-  const isNotFound = result.status === 'NOT_FOUND';
 
   return (
     <>
@@ -307,16 +455,12 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
           <span>Verification Alert • Security Notice</span>
         </span>
         <h1 className="vpp-title">
-          {isRevoked
-            ? 'Transcript Officially Revoked'
-            : isNotFound
-              ? 'Transcript Record Not Found'
-              : 'Transcript Verification Failed'}
+          {isRevoked ? 'Transcript Officially Revoked' : 'Transcript Verification Failed'}
         </h1>
         <p className="vpp-subtitle">
           {isRevoked
-            ? 'This transcript was previously issued by the university but has since been withdrawn or superseded.'
-            : 'The submitted document could not be authenticated. Post-signing alterations detected or invalid credential status.'}
+            ? 'This transcript was previously issued by the university but has been officially withdrawn and superseded.'
+            : 'The submitted document could not be authenticated. Post-signing alterations or a cloned QR code on an unverified PDF were detected.'}
         </p>
       </header>
 
@@ -340,25 +484,24 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
         )}
 
         <div className="vrv-split">
-          {/* Left Column: Submitted Record Analysis */}
           <div className="vrv-left-col">
             <h2 className="vrv-section-heading">Submitted Record Analysis</h2>
 
             <div className="vrv-field-row">
-              <span className="vrv-field-label">Submitted Student Name</span>
+              <span className="vrv-field-label">Student Name</span>
               <span className="vrv-field-value">{result.student_name || 'Unverified / Unknown'}</span>
             </div>
             <div className="vrv-field-row">
-              <span className="vrv-field-label">Reported Matriculation</span>
+              <span className="vrv-field-label">Matriculation Number</span>
               <span className="vrv-field-value mono">{result.matric_number || 'Unverified'}</span>
             </div>
             <div className="vrv-field-row">
-              <span className="vrv-field-label">Reported Program</span>
+              <span className="vrv-field-label">Programme</span>
               <span className="vrv-field-value">{result.programme || 'Unverified'}</span>
             </div>
             <div className="vrv-field-row">
-              <span className="vrv-field-label">Reported Document</span>
-              <span className="vrv-field-value">{result.reported_filename || 'Submitted_Transcript.pdf'}</span>
+              <span className="vrv-field-label">Submitted Source</span>
+              <span className="vrv-field-value">{result.reported_filename || 'Verification Identifier Lookup'}</span>
             </div>
             <div className="vrv-field-row">
               <span className="vrv-field-label">Document ID</span>
@@ -371,7 +514,7 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
             <div className="vrv-field-row">
               <span className="vrv-field-label">Verification Status</span>
               <span className="vrv-status-badge-red">
-                ! {isRevoked ? 'REVOKED / WITHDRAWN' : isNotFound ? 'NOT FOUND' : 'INVALID / TAMPERED'}
+                ! {isRevoked ? 'REVOKED / WITHDRAWN' : 'INVALID / TAMPERED'}
               </span>
             </div>
 
@@ -385,26 +528,25 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
                     <strong>• Revoked Date:</strong> {formatTimestamp(result.revoked_at)}
                   </div>
                   <div>
-                    <strong>• Notice:</strong> Request the latest replacement transcript version from the candidate.
+                    <strong>• Notice:</strong> Request the latest replacement transcript version from the graduate.
                   </div>
                 </>
               ) : (
                 <>
                   <div>
-                    <strong>• Alteration Detected:</strong> {result.message}
+                    <strong>• Alteration / Cloned QR Detected:</strong> {result.message}
                   </div>
                   <div>
-                    <strong>• Integrity Check:</strong> SHA-256 fingerprint mismatch or unverified registry identifier.
+                    <strong>• Integrity Check:</strong> PAdES byte-range signature invalid or SHA-256 fingerprint mismatch with authoritative snapshot.
                   </div>
                   <div>
-                    <strong>• Notice:</strong> This document is NOT authentic. Do not accept as official university records.
+                    <strong>• Notice:</strong> Do NOT accept this document as an authentic university record.
                   </div>
                 </>
               )}
             </div>
           </div>
 
-          {/* Right Column: Invalid Stamp + Failure Checks + Actions */}
           <div className="vrv-right-col">
             <div className="vrv-doc-illustration-wrap" aria-hidden="true">
               <div className="vrv-mini-doc">
@@ -431,17 +573,23 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
               <div className="vrv-check-item">
                 <XCircle size={17} style={{ color: '#b91c1c', flexShrink: 0, marginTop: 1 }} />
                 <div>
-                  <div className="vrv-check-title">Digital Signature: Broken / Invalid</div>
-                  <div className="vrv-check-sub">Signature validation failed</div>
+                  <div className="vrv-check-title">
+                    {isRevoked ? 'Credential Status: Withdrawn' : 'Digital Signature: Broken / Invalid'}
+                  </div>
+                  <div className="vrv-check-sub">
+                    {isRevoked ? `Originally issued ${formatDate(result.issued_at)}, now revoked` : 'PAdES signature validation failed'}
+                  </div>
                 </div>
               </div>
 
               <div className="vrv-check-item">
                 <XCircle size={17} style={{ color: '#b91c1c', flexShrink: 0, marginTop: 1 }} />
                 <div>
-                  <div className="vrv-check-title">Document Integrity: Failed</div>
+                  <div className="vrv-check-title">
+                    {isRevoked ? 'Validity: Superseded' : 'Document Integrity: Failed'}
+                  </div>
                   <div className="vrv-check-sub">
-                    {isRevoked ? 'Credential withdrawn after issuance' : 'Post-signing content alteration detected'}
+                    {isRevoked ? 'Prior version retained for audit evidence only' : 'Post-signing content alteration detected'}
                   </div>
                 </div>
               </div>
@@ -449,24 +597,8 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
               <div className="vrv-check-item">
                 <AlertTriangle size={17} style={{ color: '#b91c1c', flexShrink: 0, marginTop: 1 }} />
                 <div>
-                  <div className="vrv-check-title">Database Match: Mismatch</div>
-                  <div className="vrv-check-sub">File does not match active authoritative snapshot</div>
-                </div>
-              </div>
-
-              <div className="vrv-check-item">
-                <AlertTriangle size={17} style={{ color: '#b91c1c', flexShrink: 0, marginTop: 1 }} />
-                <div>
-                  <div className="vrv-check-title">Status: Unverified / Flagged</div>
-                  <div className="vrv-check-sub">Document cannot be certified as genuine</div>
-                </div>
-              </div>
-
-              <div className="vrv-check-item">
-                <AlertTriangle size={17} style={{ color: '#b91c1c', flexShrink: 0, marginTop: 1 }} />
-                <div>
-                  <div className="vrv-check-title">Cryptographic Chain: Compromised</div>
-                  <div className="vrv-check-sub">Invalid byte-range checksum</div>
+                  <div className="vrv-check-title">Authoritative Registry Check: Rejected</div>
+                  <div className="vrv-check-sub">Document cannot be accepted as current official record</div>
                 </div>
               </div>
             </div>
@@ -479,14 +611,16 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
               <button type="button" className="vrv-btn-outline" onClick={handleDownloadReport}>
                 <span>Download Verification Report</span>
               </button>
-              <button
-                type="button"
-                className="vrv-btn-danger-outline"
-                onClick={() => setFraudModalOpen(true)}
-              >
-                <Flag size={15} />
-                <span>Report Potential Fraud</span>
-              </button>
+              {!isRevoked && (
+                <button
+                  type="button"
+                  className="vrv-btn-danger-outline"
+                  onClick={() => setFraudModalOpen(true)}
+                >
+                  <Flag size={15} />
+                  <span>Report Potential Fraud</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -511,7 +645,7 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
             Security Enforcement Notice
           </div>
           <div className="body-sm" style={{ color: '#5c5046' }}>
-            The university digital transcript system enforces PAdES cryptographic digital signatures. Any unauthorized edit, tampering, or manipulation of grades immediately invalidates the signature and is automatically flagged.
+            The university digital transcript system enforces PAdES digital signatures and dual-approved revocation controls. Any unauthorized edit or revoked credential is flagged immediately.
           </div>
         </div>
       </div>

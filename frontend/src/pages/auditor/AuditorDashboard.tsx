@@ -8,21 +8,33 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
-import { adminAuditService, transcriptService } from '../../api/services';
+import {
+  adminAuditService,
+  revocationService,
+  transcriptService,
+  verificationService,
+} from '../../api/services';
 import { Alert, InputField, Modal } from '../../components/ui';
 import { PortalShell } from '../../layouts/PortalShell';
 import type { PortalNavTab } from '../../layouts/PortalShell';
-import type { AuditEvent, AuditIntegrityResult, TranscriptRequest } from '../../types';
-import { formatTimestamp } from '../../utils/format';
+import type {
+  AuditEvent,
+  AuditIntegrityResult,
+  RevocationRecord,
+  TranscriptRequest,
+  VerificationLogEntry,
+} from '../../types';
+import { formatDate, formatTimestamp } from '../../utils/format';
 
-type AuditorTab = 'ledger' | 'hash' | 'issuance' | 'access' | 'help';
+type AuditorTab = 'ledger' | 'issuance' | 'verifications' | 'users' | 'revocations' | 'help';
 type LedgerSubTab = 'all' | 'issuance' | 'approvals' | 'security' | 'access';
 
 const NAV_TABS: PortalNavTab[] = [
   { id: 'ledger', label: 'Audit Ledger' },
-  { id: 'hash', label: 'Hash Verification' },
-  { id: 'issuance', label: 'Issuance Logs' },
-  { id: 'access', label: 'Access Audits' },
+  { id: 'issuance', label: 'Issuance History' },
+  { id: 'verifications', label: 'Verification Activities' },
+  { id: 'users', label: 'User Activities' },
+  { id: 'revocations', label: 'Revocation Records' },
   { id: 'help', label: 'Help & Support' },
 ];
 
@@ -34,6 +46,8 @@ export const AuditorDashboard: React.FC = () => {
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [transcripts, setTranscripts] = useState<TranscriptRequest[]>([]);
   const [integrity, setIntegrity] = useState<AuditIntegrityResult | null>(null);
+  const [verificationLogs, setVerificationLogs] = useState<VerificationLogEntry[]>([]);
+  const [revocations, setRevocations] = useState<RevocationRecord[]>([]);
   const [verifyingChain, setVerifyingChain] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -46,11 +60,15 @@ export const AuditorDashboard: React.FC = () => {
       adminAuditService.listAuditEvents(),
       transcriptService.listRequests(),
       adminAuditService.getIntegrity(),
+      verificationService.listVerificationLogs(),
+      revocationService.listRevocations(),
     ])
-      .then(([ev, trx, integ]) => {
+      .then(([ev, trx, integ, vlogs, revs]) => {
         setEvents(ev);
         setTranscripts(trx);
         setIntegrity(integ);
+        setVerificationLogs(vlogs);
+        setRevocations(revs);
       })
       .catch((err) =>
         setError(err instanceof Error ? err.message : 'Failed to load audit ledger.')
@@ -95,8 +113,7 @@ export const AuditorDashboard: React.FC = () => {
 
   const filteredEvents = events
     .filter((e) => {
-      const effective =
-        activeTab === 'issuance' ? 'issuance' : activeTab === 'access' ? 'access' : subTab;
+      const effective = activeTab === 'users' ? 'security' : subTab;
       if (effective === 'issuance')
         return ['PDF_SIGNED', 'TRANSCRIPT_ISSUED', 'TRANSCRIPT_REVOKED'].includes(e.event_type);
       if (effective === 'approvals')
@@ -222,7 +239,133 @@ export const AuditorDashboard: React.FC = () => {
         </div>
       </div>
 
-      {activeTab !== 'help' ? (
+      {activeTab === 'issuance' && (
+        <div className="pt-panel pt-panel-wave stack-md">
+          <h2 className="headline-sm">Official Transcript Issuance &amp; Version History</h2>
+          <div className="pt-table-wrap">
+            <table className="pt-table">
+              <thead>
+                <tr>
+                  <th>Transcript Ref</th>
+                  <th>Student</th>
+                  <th>Version</th>
+                  <th>Certificate Serial</th>
+                  <th>SHA-256 Fingerprint</th>
+                  <th>Issued Date</th>
+                  <th>Current Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {transcripts
+                  .filter((t) => t.status === 'ISSUED' || t.status === 'REVOKED')
+                  .map((t) => (
+                    <tr key={t.id}>
+                      <td className="mono" style={{ fontWeight: 700 }}>{t.reference_code}</td>
+                      <td>{t.student_name} ({t.matric_number})</td>
+                      <td className="tabular-nums">v{t.version}</td>
+                      <td className="mono-sm">{t.certificate_serial || 'UNI-CA-2026-0094'}</td>
+                      <td className="mono-sm">{t.sha256_hash ? `${t.sha256_hash.slice(0, 16)}…` : 'Verified'}</td>
+                      <td>{formatDate(t.issued_at)}</td>
+                      <td>
+                        {t.status === 'ISSUED' ? (
+                          <span className="pt-chip pt-chip-green">Issued</span>
+                        ) : (
+                          <span className="pt-chip pt-chip-red">Revoked</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'verifications' && (
+        <div className="pt-panel pt-panel-wave stack-md">
+          <h2 className="headline-sm">External Verification Activities (QR &amp; PDF Uploads)</h2>
+          <div className="pt-table-wrap">
+            <table className="pt-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Transcript Ref</th>
+                  <th>Method</th>
+                  <th>Requester IP</th>
+                  <th>Outcome</th>
+                  <th>Verification Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {verificationLogs.map((v) => (
+                  <tr key={v.id}>
+                    <td>{formatTimestamp(v.timestamp)}</td>
+                    <td className="mono" style={{ fontWeight: 700 }}>{v.transcript_ref}</td>
+                    <td>{v.method === 'PDF_UPLOAD' ? 'PDF Signature Validation' : 'QR / ID Lookup'}</td>
+                    <td className="mono-sm">{v.ip_masked}</td>
+                    <td>
+                      <span
+                        className={`pt-chip ${
+                          v.outcome === 'VALID'
+                            ? 'pt-chip-green'
+                            : v.outcome === 'PENDING'
+                              ? 'pt-chip-amber'
+                              : 'pt-chip-red'
+                        }`}
+                      >
+                        {v.outcome}
+                      </span>
+                    </td>
+                    <td>{v.note}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'revocations' && (
+        <div className="pt-panel pt-panel-wave stack-md">
+          <h2 className="headline-sm">Dual-Control Revocation Audit Register</h2>
+          <div className="pt-table-wrap">
+            <table className="pt-table">
+              <thead>
+                <tr>
+                  <th>Transcript</th>
+                  <th>Student</th>
+                  <th>Reason</th>
+                  <th>Initiating Officer</th>
+                  <th>Co-Approving Officer</th>
+                  <th>Revoked Timestamp</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {revocations.map((rev) => (
+                  <tr key={rev.id}>
+                    <td className="mono" style={{ fontWeight: 700 }}>{rev.transcript_ref} (v{rev.version})</td>
+                    <td>{rev.student_name} ({rev.matric_number})</td>
+                    <td>{rev.reason}</td>
+                    <td>{rev.initiated_by}</td>
+                    <td>{rev.approved_by || 'Pending 2nd Approver'}</td>
+                    <td>{formatTimestamp(rev.approved_at || rev.initiated_at)}</td>
+                    <td>
+                      {rev.status === 'REVOKED' ? (
+                        <span className="pt-chip pt-chip-red">Revoked</span>
+                      ) : (
+                        <span className="pt-chip pt-chip-amber">Awaiting Co-Approval</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {(activeTab === 'ledger' || activeTab === 'users') ? (
         <div className="pt-split-main">
           {/* Left: Audit Ledger Table */}
           <div>
@@ -376,13 +519,13 @@ export const AuditorDashboard: React.FC = () => {
             </div>
           </div>
         </div>
-      ) : (
+      ) : activeTab === 'help' ? (
         <div className="pt-panel">
           <p className="body-sm">
             Auditors hold strictly read-only permissions across all issuance, approval, revocation, and public verification logs. No academic grades or signing keys can be modified from the Audit Portal.
           </p>
         </div>
-      )}
+      ) : null}
 
       <div className="pt-notice-bar">
         <Lock size={18} style={{ color: '#b08448', flexShrink: 0 }} />

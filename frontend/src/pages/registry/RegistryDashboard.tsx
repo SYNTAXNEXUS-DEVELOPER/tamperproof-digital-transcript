@@ -13,36 +13,43 @@ import {
 } from 'lucide-react';
 import {
   academicsService,
+  revocationService,
   signingService,
   studentService,
   transcriptService,
+  verificationService,
 } from '../../api/services';
 import { TranscriptPreviewModal } from '../../components/TranscriptPreviewModal';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
 import { PORTAL_CONFIG } from '../../config/portal';
+import { useAuth } from '../../context/AuthContext';
 import { PortalShell } from '../../layouts/PortalShell';
 import type { PortalNavTab } from '../../layouts/PortalShell';
 import type {
+  RevocationRecord,
   SigningServiceStatus,
   StudentProfile,
   StudentResult,
   TranscriptRequest,
+  VerificationLogEntry,
 } from '../../types';
-import { formatDate, formatGpa } from '../../utils/format';
+import { formatDate, formatGpa, formatTimestamp } from '../../utils/format';
 import { SigningControlPanel } from './SigningControlPanel';
 
-type RegistryTab = 'dashboard' | 'signing' | 'issued' | 'students' | 'help';
+type RegistryTab = 'dashboard' | 'signing' | 'issued' | 'students' | 'verifications' | 'help';
 type QueueFilter = 'all' | 'new' | 'audit' | 'sign';
 
 const NAV_TABS: PortalNavTab[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'signing', label: 'Signing & Issuance' },
   { id: 'issued', label: 'Issued & Revocations' },
-  { id: 'students', label: 'Student Directory' },
+  { id: 'students', label: 'Students & Records' },
+  { id: 'verifications', label: 'Verification Logs' },
   { id: 'help', label: 'Help & Support' },
 ];
 
 export const RegistryDashboard: React.FC = () => {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<RegistryTab>('dashboard');
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -52,6 +59,9 @@ export const RegistryDashboard: React.FC = () => {
   const [students, setStudents] = useState<StudentProfile[]>([]);
   const [results, setResults] = useState<StudentResult[]>([]);
   const [signingStatus, setSigningStatus] = useState<SigningServiceStatus | null>(null);
+  const [revocations, setRevocations] = useState<RevocationRecord[]>([]);
+  const [verificationLogs, setVerificationLogs] = useState<VerificationLogEntry[]>([]);
+  const [inspectStudent, setInspectStudent] = useState<StudentProfile | null>(null);
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,12 +79,16 @@ export const RegistryDashboard: React.FC = () => {
       studentService.listStudents(),
       academicsService.listResults(),
       signingService.getStatus(),
+      revocationService.listRevocations(),
+      verificationService.listVerificationLogs(),
     ])
-      .then(([reqs, stus, res, sig]) => {
+      .then(([reqs, stus, res, sig, revs, vlogs]) => {
         setRequests(reqs);
         setStudents(stus);
         setResults(res);
         setSigningStatus(sig);
+        setRevocations(revs);
+        setVerificationLogs(vlogs);
       })
       .catch((err) =>
         setError(err instanceof Error ? err.message : 'Failed to load registry workspace.')
@@ -168,12 +182,24 @@ export const RegistryDashboard: React.FC = () => {
     if (!revokeTarget) return;
     setBusyId(revokeTarget.id);
     try {
-      const updated = await transcriptService.revoke(revokeTarget.id, revokeReason);
-      updateRequestInState(updated, `Transcript ${updated.reference_code} revoked.`);
+      const created = await revocationService.initiateRevocation(
+        revokeTarget.id,
+        revokeReason,
+        user?.full_name || 'Registry Officer'
+      );
+      setRevocations((prev) => [created, ...prev]);
+      setRequests((prev) =>
+        prev.map((r) =>
+          r.id === revokeTarget.id ? { ...r, revocation_pending: true } : r
+        )
+      );
+      setSuccessMsg(
+        `Revocation initiated for ${revokeTarget.reference_code}. Awaiting second authorised officer (Faculty Dean / Super Admin) co-approval.`
+      );
       setRevokeTarget(null);
       setRevokeReason('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Revocation failed.');
+      setError(err instanceof Error ? err.message : 'Revocation initiation failed.');
     } finally {
       setBusyId(null);
     }
@@ -519,64 +545,108 @@ export const RegistryDashboard: React.FC = () => {
       )}
 
       {activeTab === 'issued' && (
-        <div className="pt-panel stack-md">
-          <h2 className="headline-sm">Issued Transcripts, Revocations &amp; Replacements</h2>
-          <div className="pt-table-wrap">
-            <table className="pt-table">
-              <thead>
-                <tr>
-                  <th>Transcript ID</th>
-                  <th>Student</th>
-                  <th>Version</th>
-                  <th>Issued Date</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {requests
-                  .filter((r) => r.status === 'ISSUED' || r.status === 'REVOKED')
-                  .map((r) => (
-                    <tr key={r.id}>
-                      <td className="mono" style={{ fontWeight: 700 }}>{r.reference_code}</td>
-                      <td>{r.student_name} ({r.matric_number})</td>
-                      <td className="tabular-nums">v{r.version}</td>
-                      <td>{formatDate(r.issued_at)}</td>
+        <div className="stack-lg">
+          <div className="pt-panel stack-md">
+            <h2 className="headline-sm">Issued Transcripts, Version Chain &amp; Replacements</h2>
+            <div className="pt-table-wrap">
+              <table className="pt-table">
+                <thead>
+                  <tr>
+                    <th>Transcript ID</th>
+                    <th>Student</th>
+                    <th>Version</th>
+                    <th>SHA-256 Fingerprint</th>
+                    <th>Issued Date</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {requests
+                    .filter((r) => r.status === 'ISSUED' || r.status === 'REVOKED')
+                    .map((r) => (
+                      <tr key={r.id}>
+                        <td className="mono" style={{ fontWeight: 700 }}>{r.reference_code}</td>
+                        <td>{r.student_name} ({r.matric_number})</td>
+                        <td className="tabular-nums">v{r.version}</td>
+                        <td className="mono-sm">
+                          {r.sha256_hash ? `${r.sha256_hash.slice(0, 14)}…` : 'Verified PAdES'}
+                        </td>
+                        <td>{formatDate(r.issued_at)}</td>
+                        <td>
+                          {r.revocation_pending ? (
+                            <span className="pt-chip pt-chip-amber">Pending 2nd Approval</span>
+                          ) : r.status === 'ISSUED' ? (
+                            <span className="pt-chip pt-chip-green">Issued</span>
+                          ) : (
+                            <span className="pt-chip pt-chip-red">Revoked</span>
+                          )}
+                        </td>
+                        <td>
+                          <div className="row-center" style={{ gap: 6 }}>
+                            <button type="button" className="pt-btn-cream pt-btn-sm" onClick={() => setPreviewItem(r)}>
+                              <Eye size={13} /> Preview
+                            </button>
+                            {r.status === 'ISSUED' && !r.revocation_pending && (
+                              <button type="button" className="pt-btn-red-outline pt-btn-sm" onClick={() => setRevokeTarget(r)}>
+                                Initiate Revocation
+                              </button>
+                            )}
+                            {r.status === 'REVOKED' && (
+                              <button
+                                type="button"
+                                className="pt-btn-bronze pt-btn-sm"
+                                disabled={busyId === r.id}
+                                onClick={() =>
+                                  runItemAction(r.id, transcriptService.replace, 'Replacement version created')
+                                }
+                              >
+                                <RefreshCw size={13} /> Replace (New Version)
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="pt-panel stack-md">
+            <h2 className="headline-sm">Dual-Control Revocation Register</h2>
+            <div className="pt-table-wrap">
+              <table className="pt-table">
+                <thead>
+                  <tr>
+                    <th>Transcript</th>
+                    <th>Student</th>
+                    <th>Reason</th>
+                    <th>Initiated By</th>
+                    <th>Second Approver</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {revocations.map((rev) => (
+                    <tr key={rev.id}>
+                      <td className="mono" style={{ fontWeight: 700 }}>{rev.transcript_ref} (v{rev.version})</td>
+                      <td>{rev.student_name}</td>
+                      <td>{rev.reason}</td>
+                      <td>{rev.initiated_by}</td>
+                      <td>{rev.approved_by || 'Awaiting Dean / Admin'}</td>
                       <td>
-                        {r.status === 'ISSUED' ? (
-                          <span className="pt-chip pt-chip-green">Issued</span>
-                        ) : (
+                        {rev.status === 'REVOKED' ? (
                           <span className="pt-chip pt-chip-red">Revoked</span>
+                        ) : (
+                          <span className="pt-chip pt-chip-amber">Pending Co-Approval</span>
                         )}
-                      </td>
-                      <td>
-                        <div className="row-center" style={{ gap: 6 }}>
-                          <button type="button" className="pt-btn-cream pt-btn-sm" onClick={() => setPreviewItem(r)}>
-                            <Eye size={13} /> Preview
-                          </button>
-                          {r.status === 'ISSUED' && (
-                            <button type="button" className="pt-btn-red-outline pt-btn-sm" onClick={() => setRevokeTarget(r)}>
-                              Revoke
-                            </button>
-                          )}
-                          {r.status === 'REVOKED' && (
-                            <button
-                              type="button"
-                              className="pt-btn-bronze pt-btn-sm"
-                              disabled={busyId === r.id}
-                              onClick={() =>
-                                runItemAction(r.id, transcriptService.replace, 'Replacement version created')
-                              }
-                            >
-                              <RefreshCw size={13} /> Replace
-                            </button>
-                          )}
-                        </div>
                       </td>
                     </tr>
                   ))}
-              </tbody>
-            </table>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -584,7 +654,7 @@ export const RegistryDashboard: React.FC = () => {
       {activeTab === 'students' && (
         <div className="pt-panel stack-md">
           <div className="row-between">
-            <h2 className="headline-sm">Student Academic Directory</h2>
+            <h2 className="headline-sm">Student Academic Directory &amp; Record Inspection</h2>
             <div className="pt-search-pill">
               <Search size={15} />
               <input
@@ -605,6 +675,7 @@ export const RegistryDashboard: React.FC = () => {
                   <th>Programme</th>
                   <th style={{ textAlign: 'right' }}>CGPA</th>
                   <th>Standing</th>
+                  <th>Record</th>
                 </tr>
               </thead>
               <tbody>
@@ -623,8 +694,63 @@ export const RegistryDashboard: React.FC = () => {
                         {formatGpa(s.cgpa, s.gpa_scale)}
                       </td>
                       <td>{s.standing}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="pt-btn-cream pt-btn-sm"
+                          onClick={() => setInspectStudent(s)}
+                        >
+                          <Eye size={13} /> View Academic Record
+                        </button>
+                      </td>
                     </tr>
                   ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'verifications' && (
+        <div className="pt-panel stack-md">
+          <h2 className="headline-sm">Public Verification Activity Logs</h2>
+          <div className="pt-table-wrap">
+            <table className="pt-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Transcript Ref</th>
+                  <th>Verification ID</th>
+                  <th>Method</th>
+                  <th>Requester IP</th>
+                  <th>Outcome</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {verificationLogs.map((log) => (
+                  <tr key={log.id}>
+                    <td>{formatTimestamp(log.timestamp)}</td>
+                    <td className="mono" style={{ fontWeight: 700 }}>{log.transcript_ref}</td>
+                    <td className="mono-sm">{log.verification_id.slice(0, 16)}…</td>
+                    <td>{log.method === 'PDF_UPLOAD' ? 'PDF Signature Check' : 'QR / ID Lookup'}</td>
+                    <td className="mono-sm">{log.ip_masked}</td>
+                    <td>
+                      <span
+                        className={`pt-chip ${
+                          log.outcome === 'VALID'
+                            ? 'pt-chip-green'
+                            : log.outcome === 'PENDING'
+                              ? 'pt-chip-amber'
+                              : 'pt-chip-red'
+                        }`}
+                      >
+                        {log.outcome}
+                      </span>
+                    </td>
+                    <td>{log.note}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -654,11 +780,11 @@ export const RegistryDashboard: React.FC = () => {
       <Modal
         open={Boolean(revokeTarget)}
         onClose={() => setRevokeTarget(null)}
-        title={`Revoke Transcript — ${revokeTarget?.reference_code}`}
+        title={`Initiate Dual-Control Revocation — ${revokeTarget?.reference_code}`}
       >
         <form onSubmit={handleRevokeConfirm} className="stack-md">
           <Alert tone="warning">
-            Revoking an issued transcript permanently marks it as REVOKED on the public verification portal.
+            Dual authorization required: Initiating revocation logs your reason and routes the request to a second authorised officer (Faculty Dean or Super Administrator) to finalize revocation.
           </Alert>
           <InputField
             label="Official Revocation Reason"
@@ -672,10 +798,72 @@ export const RegistryDashboard: React.FC = () => {
               Cancel
             </Button>
             <Button type="submit" variant="danger" loading={busyId === revokeTarget?.id}>
-              Confirm Revocation
+              Submit for Co-Approval
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Student Academic Record Drill-Down Modal */}
+      <Modal
+        open={Boolean(inspectStudent)}
+        onClose={() => setInspectStudent(null)}
+        title={`Academic Record — ${inspectStudent?.full_name || ''} (${inspectStudent?.matric_number || ''})`}
+        size="lg"
+      >
+        {inspectStudent && (
+          <div className="stack-md">
+            <div className="grid-12" style={{ gap: 10 }}>
+              <div className="col-span-4">
+                <div className="pt-kv-key">Programme</div>
+                <div className="pt-kv-val">{inspectStudent.programme}</div>
+              </div>
+              <div className="col-span-4">
+                <div className="pt-kv-key">Cumulative GPA</div>
+                <div className="pt-kv-val tabular-nums">{formatGpa(inspectStudent.cgpa, inspectStudent.gpa_scale)}</div>
+              </div>
+              <div className="col-span-4">
+                <div className="pt-kv-key">Standing &amp; Credits</div>
+                <div className="pt-kv-val">{inspectStudent.standing} ({inspectStudent.total_credits}u)</div>
+              </div>
+            </div>
+
+            <div className="pt-table-wrap">
+              <table className="pt-table">
+                <thead>
+                  <tr>
+                    <th>Session</th>
+                    <th>Course Code</th>
+                    <th>Course Title</th>
+                    <th style={{ textAlign: 'right' }}>Units</th>
+                    <th style={{ textAlign: 'right' }}>Score / Grade</th>
+                    <th>Verification</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {results
+                    .filter((r) => r.student_id === inspectStudent.id)
+                    .map((r) => (
+                      <tr key={r.id}>
+                        <td>{r.session_name} ({r.semester})</td>
+                        <td className="mono">{r.course_code}</td>
+                        <td>{r.course_title}</td>
+                        <td className="tabular-nums" style={{ textAlign: 'right' }}>{r.credit_unit}</td>
+                        <td className="tabular-nums" style={{ textAlign: 'right', fontWeight: 700 }}>{r.score} ({r.grade})</td>
+                        <td>
+                          {r.approved ? (
+                            <span className="pt-chip pt-chip-green">Approved</span>
+                          ) : (
+                            <span className="pt-chip pt-chip-amber">Pending Exam Office</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </Modal>
 
       <Modal

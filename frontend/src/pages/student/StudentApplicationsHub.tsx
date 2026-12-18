@@ -323,6 +323,55 @@ export const StudentApplicationsHub: React.FC<StudentApplicationsHubProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Version History & Prior/Revoked Versions (Guide Section 10 & 17) */}
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>
+                Transcript Version History &amp; Prior Artefacts
+              </div>
+              <div className="pt-table-wrap" style={{ border: '1px solid #e5d5c3', borderRadius: 10 }}>
+                <table className="pt-table">
+                  <thead>
+                    <tr>
+                      <th>Transcript Ref</th>
+                      <th>Version</th>
+                      <th>Status</th>
+                      <th>Issued / Revoked</th>
+                      <th>SHA-256 / Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {requests
+                      .filter((r) => r.status === 'ISSUED' || r.status === 'REVOKED')
+                      .map((ver) => (
+                        <tr key={ver.id}>
+                          <td className="mono-sm" style={{ fontWeight: 700 }}>{ver.reference_code}</td>
+                          <td className="tabular-nums">v{ver.version}</td>
+                          <td>
+                            {ver.status === 'ISSUED' ? (
+                              <span className="pt-chip pt-chip-green">Current Official</span>
+                            ) : (
+                              <span className="pt-chip pt-chip-red">Superseded / Revoked</span>
+                            )}
+                          </td>
+                          <td>
+                            {ver.status === 'REVOKED'
+                              ? `Revoked ${formatDate(ver.revoked_at)}`
+                              : `Issued ${formatDate(ver.issued_at)}`}
+                          </td>
+                          <td style={{ fontSize: 11.5 }}>
+                            {ver.revocation_reason || (
+                              <span className="mono-sm">
+                                SHA-256: {(ver.sha256_hash || '').slice(0, 16)}…
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
 
