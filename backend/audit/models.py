@@ -1,0 +1,101 @@
+"""Tamper-evident hash-chained AuditEvent model."""
+
+from datetime import timezone as dt_timezone
+import hashlib
+import uuid
+
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+
+class AuditEventType(models.TextChoices):
+    LOGIN = "LOGIN", "Login"
+    MFA_VERIFIED = "MFA_VERIFIED", "MFA Verified"
+    REQUEST_SUBMITTED = "REQUEST_SUBMITTED", "Request Submitted"
+    RESULT_VERIFIED = "RESULT_VERIFIED", "Result Verified"
+    TRANSCRIPT_APPROVED = "TRANSCRIPT_APPROVED", "Transcript Approved"
+    TRANSCRIPT_REJECTED = "TRANSCRIPT_REJECTED", "Transcript Rejected"
+    PDF_GENERATED = "PDF_GENERATED", "PDF Generated"
+    PDF_SIGNED = "PDF_SIGNED", "PDF Signed"
+    TRANSCRIPT_ISSUED = "TRANSCRIPT_ISSUED", "Transcript Issued"
+    TRANSCRIPT_REVOKED = "TRANSCRIPT_REVOKED", "Transcript Revoked"
+    TRANSCRIPT_REPLACED = "TRANSCRIPT_REPLACED", "Transcript Replaced"
+    VERIFICATION_LOOKUP = "VERIFICATION_LOOKUP", "Verification Lookup"
+    VERIFICATION_PDF_UPLOAD = "VERIFICATION_PDF_UPLOAD", "Verification PDF Upload"
+    USER_ROLE_UPDATED = "USER_ROLE_UPDATED", "User Role Updated"
+
+
+class AuditOutcome(models.TextChoices):
+    SUCCESS = "SUCCESS", "Success"
+    FAILURE = "FAILURE", "Failure"
+    WARNING = "WARNING", "Warning"
+
+
+GENESIS_HASH = "0" * 64
+
+
+class AuditEvent(models.Model):
+    """Append-only, SHA-256 hash-chained audit trail record."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sequence = models.PositiveBigIntegerField(unique=True, editable=False)
+    event_type = models.CharField(max_length=40, choices=AuditEventType.choices, db_index=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="audit_events",
+    )
+    actor_name = models.CharField(max_length=255)
+    actor_role = models.CharField(max_length=50)
+    target_ref = models.CharField(max_length=255, db_index=True)
+    outcome = models.CharField(
+        max_length=16,
+        choices=AuditOutcome.choices,
+        default=AuditOutcome.SUCCESS,
+        db_index=True,
+    )
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    previous_hash = models.CharField(max_length=64, editable=False)
+    chain_hash = models.CharField(max_length=64, unique=True, editable=False)
+    timestamp = models.DateTimeField(default=timezone.now, db_index=True)
+    details = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ["-sequence"]
+        indexes = [
+            models.Index(fields=["event_type", "timestamp"]),
+            models.Index(fields=["outcome", "timestamp"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"#{self.sequence} {self.event_type} ({self.outcome}) -> {self.target_ref}"
+
+    def compute_chain_hash(self) -> str:
+        """Deterministically compute the SHA-256 chain hash for this event."""
+        ts_iso = self.timestamp.astimezone(dt_timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        payload = "|".join(
+            [
+                self.previous_hash or GENESIS_HASH,
+                str(self.sequence),
+                self.event_type,
+                self.actor_name,
+                self.actor_role,
+                self.target_ref,
+                self.outcome,
+                self.ip_address or "",
+                ts_iso,
+                self.details,
+            ]
+        )
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("AuditEvent records are immutable and cannot be modified.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("AuditEvent records are immutable and cannot be deleted.")

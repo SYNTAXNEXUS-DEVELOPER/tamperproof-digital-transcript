@@ -1,0 +1,218 @@
+"""
+Django settings for the Tamper-Proof Digital Transcript System (VeriTranscript Backend).
+
+PostgreSQL is the primary database backend (DB_ENGINE=postgresql).
+Set DB_ENGINE=sqlite only for isolated local development or automated tests
+when a PostgreSQL server is unavailable.
+"""
+
+from datetime import timedelta
+from pathlib import Path
+import sys
+
+import environ
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+REPO_ROOT = BASE_DIR.parent
+
+# Make the shared repository root importable so Team 3's `transcript_engine/`
+# package can be discovered directly when present in the repository.
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+env = environ.Env(
+    DJANGO_DEBUG=(bool, False),
+    DJANGO_ALLOWED_HOSTS=(list, ["localhost", "127.0.0.1"]),
+    DB_ENGINE=(str, "postgresql"),
+    POSTGRES_DB=(str, "veritranscript_db"),
+    POSTGRES_USER=(str, "veritranscript_user"),
+    POSTGRES_PASSWORD=(str, "veritranscript_pass"),
+    POSTGRES_HOST=(str, "localhost"),
+    POSTGRES_PORT=(str, "5432"),
+    CORS_ALLOWED_ORIGINS=(
+        list,
+        [
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:3000",
+        ],
+    ),
+    JWT_ACCESS_TOKEN_MINUTES=(int, 30),
+    JWT_REFRESH_TOKEN_DAYS=(int, 7),
+    MFA_DEV_BYPASS_CODE=(str, ""),
+    INSTITUTION_NAME=(str, "University Registry"),
+    INSTITUTION_CA_SUBJECT=(str, "CN=University Transcript Authority"),
+    INSTITUTION_CA_ISSUER=(str, "CN=University Institutional Root CA"),
+    PUBLIC_VERIFICATION_BASE_URL=(str, "http://localhost:5173/verify"),
+    EMAIL_BACKEND=(str, "django.core.mail.backends.console.EmailBackend"),
+    DEFAULT_FROM_EMAIL=(str, "registry@university.edu.ng"),
+    MEDIA_ROOT=(str, "media"),
+)
+
+env_file = BASE_DIR / ".env"
+if env_file.exists():
+    environ.Env.read_env(str(env_file))
+
+SECRET_KEY = env(
+    "DJANGO_SECRET_KEY",
+    default="django-insecure-veritranscript-dev-only-change-in-production",
+)
+DEBUG = env("DJANGO_DEBUG")
+ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS")
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    # Third-party apps
+    "corsheaders",
+    "rest_framework",
+    "rest_framework_simplejwt",
+    "drf_spectacular",
+    # VeriTranscript domain apps
+    "accounts",
+    "academics",
+    "audit",
+    "transcripts",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.debug",
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
+
+# Database configuration (PostgreSQL primary; optional SQLite fallback for local/CI tests)
+DB_ENGINE = env("DB_ENGINE").lower()
+if DB_ENGINE == "sqlite":
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": env("POSTGRES_DB"),
+            "USER": env("POSTGRES_USER"),
+            "PASSWORD": env("POSTGRES_PASSWORD"),
+            "HOST": env("POSTGRES_HOST"),
+            "PORT": env("POSTGRES_PORT"),
+            "CONN_MAX_AGE": 60,
+        }
+    }
+
+AUTH_USER_MODEL = "accounts.User"
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 8}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / env("MEDIA_ROOT")
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# CORS configuration for Team 1 React frontend
+CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
+CORS_ALLOW_CREDENTIALS = True
+
+# Django REST Framework
+# Note: Team 1 frontend services expect direct JSON arrays on list endpoints,
+# so pagination is disabled by default to strictly match the shared API contract.
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ),
+    "DEFAULT_PERMISSION_CLASSES": (
+        "rest_framework.permissions.IsAuthenticated",
+    ),
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ),
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "60/minute",
+        "user": "300/minute",
+        "auth": "20/minute",
+        "verify": "30/minute",
+    },
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DATETIME_FORMAT": "%Y-%m-%dT%H:%M:%SZ",
+}
+
+MAX_UPLOAD_PDF_BYTES = 10 * 1024 * 1024  # 10 MB upload limit for PDF verification
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=env("JWT_ACCESS_TOKEN_MINUTES")),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=env("JWT_REFRESH_TOKEN_DAYS")),
+    "ROTATE_REFRESH_TOKENS": False,
+    "UPDATE_LAST_LOGIN": True,
+    "AUTH_HEADER_TYPES": ("Bearer",),
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "VeriTranscript API — Tamper-Proof Digital Transcript System",
+    "DESCRIPTION": (
+        "Team 2 Django REST Framework + PostgreSQL backend API aligned with "
+        "Team 1 (React Frontend) and Team 3 (Transcript Security Engine)."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+}
+
+# Institutional & Security Configuration
+INSTITUTION_NAME = env("INSTITUTION_NAME")
+INSTITUTION_CA_SUBJECT = env("INSTITUTION_CA_SUBJECT")
+INSTITUTION_CA_ISSUER = env("INSTITUTION_CA_ISSUER")
+PUBLIC_VERIFICATION_BASE_URL = env("PUBLIC_VERIFICATION_BASE_URL").rstrip("/")
+
+# MFA Configuration
+MFA_SESSION_TTL_MINUTES = 5
+MFA_DEV_BYPASS_CODE = env("MFA_DEV_BYPASS_CODE") if DEBUG else ""
+
+# Email
+EMAIL_BACKEND = env("EMAIL_BACKEND")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL")
