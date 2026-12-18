@@ -96,11 +96,11 @@ export const PortalShell: React.FC<PortalShellProps> = ({
               style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}
             >
               <div className="vt-landing-brand-text">
-                <span className="vt-landing-brand-title-row">
-                  <span className="vt-landing-brand-title">DIGITAL TRANSCRIPT SYSTEM</span>
+                <span className="vt-landing-brand-title">DIGITAL TRANSCRIPT SYSTEM</span>
+                <span className="vt-landing-brand-sub-row">
+                  <span className="vt-landing-brand-sub">{portalSubtitle}</span>
                   <span className="vt-student-project-tag">STUDENT PROJECT</span>
                 </span>
-                <span className="vt-landing-brand-sub">{portalSubtitle}</span>
               </div>
             </button>
 
@@ -258,14 +258,12 @@ export const PortalShell: React.FC<PortalShellProps> = ({
         <div className="vt-landing-footer-inner">
           <div className="row-center" style={{ gap: 10 }}>
             <div>
-              <div className="vt-landing-brand-title-row">
-                <span style={{ fontWeight: 700, fontFamily: 'var(--font-display)', color: '#f8ebd8' }}>
-                  Digital Transcript System
-                </span>
-                <span className="vt-student-project-tag">STUDENT PROJECT</span>
+              <div style={{ fontWeight: 700, fontFamily: 'var(--font-display)', color: '#f8ebd8' }}>
+                Digital Transcript System
               </div>
-              <div style={{ fontSize: 11, color: 'rgba(248, 235, 216, 0.65)' }}>
-                Official Academic Verification
+              <div style={{ fontSize: 11, color: 'rgba(248, 235, 216, 0.65)', display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
+                <span>Official Academic Verification</span>
+                <span className="vt-student-project-tag vt-student-project-tag-dark">STUDENT PROJECT</span>
               </div>
             </div>
           </div>

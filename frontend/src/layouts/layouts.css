@@ -212,28 +212,35 @@
   flex-direction: column;
 }
 
-.vt-landing-brand-title-row {
+.vt-landing-brand-sub-row {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  margin-top: 1px;
 }
 
 .vt-student-project-tag {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background-color: #fdf2f7;
-  border: 1px solid #f5bfd6;
-  color: #c82e70;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background-color: rgba(139, 87, 42, 0.08);
+  border: 1px solid rgba(139, 87, 42, 0.28);
+  color: #7c4a24;
   font-family: var(--font-sans);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: 0.45px;
+  line-height: 1.3;
+  letter-spacing: 0.55px;
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+.vt-student-project-tag-dark {
+  background-color: rgba(215, 177, 124, 0.14);
+  border-color: rgba(215, 177, 124, 0.35);
+  color: #e8c796;
 }
 
 .vt-landing-brand-title {
@@ -403,28 +410,35 @@
   .vt-landing-brand-sub {
     display: none;
   }
-  .vt-landing-brand-title-row {
+  .vt-landing-brand-sub-row {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  margin-top: 1px;
 }
 
 .vt-student-project-tag {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background-color: #fdf2f7;
-  border: 1px solid #f5bfd6;
-  color: #c82e70;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background-color: rgba(139, 87, 42, 0.08);
+  border: 1px solid rgba(139, 87, 42, 0.28);
+  color: #7c4a24;
   font-family: var(--font-sans);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: 0.45px;
+  line-height: 1.3;
+  letter-spacing: 0.55px;
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+.vt-student-project-tag-dark {
+  background-color: rgba(215, 177, 124, 0.14);
+  border-color: rgba(215, 177, 124, 0.35);
+  color: #e8c796;
 }
 
 .vt-landing-brand-title {
