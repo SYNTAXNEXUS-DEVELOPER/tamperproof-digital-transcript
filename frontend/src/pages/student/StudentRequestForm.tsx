@@ -131,7 +131,7 @@ export const StudentRequestForm: React.FC<StudentRequestFormProps> = ({
           <div className="vt-field">
             <label className="vt-label" htmlFor="req-format">Transcript Format</label>
             <select id="req-format" className="vt-select" disabled value="PADES">
-              <option value="PADES">Official Digital Transcript (Cryptographically Signed PDF with QR Code)</option>
+              <option value="PADES">Official Digital Transcript (Digitally Signed PDF with QR Code)</option>
             </select>
           </div>
 
@@ -248,8 +248,8 @@ export const StudentRequestForm: React.FC<StudentRequestFormProps> = ({
                 <span className="pt-kv-val">{PORTAL_CONFIG.digitalFeeLabel}</span>
               </div>
               <div className="pt-kv-item">
-                <span className="pt-kv-key">Cryptographic Signature</span>
-                <span className="pt-kv-val">PAdES / SHA-256 Enabled</span>
+                <span className="pt-kv-key">Digital Security</span>
+                <span className="pt-kv-val">Official University Seal &amp; QR Code</span>
               </div>
               <div className="pt-kv-item">
                 <span className="pt-kv-key">Embedded Security</span>

@@ -222,7 +222,7 @@ export const StudentAcademicRecords: React.FC<StudentAcademicRecordsProps> = ({
               `All ${profile?.total_credits ?? 134} Credits Approved`,
               'Senate Graduation Approval',
               'No Outstanding Fees',
-              'Transcript Snapshot Ready',
+              'Official Record Ready',
             ].map((item) => (
               <div key={item} className="row-center" style={{ gap: 8, fontSize: 12.5 }}>
                 <CheckCircle2 size={15} style={{ color: '#16a34a' }} />

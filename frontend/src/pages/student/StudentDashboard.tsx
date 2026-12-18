@@ -21,6 +21,7 @@ import {
   transcriptService,
 } from '../../api/services';
 import { TranscriptPreviewModal } from '../../components/TranscriptPreviewModal';
+import { TranscriptQRCode } from '../../components/TranscriptQRCode';
 import { Alert, Button, Card, Modal } from '../../components/ui';
 import { PORTAL_CONFIG } from '../../config/portal';
 import { useAuth } from '../../context/AuthContext';
@@ -440,7 +441,7 @@ export const StudentDashboard: React.FC = () => {
                         <div>
                           <div className="sp-step-title">Digital Signing &amp; QR Issuance</div>
                           <div className="sp-step-desc">
-                            Generating PAdES signature &amp; verification URL (Expected within 12–24 hours)
+                            Generating official digital signature &amp; verification QR (Expected within 12–24 hours)
                           </div>
                         </div>
                       </div>
@@ -470,7 +471,7 @@ export const StudentDashboard: React.FC = () => {
               <div className="sp-protect-item">
                 <div className="sp-protect-icon"><Lock size={19} /></div>
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>1. Cryptographically Signed</div>
+                  <div style={{ fontWeight: 700, fontSize: 14 }}>1. Officially Signed</div>
                   <p className="body-sm" style={{ color: '#5c5046', marginTop: 2 }}>
                     Protected by the university&apos;s official institutional digital signature to prevent forgery.
                   </p>
@@ -641,7 +642,7 @@ export const StudentDashboard: React.FC = () => {
         <Card title="Student Help & Registry Support">
           <div className="stack-md">
             <p>
-              Official digital transcripts are cryptographically signed using the university&apos;s institutional PAdES certificate and linked to an immutable registry verification record.
+              Official digital transcripts are sealed with the university&apos;s official digital signature and linked to a permanent verification record.
             </p>
             <Alert tone="info" title="Academic Registry Desk">
               For grade discrepancy inquiries or urgent institutional dispatch, contact{' '}
@@ -668,11 +669,18 @@ export const StudentDashboard: React.FC = () => {
         {shareItem && (
           <div className="stack-md">
             {copiedLink && <Alert tone="success">Verification link copied to clipboard.</Alert>}
-            <div style={{ textAlign: 'center', padding: 16, background: '#faf6f0', borderRadius: 12, border: '1px solid #e5d5c3' }}>
-              <QrCode size={72} style={{ color: '#3b210e' }} />
-              <div style={{ fontWeight: 700, marginTop: 8 }}>{shareItem.reference_code}</div>
+            <div style={{ textAlign: 'center', padding: 16, background: '#faf6f0', borderRadius: 12, border: '1px solid #e5d5c3', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <TranscriptQRCode
+                value={`${window.location.origin}/transcript/${shareItem.verification_id || shareItem.reference_code}`}
+                size={156}
+                label={`Verification QR Code for ${shareItem.reference_code}`}
+              />
+              <div style={{ fontWeight: 700, marginTop: 10 }}>{shareItem.reference_code}</div>
               <div className="mono-sm" style={{ color: '#65574c', marginTop: 4 }}>
-                {shareItem.verification_id}
+                Verification Code: {shareItem.verification_id || 'Pending issuance'}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#746253', marginTop: 6 }}>
+                Scan with any camera or QR reader to verify this transcript online.
               </div>
             </div>
             <div className="row-between">

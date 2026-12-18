@@ -1,7 +1,8 @@
 import React from 'react';
-import { QrCode, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import type { StudentResult, TranscriptRequest } from '../types';
 import { formatDate, formatGpa, formatTranscriptStatus, getTranscriptStatusTone } from '../utils/format';
+import { TranscriptQRCode } from './TranscriptQRCode';
 import { Modal, StatusPill } from './ui';
 
 interface TranscriptPreviewModalProps {
@@ -145,10 +146,14 @@ export const TranscriptPreviewModal: React.FC<TranscriptPreviewModalProps> = ({
               borderRadius: 'var(--radius-sm)',
               display: 'flex',
               alignItems: 'center',
-              gap: 6,
+              gap: 8,
             }}
           >
-            <QrCode size={28} style={{ color: 'var(--color-primary)' }} />
+            <TranscriptQRCode
+              value={`${window.location.origin}/transcript/${transcript.verification_id || transcript.reference_code}`}
+              size={58}
+              label={`QR Code for ${transcript.reference_code}`}
+            />
             <span className="label-sm">SCAN TO VERIFY</span>
           </div>
         </div>

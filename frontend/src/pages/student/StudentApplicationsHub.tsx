@@ -327,7 +327,7 @@ export const StudentApplicationsHub: React.FC<StudentApplicationsHubProps> = ({
             {/* Version History & Prior/Revoked Versions (Guide Section 10 & 17) */}
             <div>
               <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>
-                Transcript Version History &amp; Prior Artefacts
+                Transcript Version History &amp; Prior Releases
               </div>
               <div className="pt-table-wrap" style={{ border: '1px solid #e5d5c3', borderRadius: 10 }}>
                 <table className="pt-table">
@@ -337,7 +337,7 @@ export const StudentApplicationsHub: React.FC<StudentApplicationsHubProps> = ({
                       <th>Version</th>
                       <th>Status</th>
                       <th>Issued / Revoked</th>
-                      <th>SHA-256 / Notes</th>
+                      <th>Verification Status / Notes</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -362,7 +362,7 @@ export const StudentApplicationsHub: React.FC<StudentApplicationsHubProps> = ({
                           <td style={{ fontSize: 11.5 }}>
                             {ver.revocation_reason || (
                               <span className="mono-sm">
-                                SHA-256: {(ver.sha256_hash || '').slice(0, 16)}…
+                                Document Seal: {(ver.sha256_hash || '').slice(0, 16)}…
                               </span>
                             )}
                           </td>

@@ -9,9 +9,9 @@ import {
   Link2,
   Lock,
   Printer,
-  QrCode,
   Send,
 } from 'lucide-react';
+import { TranscriptQRCode } from '../../components/TranscriptQRCode';
 import { Alert } from '../../components/ui';
 import { PORTAL_CONFIG } from '../../config/portal';
 import type { StudentProfile, StudentResult, TranscriptRequest } from '../../types';
@@ -296,12 +296,16 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
                 >
                   <div style={{ fontSize: 10.5, lineHeight: '15px', color: '#3b2412', maxWidth: 215 }}>
                     <div style={{ fontWeight: 800, letterSpacing: 0.4 }}>DIGITALLY CERTIFIED &amp; VERIFIABLE</div>
-                    <div>✓ Officially Issued &amp; Cryptographically Signed by the University Registry</div>
+                    <div>✓ Officially Issued &amp; Signed by the University Registry</div>
                     <div className="mono-sm" style={{ fontSize: 10, marginTop: 2 }}>
                       Transcript ID: {transcript.reference_code}
                     </div>
                   </div>
-                  <QrCode size={46} style={{ color: '#23150b', flexShrink: 0 }} />
+                  <TranscriptQRCode
+                    value={`${window.location.origin}/transcript/${transcript.verification_id || transcript.reference_code}`}
+                    size={68}
+                    label={`QR Code for ${transcript.reference_code}`}
+                  />
                 </div>
               </div>
             </div>
@@ -384,7 +388,7 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
               <div style={{ fontSize: 11.5, lineHeight: '17px', color: '#5c5046' }}>
                 <strong style={{ color: '#23150b' }}>Secure PDF</strong>
                 <br />
-                This document contains an embedded university PAdES digital signature. Any attempt to modify grades or information invalidates the signature immediately.
+                This document carries an official university digital seal. Any unauthorized change to grades or student details is detected immediately upon verification.
               </div>
             </div>
           </div>

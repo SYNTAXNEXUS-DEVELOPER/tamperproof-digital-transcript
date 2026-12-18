@@ -134,7 +134,7 @@ export const HomePage: React.FC = () => {
               <div className="vp-feature-icon"><Lock size={18} /></div>
               <h3 className="title-md">Tamper-Evident Security</h3>
               <p className="body-sm">
-                Powered by PAdES digital signatures and SHA-256 document fingerprinting.
+                Powered by official digital signatures and tamper-evident document verification.
               </p>
             </div>
             <div className="vp-trust-card">

@@ -17,6 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AlertShieldIcon, ShieldSealIcon } from '../../motion';
+import { TranscriptQRCode } from '../../components/TranscriptQRCode';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
 import type { VerificationResult } from '../../types';
 import { formatDate, formatTimestamp } from '../../utils/format';
@@ -310,7 +311,11 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
                     <div className="vrv-mini-seal-valid">
                       <CheckCircle2 size={15} />
                     </div>
-                    <QrCode size={28} style={{ color: '#3b210e' }} />
+                    <TranscriptQRCode
+                      value={`${window.location.origin}/transcript/${result.verification_id || ''}`}
+                      size={44}
+                      label="Transcript Verification QR"
+                    />
                   </div>
                 </div>
               </div>
@@ -323,7 +328,7 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
                       {isPdfVerified ? 'Digital Signature: Valid' : 'Registry Record: Active'}
                     </div>
                     <div className="vrv-check-sub">
-                      Issued by {result.certificate_issuer || 'University Academic Registry CA (Authorized)'}
+                      Issued by {result.certificate_issuer || 'University Academic Registry (Official Authority)'}
                     </div>
                   </div>
                 </div>
@@ -342,7 +347,7 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
                     </div>
                     <div className="vrv-check-sub">
                       {isPdfVerified
-                        ? 'SHA-256 fingerprint & PAdES byte-range match official artefact'
+                        ? 'Matches the official university record with no alterations'
                         : 'Upload the PDF file to verify its embedded digital signature'}
                     </div>
                   </div>
