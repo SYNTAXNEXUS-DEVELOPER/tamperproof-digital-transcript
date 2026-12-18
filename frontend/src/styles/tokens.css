@@ -1,6 +1,14 @@
 /* VeriTranscript Design System Tokens
  * Source: veritranscript_design_system.md
  */
+@font-face {
+  font-family: 'Fastelar';
+  src: url('/fonts/FastelarDemoRegular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   /* Primary / Brand */
   --color-primary: #00152f;
@@ -64,9 +72,9 @@
   --color-inverse-primary: #b4c7ea;
 
   /* Typography */
-  --font-display: 'Orbitron', sans-serif;
-  --font-body: 'Orbitron', sans-serif;
-  --font-mono: 'Orbitron', sans-serif;
+  --font-display: 'Fastelar', Georgia, serif;
+  --font-body: 'Fastelar', Georgia, serif;
+  --font-mono: 'Fastelar', Georgia, serif;
 
   /* Spacing (4px / 8px scale) */
   --space-1: 4px;

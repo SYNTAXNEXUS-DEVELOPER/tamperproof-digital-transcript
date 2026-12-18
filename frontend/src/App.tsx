@@ -1,6 +1,7 @@
 import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import { MotionRoot, PageTransition } from './motion';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
@@ -15,81 +16,92 @@ import { RegistryDashboard } from './pages/registry/RegistryDashboard';
 import { StudentDashboard } from './pages/student/StudentDashboard';
 import { ProtectedRoute } from './routes/ProtectedRoute';
 
+const AnimatedRoutes: React.FC = () => {
+  const location = useLocation();
+  return (
+    <PageTransition>
+      <Routes location={location}>
+        {/* Public Home Landing Page */}
+        <Route path="/" element={<HomePage />} />
+        <Route path="/home" element={<HomePage />} />
+
+        {/* Dedicated Public Verification Portal & Guide QR URL (/transcript/:verificationId) */}
+        <Route path="/verify" element={<VerificationPortalPage />} />
+        <Route path="/verify/:verificationId" element={<VerificationPortalPage />} />
+        <Route path="/transcript/:verificationId" element={<VerificationPortalPage />} />
+        <Route path="/about" element={<TrustRegistryPage />} />
+        <Route path="/trust-registry" element={<TrustRegistryPage />} />
+
+        {/* Authentication */}
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+        {/* Role-Based Dashboards */}
+        <Route
+          path="/student"
+          element={
+            <ProtectedRoute allowedRoles={['STUDENT']}>
+              <StudentDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/registry"
+          element={
+            <ProtectedRoute allowedRoles={['REGISTRY_OFFICER']}>
+              <RegistryDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/exam"
+          element={
+            <ProtectedRoute allowedRoles={['EXAM_OFFICER']}>
+              <ExamOfficerDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/hod"
+          element={
+            <ProtectedRoute allowedRoles={['HOD']}>
+              <HodDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+              <SuperAdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/auditor"
+          element={
+            <ProtectedRoute allowedRoles={['AUDITOR']}>
+              <AuditorDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </PageTransition>
+  );
+};
+
 export const App: React.FC = () => {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          {/* Public Home Landing Page */}
-          <Route path="/" element={<HomePage />} />
-          <Route path="/home" element={<HomePage />} />
-
-          {/* Dedicated Public Verification Portal & Guide QR URL (/transcript/:verificationId) */}
-          <Route path="/verify" element={<VerificationPortalPage />} />
-          <Route path="/verify/:verificationId" element={<VerificationPortalPage />} />
-          <Route path="/transcript/:verificationId" element={<VerificationPortalPage />} />
-          <Route path="/about" element={<TrustRegistryPage />} />
-          <Route path="/trust-registry" element={<TrustRegistryPage />} />
-
-          {/* Authentication */}
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
-
-          {/* Role-Based Dashboards */}
-          <Route
-            path="/student"
-            element={
-              <ProtectedRoute allowedRoles={['STUDENT']}>
-                <StudentDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/registry"
-            element={
-              <ProtectedRoute allowedRoles={['REGISTRY_OFFICER']}>
-                <RegistryDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/exam"
-            element={
-              <ProtectedRoute allowedRoles={['EXAM_OFFICER']}>
-                <ExamOfficerDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/hod"
-            element={
-              <ProtectedRoute allowedRoles={['HOD']}>
-                <HodDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin"
-            element={
-              <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
-                <SuperAdminDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/auditor"
-            element={
-              <ProtectedRoute allowedRoles={['AUDITOR']}>
-                <AuditorDashboard />
-              </ProtectedRoute>
-            }
-          />
-
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+    <MotionRoot>
+      <AuthProvider>
+        <BrowserRouter>
+          <AnimatedRoutes />
+        </BrowserRouter>
+      </AuthProvider>
+    </MotionRoot>
   );
 };
 

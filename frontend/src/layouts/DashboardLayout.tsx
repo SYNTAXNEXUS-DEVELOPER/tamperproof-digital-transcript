@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LogOut, Menu, ShieldCheck, X } from 'lucide-react';
+import { LogOut, ShieldCheck, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useAuth } from '../context/AuthContext';
+import { HamburgerButton, backdropVariants } from '../motion';
 import { formatRoleLabel } from '../utils/format';
 import { Button, StatusPill } from '../components/ui';
 import './layouts.css';
@@ -34,13 +36,19 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   return (
     <div className="vt-shell">
-      {drawerOpen && (
-        <div
-          className="vt-sidebar-overlay"
-          onClick={() => setDrawerOpen(false)}
-          aria-hidden="true"
-        />
-      )}
+      <AnimatePresence>
+        {drawerOpen && (
+          <motion.div
+            className="vt-sidebar-overlay"
+            variants={backdropVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            onClick={() => setDrawerOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+      </AnimatePresence>
 
       <aside className={`vt-sidebar ${drawerOpen ? 'vt-sidebar-open' : ''}`}>
         <div>
@@ -128,15 +136,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       <div className="vt-main-wrap">
         <header className="vt-topbar">
           <div className="row-center">
-            <Button
-              variant="outline"
-              size="sm"
-              className="vt-mobile-menu-btn"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="Open navigation"
-            >
-              <Menu size={16} />
-            </Button>
+            <HamburgerButton
+              open={drawerOpen}
+              onToggle={() => setDrawerOpen((prev) => !prev)}
+              className="vt-mobile-menu-btn vt-btn vt-btn-outline vt-btn-sm"
+              ariaLabel="Open navigation"
+            />
             <div>
               <h1 className="headline-sm">{title}</h1>
               {subtitle && <p className="body-sm">{subtitle}</p>}

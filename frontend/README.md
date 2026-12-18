@@ -1,6 +1,6 @@
 # VeriTranscript Frontend (`Team 1`)
 
-React + TypeScript frontend for the **Tamper-Proof Digital Transcript System**, built with a unified university architectural design system and **Orbitron** typography across public verification and all 6 authenticated role portals (desktop and mobile).
+React + TypeScript frontend for the **Tamper-Proof Digital Transcript System**, built with a unified university architectural design system and **Fastelar** typography across public verification and all 6 authenticated role portals (desktop and mobile).
 
 ## Implemented Pages & Portals (100% Development Guide Coverage)
 

@@ -1,8 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Bell, Globe, Lock, Menu, X } from 'lucide-react';
-import { Modal } from '../components/ui';
+import { Award, CheckCircle2, Clock, Globe, Lock, LogOut, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useAuth } from '../context/AuthContext';
+import {
+  HamburgerButton,
+  NavOverlay,
+  NotificationBellIcon,
+  popoverVariants,
+  spring,
+  staggerItem,
+  type NavOverlayItem,
+} from '../motion';
 import '../styles/portal-theme.css';
 import '../layouts/layouts.css';
 
@@ -36,6 +45,25 @@ export const PortalShell: React.FC<PortalShellProps> = ({
   const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const notifClusterRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (notifClusterRef.current && !notifClusterRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNotifOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [notifOpen]);
 
   const displayName = user?.full_name || 'Authorized User';
   const initials = displayName
@@ -45,6 +73,14 @@ export const PortalShell: React.FC<PortalShellProps> = ({
     .slice(0, 2)
     .join('')
     .toUpperCase() || 'VT';
+
+  const overlayItems: NavOverlayItem[] = tabs.map((tab) => ({
+    id: tab.id,
+    label: tab.label,
+    to: tab.href,
+    active: !tab.href && activeTab === tab.id,
+    onClick: tab.href ? undefined : () => onTabChange(tab.id),
+  }));
 
   return (
     <div className="pt-shell">
@@ -80,12 +116,19 @@ export const PortalShell: React.FC<PortalShellProps> = ({
                     onClick={() => onTabChange(tab.id)}
                   >
                     {tab.label}
+                    {activeTab === tab.id && (
+                      <motion.span
+                        layoutId={`portal-nav-ink-${portalSubtitle}`}
+                        className="mx-nav-indicator"
+                        transition={spring.snappy}
+                      />
+                    )}
                   </button>
                 )
               )}
             </nav>
 
-            <div className="pt-user-cluster">
+            <div className="pt-user-cluster" ref={notifClusterRef}>
               <div className="pt-profile-pill">
                 <div className="pt-avatar">{initials}</div>
                 <div className="pt-desktop-only">
@@ -99,10 +142,11 @@ export const PortalShell: React.FC<PortalShellProps> = ({
               <button
                 type="button"
                 className="pt-icon-btn"
-                onClick={() => setNotifOpen(true)}
+                onClick={() => setNotifOpen((prev) => !prev)}
                 aria-label="Notifications"
+                aria-expanded={notifOpen}
               >
-                <Bell size={15} />
+                <NotificationBellIcon size={15} active={notificationCount > 0} />
                 {notificationCount > 0 && (
                   <span className="pt-notif-dot">{notificationCount}</span>
                 )}
@@ -116,56 +160,95 @@ export const PortalShell: React.FC<PortalShellProps> = ({
                 Log Out
               </button>
 
-              <button
-                type="button"
+              <HamburgerButton
+                open={mobileOpen}
+                onToggle={() => setMobileOpen((prev) => !prev)}
                 className="pt-icon-btn pt-hamburger"
-                onClick={() => setMobileOpen((prev) => !prev)}
-                aria-label="Toggle navigation"
-              >
-                {mobileOpen ? <X size={18} /> : <Menu size={18} />}
-              </button>
+                controlsId="portal-nav-overlay"
+                ariaLabel="Toggle navigation"
+              />
+
+              <AnimatePresence>
+                {notifOpen && (
+                  <motion.div
+                    className="mx-popover"
+                    role="dialog"
+                    aria-label="Portal Notifications"
+                    variants={popoverVariants}
+                    initial="hidden"
+                    animate="visible"
+                    exit="exit"
+                  >
+                    <div className="mx-popover-head">
+                      <span className="mx-popover-title">Portal Notifications</span>
+                      <button
+                        type="button"
+                        className="vt-btn vt-btn-ghost vt-btn-sm"
+                        onClick={() => setNotifOpen(false)}
+                        aria-label="Close notifications"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                    <div className="mx-popover-body">
+                      {notifications.length === 0 ? (
+                        <div className="mx-popover-empty">
+                          <NotificationBellIcon size={20} />
+                          <span>No unread operational notifications.</span>
+                        </div>
+                      ) : (
+                        notifications.map((n, idx) => (
+                          <motion.div key={idx} className="mx-notif" variants={staggerItem}>
+                            <div
+                              className={`mx-notif-icon ${
+                                n.tone === 'amber' ? 'mx-notif-icon-amber' : 'mx-notif-icon-green'
+                              }`}
+                            >
+                              {n.tone === 'amber' ? <Clock size={16} /> : <CheckCircle2 size={16} />}
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontWeight: 700, fontSize: 12.5, color: '#23150b' }}>
+                                {n.title}
+                              </div>
+                              <div className="body-sm" style={{ marginTop: 2 }}>
+                                {n.body}
+                              </div>
+                            </div>
+                          </motion.div>
+                        ))
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
-
-          {mobileOpen && (
-            <div className="vt-landing-mobile-menu">
-              {tabs.map((tab) =>
-                tab.href ? (
-                  <Link
-                    key={tab.id}
-                    to={tab.href}
-                    className="vt-landing-mobile-link"
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    {tab.label}
-                  </Link>
-                ) : (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    className="vt-landing-mobile-link"
-                    style={{ background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer' }}
-                    onClick={() => {
-                      onTabChange(tab.id);
-                      setMobileOpen(false);
-                    }}
-                  >
-                    {tab.label}
-                  </button>
-                )
-              )}
-              <button
-                type="button"
-                className="vt-landing-mobile-link"
-                style={{ background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', color: '#991b1b' }}
-                onClick={logout}
-              >
-                Log Out
-              </button>
-            </div>
-          )}
         </header>
       </div>
+
+      <NavOverlay
+        id="portal-nav-overlay"
+        open={mobileOpen}
+        onClose={() => setMobileOpen(false)}
+        title={portalSubtitle}
+        items={overlayItems}
+        footer={
+          <>
+            <span>{displayName}</span>
+            <button
+              type="button"
+              className="mx-nav-footer-btn"
+              onClick={() => {
+                setMobileOpen(false);
+                logout();
+              }}
+            >
+              <LogOut size={13} />
+              <span>Log Out</span>
+            </button>
+          </>
+        }
+      />
 
       <main className="pt-main">{children}</main>
 
@@ -197,29 +280,6 @@ export const PortalShell: React.FC<PortalShellProps> = ({
           <Award size={14} />
         </div>
       </footer>
-
-      <Modal open={notifOpen} onClose={() => setNotifOpen(false)} title="Portal Notifications">
-        <div className="stack-sm">
-          {notifications.length === 0 ? (
-            <p className="body-sm">No unread operational notifications.</p>
-          ) : (
-            notifications.map((n, idx) => (
-              <div
-                key={idx}
-                style={{
-                  padding: 12,
-                  borderRadius: 10,
-                  background: n.tone === 'amber' ? '#fbf0db' : '#eaf8f0',
-                  border: `1px solid ${n.tone === 'amber' ? '#ebd1a0' : '#a8dfc0'}`,
-                }}
-              >
-                <div style={{ fontWeight: 700, fontSize: 13 }}>{n.title}</div>
-                <div className="body-sm">{n.body}</div>
-              </div>
-            ))
-          )}
-        </div>
-      </Modal>
     </div>
   );
 };

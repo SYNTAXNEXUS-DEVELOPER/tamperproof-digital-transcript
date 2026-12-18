@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Award, Globe, Lock, Menu, X } from 'lucide-react';
+import { Award, Globe, Lock } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useAuth } from '../context/AuthContext';
+import { HamburgerButton, NavOverlay, spring, type NavOverlayItem } from '../motion';
 import { getRoleHomePath } from '../utils/format';
 import './layouts.css';
 
@@ -24,6 +26,13 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
   const isTrustActive =
     location.pathname.startsWith('/about') || location.pathname.startsWith('/trust-registry');
 
+  const overlayItems: NavOverlayItem[] = [
+    { id: 'home', label: 'Home', to: '/', active: isHomeActive },
+    { id: 'verify', label: 'Verify Transcript', to: '/verify', active: isVerifyActive },
+    { id: 'about', label: 'About', to: '/about', active: isTrustActive },
+    { id: 'help', label: 'Help & Verification Guide', href: '/verify#how-verification-works' },
+  ];
+
   return (
     <div className="vt-public-shell">
       <div className={fullBleed ? 'vt-floating-header-wrap' : 'vt-static-header-wrap'}>
@@ -45,18 +54,39 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
                 className={`vt-landing-nav-link ${isHomeActive ? 'vt-landing-nav-link-active' : ''}`}
               >
                 Home
+                {isHomeActive && (
+                  <motion.span
+                    layoutId="public-nav-ink"
+                    className="mx-nav-indicator"
+                    transition={spring.snappy}
+                  />
+                )}
               </Link>
               <Link
                 to="/verify"
                 className={`vt-landing-nav-link ${isVerifyActive ? 'vt-landing-nav-link-active' : ''}`}
               >
                 Verify Transcript
+                {isVerifyActive && (
+                  <motion.span
+                    layoutId="public-nav-ink"
+                    className="mx-nav-indicator"
+                    transition={spring.snappy}
+                  />
+                )}
               </Link>
               <Link
                 to="/about"
                 className={`vt-landing-nav-link ${isTrustActive ? 'vt-landing-nav-link-active' : ''}`}
               >
                 About
+                {isTrustActive && (
+                  <motion.span
+                    layoutId="public-nav-ink"
+                    className="mx-nav-indicator"
+                    transition={spring.snappy}
+                  />
+                )}
               </Link>
               <a href="/verify#how-verification-works" className="vt-landing-nav-link">
                 Help
@@ -78,52 +108,48 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
                   <span>Login</span>
                 </Link>
               )}
-              <button
-                type="button"
+              <HamburgerButton
+                open={mobileMenuOpen}
+                onToggle={() => setMobileMenuOpen((prev) => !prev)}
                 className="vt-landing-hamburger"
-                onClick={() => setMobileMenuOpen((prev) => !prev)}
-                aria-label="Toggle navigation menu"
-                aria-expanded={mobileMenuOpen}
-              >
-                {mobileMenuOpen ? <X size={19} /> : <Menu size={19} />}
-              </button>
+                controlsId="public-nav-overlay"
+                ariaLabel="Toggle navigation menu"
+              />
             </div>
           </div>
-
-          {mobileMenuOpen && (
-            <div className="vt-landing-mobile-menu">
-              <Link
-                to="/"
-                className="vt-landing-mobile-link"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Home
-              </Link>
-              <Link
-                to="/verify"
-                className="vt-landing-mobile-link"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Verify Transcript
-              </Link>
-              <Link
-                to="/about"
-                className="vt-landing-mobile-link"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                About
-              </Link>
-              <a
-                href="/verify#how-verification-works"
-                className="vt-landing-mobile-link"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Help
-              </a>
-            </div>
-          )}
         </header>
       </div>
+
+      <NavOverlay
+        id="public-nav-overlay"
+        open={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        title="University Verification Portal"
+        items={overlayItems}
+        footer={
+          <>
+            <span>Secure • Verify • Trust</span>
+            {user ? (
+              <Link
+                to={getRoleHomePath(user.role)}
+                className="mx-nav-footer-btn"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Open Dashboard
+              </Link>
+            ) : (
+              <Link
+                to="/login"
+                className="mx-nav-footer-btn"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <Lock size={13} />
+                <span>Institutional Login</span>
+              </Link>
+            )}
+          </>
+        }
+      />
 
       <main className={fullBleed ? 'vt-public-main-full' : 'vt-public-main'}>{children}</main>
 
