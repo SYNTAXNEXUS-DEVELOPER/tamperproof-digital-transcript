@@ -1,4 +1,6 @@
 import React from 'react';
+import { motion } from 'motion/react';
+import { spring } from '../../motion';
 import './ui.css';
 
 export interface TabItem {
@@ -34,6 +36,13 @@ export const Tabs: React.FC<TabsProps> = ({ items, activeId, onChange }) => {
               <span className="vt-pill vt-pill-neutral tabular-nums" style={{ padding: '1px 7px' }}>
                 {item.count}
               </span>
+            )}
+            {isActive && (
+              <motion.span
+                layoutId="vt-tab-ink"
+                className="vt-tab-ink"
+                transition={spring.snappy}
+              />
             )}
           </button>
         );

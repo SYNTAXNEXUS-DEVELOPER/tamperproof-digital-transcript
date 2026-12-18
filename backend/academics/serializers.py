@@ -5,10 +5,32 @@ from rest_framework import serializers
 from academics.models import (
     AcademicSession,
     Course,
+    Programme,
     Semester,
     StudentProfile,
     StudentResult,
 )
+
+
+class ProgrammeSerializer(serializers.ModelSerializer):
+    id = serializers.CharField(read_only=True)
+    faculty = serializers.CharField(source="department.faculty.name", read_only=True)
+    department = serializers.CharField(source="department.name", read_only=True)
+    programme = serializers.CharField(source="name", read_only=True)
+    degree_code = serializers.CharField(source="code", read_only=True)
+    min_graduation_credits = serializers.IntegerField(default=134, read_only=True)
+
+    class Meta:
+        model = Programme
+        fields = [
+            "id",
+            "faculty",
+            "department",
+            "programme",
+            "degree_code",
+            "gpa_scale",
+            "min_graduation_credits",
+        ]
 
 
 class SemesterSerializer(serializers.ModelSerializer):
@@ -62,6 +84,7 @@ class StudentProfileSerializer(serializers.ModelSerializer):
             "gpa_scale",
             "total_credits",
             "standing",
+            "privacy_consent_public_award",
         ]
 
     def _metrics(self, obj: StudentProfile) -> dict:
@@ -96,6 +119,8 @@ class StudentResultSerializer(serializers.ModelSerializer):
     credit_unit = serializers.IntegerField(source="course.credit_unit", read_only=True)
     verified_by = serializers.SerializerMethodField()
 
+    is_carryover = serializers.SerializerMethodField()
+
     class Meta:
         model = StudentResult
         fields = [
@@ -112,9 +137,13 @@ class StudentResultSerializer(serializers.ModelSerializer):
             "grade",
             "grade_point",
             "approved",
+            "is_carryover",
             "verified_by",
             "verified_at",
         ]
 
     def get_verified_by(self, obj: StudentResult):
         return obj.verified_by.full_name if obj.verified_by else None
+
+    def get_is_carryover(self, obj: StudentResult) -> bool:
+        return bool(getattr(obj.registration, "is_carryover", False))

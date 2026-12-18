@@ -269,3 +269,37 @@ class RevocationRecord(models.Model):
 
     def __str__(self) -> str:
         return f"Revocation: {self.transcript.reference_code}"
+
+
+class TranscriptShare(models.Model):
+    """Authorized institutional share or public QR share of an issued transcript."""
+
+    class ShareKind(models.TextChoices):
+        DIRECT = "DIRECT", "Direct Institutional Share"
+        PUBLIC = "PUBLIC", "Public Verification URL / QR"
+
+    class ShareStatus(models.TextChoices):
+        ACTIVE = "ACTIVE", "Active"
+        ACCESSED = "ACCESSED", "Accessed"
+        REVOKED = "REVOKED", "Revoked"
+        EXPIRED = "EXPIRED", "Expired"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    transcript = models.ForeignKey(
+        TranscriptRequest,
+        on_delete=models.CASCADE,
+        related_name="shares",
+    )
+    recipient_name = models.CharField(max_length=255)
+    recipient_email = models.EmailField(blank=True, default="")
+    kind = models.CharField(max_length=16, choices=ShareKind.choices, default=ShareKind.DIRECT)
+    status = models.CharField(max_length=16, choices=ShareStatus.choices, default=ShareStatus.ACTIVE)
+    view_count = models.PositiveIntegerField(default=0)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"Share {self.transcript.reference_code} -> {self.recipient_name}"

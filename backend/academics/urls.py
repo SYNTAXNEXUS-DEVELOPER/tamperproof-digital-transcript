@@ -3,6 +3,7 @@ from django.urls import path
 from academics.views import (
     AcademicSessionListView,
     CourseListView,
+    ProgrammeListView,
     StudentDetailView,
     StudentListView,
     StudentMyProfileView,
@@ -10,16 +11,23 @@ from academics.views import (
     StudentResultListView,
     VerifyResultView,
 )
+from transcripts.extra_views import (
+    StudentShareListView,
+    StudentVerificationAccessListView,
+)
 
 students_urlpatterns = [
     path("", StudentListView.as_view(), name="student-list"),
     path("me/profile/", StudentMyProfileView.as_view(), name="student-my-profile"),
+    path("me/shares/", StudentShareListView.as_view(), name="student-my-shares"),
+    path("me/verification-access/", StudentVerificationAccessListView.as_view(), name="student-my-verification-access"),
     path("<uuid:student_id>/", StudentDetailView.as_view(), name="student-detail"),
 ]
 
 academics_urlpatterns = [
     path("sessions/", AcademicSessionListView.as_view(), name="academic-session-list"),
     path("courses/", CourseListView.as_view(), name="course-list"),
+    path("programmes/", ProgrammeListView.as_view(), name="programme-list"),
 ]
 
 results_urlpatterns = [

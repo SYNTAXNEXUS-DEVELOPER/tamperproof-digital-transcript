@@ -12,6 +12,9 @@ from academics.urls import (
 )
 from transcripts.urls import (
     admin_urlpatterns,
+    revocations_urlpatterns,
+    shares_urlpatterns,
+    signing_urlpatterns,
     transcripts_urlpatterns,
     verify_urlpatterns,
 )
@@ -30,5 +33,8 @@ urlpatterns = [
     path("api/v1/transcripts/", include(transcripts_urlpatterns)),
     path("api/v1/verify/", include(verify_urlpatterns)),
     path("api/v1/admin/", include(admin_urlpatterns)),
+    path("api/v1/signing/", include(signing_urlpatterns)),
+    path("api/v1/revocations/", include(revocations_urlpatterns)),
+    path("api/v1/shares/", include(shares_urlpatterns)),
     path("api/v1/audit/", include("audit.urls")),
 ]

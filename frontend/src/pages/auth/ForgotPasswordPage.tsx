@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Mail, Sparkles } from 'lucide-react';
+import { ArrowLeft, Mail } from 'lucide-react';
+import { LockSecurityIcon } from '../../motion';
 import { authService } from '../../api/services';
 import { Alert } from '../../components/ui';
 import { PublicPortalLayout } from '../../layouts/PublicPortalLayout';
@@ -34,7 +35,7 @@ export const ForgotPasswordPage: React.FC = () => {
         <div className="vpp-container">
           <header className="vpp-header">
             <span className="vpp-portal-pill">
-              <Sparkles size={12} />
+              <LockSecurityIcon size={13} />
               <span>Account Recovery</span>
             </span>
             <h1 className="vpp-title">Reset Your Password</h1>

@@ -5,9 +5,9 @@ import {
   Check,
   Clock,
   Lock,
-  Sparkles,
   Stamp,
 } from 'lucide-react';
+import { ShieldSealIcon, TabStage } from '../../motion';
 import {
   academicsService,
   revocationService,
@@ -167,7 +167,7 @@ export const HodDashboard: React.FC = () => {
 
       <header className="pt-hero-center">
         <span className="pt-eyebrow">
-          <Sparkles size={12} />
+          <ShieldSealIcon size={13} />
           <span>Faculty Approval Portal • Chief Examination Officer</span>
         </span>
         <h1 className="pt-serif-title">Approver Workspace: Transcript Review</h1>
@@ -215,6 +215,7 @@ export const HodDashboard: React.FC = () => {
         </div>
       </div>
 
+      <TabStage activeKey={activeTab} order={NAV_TABS.map((t) => t.id)}>
       {activeTab === 'queue' && (
         <>
           {pendingList.length > 1 && (
@@ -536,6 +537,7 @@ export const HodDashboard: React.FC = () => {
           </p>
         </div>
       )}
+      </TabStage>
 
       <div className="pt-notice-bar">
         <Lock size={18} style={{ color: '#b08448', flexShrink: 0 }} />

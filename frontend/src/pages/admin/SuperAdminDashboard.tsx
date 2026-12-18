@@ -7,9 +7,9 @@ import {
   RefreshCw,
   Search,
   Settings,
-  Sparkles,
   UserPlus,
 } from 'lucide-react';
+import { ShieldSealIcon, TabStage } from '../../motion';
 import {
   adminAuditService,
   monitoringService,
@@ -215,7 +215,7 @@ export const SuperAdminDashboard: React.FC = () => {
       <div className="pt-hero-split">
         <div className="stack-sm">
           <span className="pt-eyebrow" style={{ alignSelf: 'flex-start' }}>
-            <Sparkles size={12} />
+            <ShieldSealIcon size={13} />
             <span>Central Administration • Security Command</span>
           </span>
           <h1 className="pt-serif-title">Super Administrator Dashboard</h1>
@@ -273,6 +273,7 @@ export const SuperAdminDashboard: React.FC = () => {
         </div>
       </div>
 
+      <TabStage activeKey={activeTab === 'users' ? 'dashboard' : activeTab} order={NAV_TABS.map((t) => t.id)}>
       {(activeTab === 'dashboard' || activeTab === 'users') && (
         <div className="pt-split-main">
           {/* Left: Access & User Directory */}
@@ -690,6 +691,7 @@ export const SuperAdminDashboard: React.FC = () => {
           </p>
         </div>
       )}
+      </TabStage>
 
       <div className="pt-notice-bar">
         <Lock size={18} style={{ color: '#b08448', flexShrink: 0 }} />

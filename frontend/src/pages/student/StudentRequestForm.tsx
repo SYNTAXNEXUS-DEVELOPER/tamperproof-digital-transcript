@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Info, Mail, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Info, Mail } from 'lucide-react';
+import { DocumentScanIcon } from '../../motion';
 import { PORTAL_CONFIG } from '../../config/portal';
 import type { StudentProfile } from '../../types';
 
@@ -57,7 +58,7 @@ export const StudentRequestForm: React.FC<StudentRequestFormProps> = ({
     <div className="stack-lg">
       <header className="pt-hero-center">
         <span className="pt-eyebrow">
-          <Sparkles size={12} />
+          <DocumentScanIcon size={13} />
           <span>New Application • Official Transcript Request</span>
         </span>
         <h1 className="pt-serif-title">Request New Digital Transcript</h1>
@@ -69,7 +70,7 @@ export const StudentRequestForm: React.FC<StudentRequestFormProps> = ({
         <div className="row-center" style={{ gap: 12, marginTop: 8, fontSize: 12.5, fontWeight: 700 }}>
           <span style={{ color: '#6d4120' }}>✓ 1. Student Information</span>
           <span style={{ color: '#cbb7a1' }}>———</span>
-          <span style={{ color: '#23150b' }}>✦ 2. Recipient &amp; Purpose</span>
+          <span style={{ color: '#23150b' }}>2. Recipient &amp; Purpose</span>
           <span style={{ color: '#cbb7a1' }}>———</span>
           <span style={{ color: '#8b7a6b' }}>○ 3. Review &amp; Submit</span>
         </div>

@@ -9,8 +9,8 @@ import {
   Plus,
   QrCode,
   Share2,
-  Sparkles,
 } from 'lucide-react';
+import { DocumentScanIcon } from '../../motion';
 import { Button, InputField, Modal } from '../../components/ui';
 import type { TranscriptRequest, TranscriptShare, VerificationAccessEvent } from '../../types';
 import { formatDate, formatTimestamp } from '../../utils/format';
@@ -79,7 +79,7 @@ export const StudentApplicationsHub: React.FC<StudentApplicationsHubProps> = ({
       <div className="pt-hero-split">
         <div className="stack-sm">
           <span className="pt-eyebrow" style={{ alignSelf: 'flex-start' }}>
-            <Sparkles size={12} />
+            <DocumentScanIcon size={13} />
             <span>Student Portal • Applications &amp; Secure Sharing Hub</span>
           </span>
           <h1 className="pt-serif-title">My Applications &amp; Sharing Hub</h1>

@@ -13,8 +13,8 @@ import {
   QrCode,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
+import { KeyAnchorIcon } from '../../motion';
 import { verificationService } from '../../api/services';
 import { PORTAL_CONFIG } from '../../config/portal';
 import { PublicPortalLayout } from '../../layouts/PublicPortalLayout';
@@ -54,7 +54,7 @@ export const TrustRegistryPage: React.FC = () => {
           {/* Plain-English Hero */}
           <header className="vpp-header">
             <span className="vpp-portal-pill">
-              <Sparkles size={12} />
+              <KeyAnchorIcon size={13} />
               <span>About the Platform • Simple &amp; Trusted</span>
             </span>
             <h1 className="vpp-title">How Our Digital Transcripts Work</h1>

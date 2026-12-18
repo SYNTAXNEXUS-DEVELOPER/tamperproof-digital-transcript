@@ -5,8 +5,9 @@ import {
   Briefcase,
   Check,
   CheckCircle2,
-  Sparkles,
 } from 'lucide-react';
+import { motion } from 'motion/react';
+import { AnalyticsChartIcon, ease } from '../../motion';
 import type { StudentProfile, StudentResult } from '../../types';
 import { formatGpa } from '../../utils/format';
 
@@ -62,7 +63,7 @@ export const StudentAcademicRecords: React.FC<StudentAcademicRecordsProps> = ({
     <div className="stack-lg">
       <header className="pt-hero-center">
         <span className="pt-eyebrow">
-          <Sparkles size={12} />
+          <AnalyticsChartIcon size={13} />
           <span>Student Portal • Academic Record &amp; GPA Summary</span>
         </span>
         <h1 className="pt-serif-title">Academic Records &amp; GPA Summary</h1>
@@ -236,14 +237,19 @@ export const StudentAcademicRecords: React.FC<StudentAcademicRecordsProps> = ({
               { label: 'Grade A (5.0)', count: countA },
               { label: 'Grade B (4.0)', count: countB },
               { label: 'Grade C & Below', count: countOther },
-            ].map((bar) => (
+            ].map((bar, idx) => (
               <div key={bar.label} className="stack-sm" style={{ gap: 4 }}>
                 <div className="row-between" style={{ fontSize: 12 }}>
                   <span>{bar.label}</span>
                   <strong className="tabular-nums">{bar.count} Courses</strong>
                 </div>
                 <div style={{ height: 7, borderRadius: 999, backgroundColor: '#efe6da', overflow: 'hidden' }}>
-                  <div
+                  <motion.div
+                    className="mx-bar"
+                    initial={{ scaleX: 0 }}
+                    whileInView={{ scaleX: 1 }}
+                    viewport={{ once: true, amount: 0.4 }}
+                    transition={{ duration: 0.85, delay: 0.1 + idx * 0.1, ease: ease.out }}
                     style={{
                       width: `${Math.round((bar.count / totalCourses) * 100)}%`,
                       height: '100%',

@@ -12,8 +12,8 @@ import {
   Plus,
   QrCode,
   Send,
-  Sparkles,
 } from 'lucide-react';
+import { CertificateSealIcon, TabStage } from '../../motion';
 import {
   academicsService,
   shareService,
@@ -194,12 +194,13 @@ export const StudentDashboard: React.FC = () => {
       {error && <Alert tone="error">{error}</Alert>}
       {successMsg && <Alert tone="success">{successMsg}</Alert>}
 
+      <TabStage activeKey={activeTab === 'viewer' ? 'applications' : activeTab} order={NAV_TABS.map((t) => t.id)}>
       {activeTab === 'dashboard' && (
         <>
           <div className="sp-greeting-row">
             <div className="sp-greeting-left">
               <span className="pt-eyebrow" style={{ alignSelf: 'inherit' }}>
-                <Sparkles size={12} />
+                <CertificateSealIcon size={13} />
                 <span>Student Transcript Portal • Official Access</span>
               </span>
               <h1 className="sp-welcome-title">Welcome back, {studentDisplayName}</h1>
@@ -650,6 +651,7 @@ export const StudentDashboard: React.FC = () => {
           </div>
         </Card>
       )}
+      </TabStage>
 
       <TranscriptPreviewModal
         open={Boolean(previewItem)}

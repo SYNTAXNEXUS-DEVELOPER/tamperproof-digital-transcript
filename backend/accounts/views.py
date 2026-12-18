@@ -18,13 +18,14 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from accounts.models import MFASession, User
+from accounts.models import MFASession, User, UserRole
 from accounts.permissions import IsSuperAdmin
 from accounts.serializers import (
     LoginSerializer,
     MFAVerifySerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
+    UserCreateSerializer,
     UserRoleUpdateSerializer,
     UserSerializer,
 )
@@ -53,8 +54,20 @@ class LoginView(APIView):
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        email = serializer.validated_data["email"].lower().strip()
+        raw_identifier = serializer.validated_data["identifier"].strip()
         password = serializer.validated_data["password"]
+
+        email = raw_identifier.lower()
+        if "@" not in raw_identifier:
+            from academics.models import StaffProfile, StudentProfile
+
+            stu = StudentProfile.objects.select_related("user").filter(matric_number__iexact=raw_identifier).first()
+            if stu:
+                email = stu.user.email
+            else:
+                stf = StaffProfile.objects.select_related("user").filter(staff_id__iexact=raw_identifier).first()
+                if stf:
+                    email = stf.user.email
 
         existing = User.objects.filter(email=email).first()
         if existing and not existing.is_active:
@@ -281,13 +294,53 @@ class PasswordResetConfirmView(APIView):
 
 
 class UserListView(APIView):
-    """GET /api/v1/users/ — List all institutional user accounts (Super Admin only)."""
+    """GET / POST /api/v1/users/ — List or provision institutional user accounts (Super Admin only)."""
 
     permission_classes = [IsSuperAdmin]
 
     def get(self, request):
-        users = User.objects.all()
+        users = User.objects.select_related("staff_profile", "student_profile").all()
         return Response(UserSerializer(users, many=True).data)
+
+    def post(self, request):
+        serializer = UserCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        email = data["email"].lower().strip()
+        if User.objects.filter(email=email).exists():
+            return Response(
+                {"detail": "An account with this institutional email already exists."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        role = data["role"]
+        user = User.objects.create_user(
+            email=email,
+            password=None,
+            full_name=data["full_name"].strip(),
+            role=role,
+            department=data.get("department", "").strip(),
+            mfa_enabled=(role != UserRole.STUDENT),
+            is_staff=(role == UserRole.SUPER_ADMIN),
+        )
+        staff_id = data.get("staff_id", "").strip()
+        if staff_id and role != UserRole.STUDENT:
+            from academics.models import StaffProfile
+
+            StaffProfile.objects.get_or_create(
+                user=user,
+                defaults={"staff_id": staff_id, "designation": role},
+            )
+
+        log_audit_event(
+            event_type=AuditEventType.USER_ROLE_UPDATED,
+            actor=request.user,
+            target_ref=user.email,
+            outcome=AuditOutcome.SUCCESS,
+            request=request,
+            details=f"Provisioned user account {user.email} with role {role}.",
+        )
+        return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
 
 
 class UserDetailUpdateView(APIView):

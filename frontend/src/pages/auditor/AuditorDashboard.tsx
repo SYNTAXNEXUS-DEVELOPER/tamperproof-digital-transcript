@@ -6,8 +6,8 @@ import {
   FileCheck2,
   Lock,
   Search,
-  Sparkles,
 } from 'lucide-react';
+import { LedgerAuditIcon, TabStage } from '../../motion';
 import {
   adminAuditService,
   revocationService,
@@ -177,7 +177,7 @@ export const AuditorDashboard: React.FC = () => {
       <div className="pt-hero-split">
         <div className="stack-sm">
           <span className="pt-eyebrow" style={{ alignSelf: 'flex-start' }}>
-            <Sparkles size={12} />
+            <LedgerAuditIcon size={13} />
             <span>Independent Audit Portal • Tamper-Evident Ledger</span>
           </span>
           <h1 className="pt-serif-title">Auditor Portal &amp; Compliance Logs</h1>
@@ -217,7 +217,7 @@ export const AuditorDashboard: React.FC = () => {
             {(integrity?.total_events ?? events.length).toLocaleString()}
           </div>
           <div className="pt-kpi-sub">Chronological cryptographic log entries</div>
-          <span className="pt-chip pt-chip-tan">✦ Tamper-Evident</span>
+          <span className="pt-chip pt-chip-tan"><Lock size={11} /> Tamper-Evident</span>
         </div>
 
         <div className="pt-kpi-card">
@@ -239,6 +239,7 @@ export const AuditorDashboard: React.FC = () => {
         </div>
       </div>
 
+      <TabStage activeKey={activeTab === 'users' ? 'ledger' : activeTab} order={NAV_TABS.map((t) => t.id)}>
       {activeTab === 'issuance' && (
         <div className="pt-panel pt-panel-wave stack-md">
           <h2 className="headline-sm">Official Transcript Issuance &amp; Version History</h2>
@@ -526,6 +527,7 @@ export const AuditorDashboard: React.FC = () => {
           </p>
         </div>
       ) : null}
+      </TabStage>
 
       <div className="pt-notice-bar">
         <Lock size={18} style={{ color: '#b08448', flexShrink: 0 }} />

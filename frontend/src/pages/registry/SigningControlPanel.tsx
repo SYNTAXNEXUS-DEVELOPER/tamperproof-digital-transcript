@@ -8,8 +8,8 @@ import {
   KeyRound,
   Lock,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
+import { KeyAnchorIcon } from '../../motion';
 import { signingService } from '../../api/services';
 import { Alert, Modal } from '../../components/ui';
 import type { SigningServiceStatus, TranscriptRequest } from '../../types';
@@ -83,7 +83,7 @@ export const SigningControlPanel: React.FC<SigningControlPanelProps> = ({
     <div className="stack-lg">
       <header className="pt-hero-center">
         <span className="pt-eyebrow">
-          <Sparkles size={12} />
+          <KeyAnchorIcon size={13} />
           <span>Signing Authority • Digital Issuance Control Panel</span>
         </span>
         <h1 className="pt-serif-title">Signing &amp; Issuance Control Panel</h1>
@@ -130,7 +130,7 @@ export const SigningControlPanel: React.FC<SigningControlPanelProps> = ({
             {(status?.issued_this_semester ?? signedList.length).toLocaleString()}
           </div>
           <div className="pt-kpi-sub">Securely signed digital transcripts</div>
-          <span className="pt-chip pt-chip-tan">✦ Tamper-Evident</span>
+          <span className="pt-chip pt-chip-tan"><Lock size={11} /> Tamper-Evident</span>
         </div>
 
         <div className="pt-kpi-card">

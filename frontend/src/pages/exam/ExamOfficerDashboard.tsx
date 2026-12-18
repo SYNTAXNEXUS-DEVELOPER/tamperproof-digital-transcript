@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Check, CheckCircle2, Clock, Lock, Plus, Sparkles } from 'lucide-react';
+import { Check, CheckCircle2, Clock, Lock, Plus } from 'lucide-react';
+import { AnalyticsChartIcon, TabStage } from '../../motion';
 import { academicsService, studentService } from '../../api/services';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
 import { PortalShell } from '../../layouts/PortalShell';
@@ -187,7 +188,7 @@ export const ExamOfficerDashboard: React.FC = () => {
 
       <header className="pt-hero-center">
         <span className="pt-eyebrow">
-          <Sparkles size={12} />
+          <AnalyticsChartIcon size={13} />
           <span>Examination Office • Academic Result Governance</span>
         </span>
         <h1 className="pt-serif-title">Examination Officer Workspace</h1>
@@ -219,10 +220,11 @@ export const ExamOfficerDashboard: React.FC = () => {
           <div className="pt-kpi-label"><span>Active Catalogue Courses</span></div>
           <div className="pt-kpi-value">{courses.length}</div>
           <div className="pt-kpi-sub">{programmes.length} approved degree programmes</div>
-          <span className="pt-chip pt-chip-tan">✦ Active Session</span>
+          <span className="pt-chip pt-chip-tan"><Check size={11} /> Active Session</span>
         </div>
       </div>
 
+      <TabStage activeKey={activeTab} order={NAV_TABS.map((t) => t.id)}>
       {activeTab === 'results' && (
         <div className="pt-panel pt-panel-wave stack-md">
           <div className="row-between">
@@ -433,6 +435,7 @@ export const ExamOfficerDashboard: React.FC = () => {
           </p>
         </div>
       )}
+      </TabStage>
 
       <div className="pt-notice-bar">
         <Lock size={18} style={{ color: '#b08448', flexShrink: 0 }} />

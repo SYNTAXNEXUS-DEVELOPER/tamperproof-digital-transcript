@@ -153,37 +153,53 @@ function createRevealController() {
     timers.add(t);
   };
 
+  const revealBatch = (batch: HTMLElement[]) => {
+    if (!batch.length) return;
+    // Stagger siblings that enter together; DOM order defines sequence.
+    batch.sort((a, b) =>
+      a === b ? 0 : a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+    );
+    const counters = new Map<string, number>();
+
+    for (const el of batch) {
+      io.unobserve(el);
+      const rule = ruleFor(el);
+      const step = rule?.step ?? 0.07;
+      const groupKey = `${rule?.selector ?? ''}::${el.parentElement ? getParentKey(el.parentElement) : ''}`;
+      const index = counters.get(groupKey) ?? 0;
+      counters.set(groupKey, index + 1);
+
+      const nestedBoost = rule?.container ? 0 : containerAncestorBusy(el) ? 0.12 : 0;
+      const delay = Math.min(index, MAX_STAGGER_INDEX) * step + nestedBoost;
+      el.style.setProperty('--rv-delay', `${delay.toFixed(3)}s`);
+      el.dataset.rvState = 'in';
+      settle(el, delay * 1000);
+    }
+  };
+
   const io = new IntersectionObserver(
     (entries) => {
       const batch = entries
         .filter((e) => e.isIntersecting)
         .map((e) => e.target as HTMLElement)
         .filter((el) => el.dataset.rvState === 'pending');
-      if (!batch.length) return;
-
-      // Stagger siblings that enter together; DOM order defines sequence.
-      batch.sort((a, b) =>
-        a === b ? 0 : a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
-      );
-      const counters = new Map<string, number>();
-
-      for (const el of batch) {
-        io.unobserve(el);
-        const rule = ruleFor(el);
-        const step = rule?.step ?? 0.07;
-        const groupKey = `${rule?.selector ?? ''}::${el.parentElement ? getParentKey(el.parentElement) : ''}`;
-        const index = counters.get(groupKey) ?? 0;
-        counters.set(groupKey, index + 1);
-
-        const nestedBoost = rule?.container ? 0 : containerAncestorBusy(el) ? 0.12 : 0;
-        const delay = Math.min(index, MAX_STAGGER_INDEX) * step + nestedBoost;
-        el.style.setProperty('--rv-delay', `${delay.toFixed(3)}s`);
-        el.dataset.rvState = 'in';
-        settle(el, delay * 1000);
-      }
+      revealBatch(batch);
     },
-    { rootMargin: '0px 0px -6% 0px', threshold: 0.06 }
+    { rootMargin: '0px 0px -4% 0px', threshold: 0.01 }
   );
+
+  /** Fallback check so elements already in the viewport never stay stuck at pending. */
+  const flushVisible = () => {
+    const vh = window.innerHeight || 800;
+    const batch: HTMLElement[] = [];
+    document.querySelectorAll<HTMLElement>('[data-rv-state="pending"]').forEach((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0 && rect.top < vh * 0.98 && rect.bottom > 0) {
+        batch.push(el);
+      }
+    });
+    revealBatch(batch);
+  };
 
   const parentKeys = new WeakMap<Element, string>();
   let parentSeq = 0;
@@ -221,11 +237,25 @@ function createRevealController() {
   const scan = (root: ParentNode) => {
     if (root instanceof HTMLElement && root.matches(ALL_SELECTOR)) register(root);
     root.querySelectorAll<HTMLElement>(ALL_SELECTOR).forEach(register);
+    const t = window.setTimeout(flushVisible, 80);
+    timers.add(t);
   };
+
+  let scrollRaf = 0;
+  const onScrollReveal = () => {
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0;
+      flushVisible();
+    });
+  };
+  window.addEventListener('scroll', onScrollReveal, { passive: true });
 
   return {
     scan,
     destroy() {
+      window.removeEventListener('scroll', onScrollReveal);
+      if (scrollRaf) cancelAnimationFrame(scrollRaf);
       io.disconnect();
       timers.forEach((t) => window.clearTimeout(t));
       timers.clear();

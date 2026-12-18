@@ -216,6 +216,7 @@ class StudentProfile(models.Model):
     admission_year = models.PositiveSmallIntegerField()
     graduation_year = models.PositiveSmallIntegerField(null=True, blank=True)
     gpa_scale = models.FloatField(default=5.0)
+    privacy_consent_public_award = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

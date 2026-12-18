@@ -9,8 +9,8 @@ import {
   RefreshCw,
   Search,
   Send,
-  Sparkles,
 } from 'lucide-react';
+import { DocumentScanIcon, TabStage } from '../../motion';
 import {
   academicsService,
   revocationService,
@@ -248,12 +248,13 @@ export const RegistryDashboard: React.FC = () => {
       {error && <Alert tone="error">{error}</Alert>}
       {successMsg && <Alert tone="success">{successMsg}</Alert>}
 
+      <TabStage activeKey={activeTab} order={NAV_TABS.map((t) => t.id)}>
       {activeTab === 'dashboard' && (
         <>
           <div className="pt-hero-split">
             <div className="stack-sm">
               <span className="pt-eyebrow" style={{ alignSelf: 'flex-start' }}>
-                <Sparkles size={12} />
+                <DocumentScanIcon size={13} />
                 <span>Registry Operations • Transcript Processing Portal</span>
               </span>
               <h1 className="pt-serif-title">Registry Operations Dashboard</h1>
@@ -296,7 +297,7 @@ export const RegistryDashboard: React.FC = () => {
               <div className="pt-kpi-label"><span>Awaiting Signature</span></div>
               <div className="pt-kpi-value">{readyToSignList.length}</div>
               <div className="pt-kpi-sub">Approved by Deans, queueing for seal</div>
-              <span className="pt-chip pt-chip-tan">✦ Ready for Sign</span>
+              <span className="pt-chip pt-chip-tan"><Lock size={11} /> Ready for Sign</span>
             </div>
 
             <div className="pt-kpi-card">
@@ -382,7 +383,7 @@ export const RegistryDashboard: React.FC = () => {
                                 <span style={{ fontWeight: 700, color: '#166534' }}>● Verified — Awaiting Dean</span>
                               )}
                               {(r.status === 'APPROVED' || r.status === 'GENERATED') && (
-                                <span style={{ fontWeight: 700, color: '#7c4a24' }}>✦ Approved — Queue for Sign</span>
+                                <span style={{ fontWeight: 700, color: '#7c4a24' }}>Approved — Queue for Sign</span>
                               )}
                               {r.status === 'REJECTED' && (
                                 <span style={{ fontWeight: 700, color: '#991b1b' }}>⚠ Discrepancy — Flagged</span>
@@ -769,6 +770,7 @@ export const RegistryDashboard: React.FC = () => {
           </p>
         </div>
       )}
+      </TabStage>
 
       <TranscriptPreviewModal
         open={Boolean(previewItem)}

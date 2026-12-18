@@ -8,9 +8,9 @@ import {
   KeyRound,
   Lock,
   Settings,
-  Sparkles,
   Users,
 } from 'lucide-react';
+import { LockSecurityIcon } from '../../motion';
 import { USE_MOCK_API } from '../../api/client';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
 import { PORTAL_CONFIG } from '../../config/portal';
@@ -86,7 +86,7 @@ export const LoginPage: React.FC = () => {
         <div className="vpp-container" style={{ maxWidth: 960 }}>
           <header className="vpp-header">
             <span className="vpp-portal-pill">
-              <Sparkles size={12} />
+              <LockSecurityIcon size={13} />
               <span>Secure Institutional Portal</span>
             </span>
             <h1 className="vpp-title">Sign In to Your Account</h1>

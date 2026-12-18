@@ -1,4 +1,5 @@
 import React from 'react';
+import { EmptyState, SkeletonBlock } from '../../motion';
 import './ui.css';
 
 export interface Column<T> {
@@ -25,16 +26,19 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   if (loading) {
     return (
-      <div className="vt-table-wrap" style={{ padding: '24px', textAlign: 'center' }}>
-        <p className="body-sm">Loading records…</p>
+      <div className="vt-table-wrap" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <SkeletonBlock height={32} radius={6} />
+        <SkeletonBlock height={20} width="92%" />
+        <SkeletonBlock height={20} width="84%" />
+        <SkeletonBlock height={20} width="88%" />
       </div>
     );
   }
 
   if (data.length === 0) {
     return (
-      <div className="vt-table-wrap" style={{ padding: '32px', textAlign: 'center' }}>
-        <p className="body-sm">{emptyMessage}</p>
+      <div className="vt-table-wrap">
+        <EmptyState message={emptyMessage} />
       </div>
     );
   }

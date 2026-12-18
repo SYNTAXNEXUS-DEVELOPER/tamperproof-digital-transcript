@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Lock, Sparkles } from 'lucide-react';
+import { ArrowLeft, Lock } from 'lucide-react';
+import { KeyAnchorIcon } from '../../motion';
 import { authService } from '../../api/services';
 import { Alert } from '../../components/ui';
 import { PublicPortalLayout } from '../../layouts/PublicPortalLayout';
@@ -46,7 +47,7 @@ export const ResetPasswordPage: React.FC = () => {
         <div className="vpp-container">
           <header className="vpp-header">
             <span className="vpp-portal-pill">
-              <Sparkles size={12} />
+              <KeyAnchorIcon size={13} />
               <span>Credential Security</span>
             </span>
             <h1 className="vpp-title">Choose a New Password</h1>

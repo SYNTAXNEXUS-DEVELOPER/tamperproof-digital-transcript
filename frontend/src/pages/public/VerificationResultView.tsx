@@ -14,9 +14,9 @@ import {
   Mail,
   QrCode,
   ShieldAlert,
-  Sparkles,
   XCircle,
 } from 'lucide-react';
+import { AlertShieldIcon, ShieldSealIcon } from '../../motion';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
 import type { VerificationResult } from '../../types';
 import { formatDate, formatTimestamp } from '../../utils/format';
@@ -177,7 +177,7 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
       <>
         <header className="vpp-header">
           <span className="vrv-pill-valid">
-            <Sparkles size={12} />
+            <ShieldSealIcon size={13} />
             <span>
               {isPdfVerified
                 ? 'Verified Authentic • PAdES Digital Signature Valid'
@@ -450,7 +450,7 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
     <>
       <header className="vpp-header">
         <span className="vrv-pill-invalid">
-          <Sparkles size={12} />
+          <AlertShieldIcon size={13} />
           <span>Verification Alert • Security Notice</span>
         </span>
         <h1 className="vpp-title">

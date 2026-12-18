@@ -53,34 +53,32 @@ export const staggerItem: Variants = {
   exit: { opacity: 0, y: -6, transition: { duration: duration.fast, ease: ease.in } },
 };
 
-/** Route-level transition: layered mask + depth + blur. */
+/** Route-level transition: layered depth + blur reveal. */
 export const pageVariants: Variants = {
   initial: {
     opacity: 0,
-    y: 28,
+    y: 22,
     scale: 0.992,
     filter: 'blur(8px)',
-    clipPath: 'inset(6% 0% 0% 0% round 28px)',
   },
   enter: {
     opacity: 1,
     y: 0,
     scale: 1,
     filter: 'blur(0px)',
-    clipPath: 'inset(0% 0% 0% 0% round 0px)',
     transition: {
-      duration: duration.cinematic,
+      duration: duration.slow + 0.1,
       ease: ease.out,
-      opacity: { duration: duration.slow, ease: ease.out },
+      opacity: { duration: duration.base + 0.1, ease: ease.out },
     },
-    transitionEnd: { filter: 'none', clipPath: 'none' },
+    transitionEnd: { filter: 'none' },
   },
   exit: {
     opacity: 0,
-    y: -14,
-    scale: 0.985,
-    filter: 'blur(6px)',
-    transition: { duration: 0.28, ease: ease.in },
+    y: -12,
+    scale: 0.99,
+    filter: 'blur(5px)',
+    transition: { duration: 0.22, ease: ease.in },
   },
 };
 

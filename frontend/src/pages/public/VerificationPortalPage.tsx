@@ -10,8 +10,9 @@ import {
   Lock,
   QrCode,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ProcessingStage, ShieldSealIcon, ease, spring } from '../../motion';
 import { verificationService } from '../../api/services';
 import { Alert } from '../../components/ui';
 import { PublicPortalLayout } from '../../layouts/PublicPortalLayout';
@@ -211,18 +212,33 @@ export const VerificationPortalPage: React.FC = () => {
         <div className="vpp-backdrop" aria-hidden="true" />
 
         <div className="vpp-container">
-          {result ? (
-            <VerificationResultView
-              result={result}
-              onReset={handleReset}
-              onUploadPdfForRecord={(file) => runPdfVerification(file)}
-            />
-          ) : (
-            <>
+          <AnimatePresence mode="wait" initial={false}>
+            {result ? (
+              <motion.div
+                key="verify-result"
+                initial={{ opacity: 0, y: 20, filter: 'blur(6px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, y: -12, filter: 'blur(4px)' }}
+                transition={{ duration: 0.48, ease: ease.out }}
+              >
+                <VerificationResultView
+                  result={result}
+                  onReset={handleReset}
+                  onUploadPdfForRecord={(file) => runPdfVerification(file)}
+                />
+              </motion.div>
+            ) : (
+              <motion.div
+                key="verify-form"
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12, filter: 'blur(4px)' }}
+                transition={{ duration: 0.4, ease: ease.out }}
+              >
               {/* Header */}
               <header className="vpp-header">
                 <span className="vpp-portal-pill">
-                  <Sparkles size={12} />
+                  <ShieldSealIcon size={13} />
                   <span>Official Verification Portal</span>
                 </span>
                 <h1 className="vpp-title">Verify a Digital Transcript</h1>
@@ -232,19 +248,23 @@ export const VerificationPortalPage: React.FC = () => {
               </header>
 
               {/* Main Verification Card */}
-              <section className="vpp-card" aria-label="Transcript Verification">
+              <section className="vpp-card" style={{ position: 'relative' }} aria-label="Transcript Verification">
+                <ProcessingStage active={loading} title="Verifying Transcript Integrity" />
                 {/* 3-Tab Switcher */}
                 <div className="vpp-tab-bar" role="tablist">
                   <button
                     type="button"
                     role="tab"
                     aria-selected={activeTab === 'pdf'}
-                    className={`vpp-tab-btn ${activeTab === 'pdf' ? 'vpp-tab-btn-active' : ''}`}
+                    className={`vpp-tab-btn mx-seg-btn ${activeTab === 'pdf' ? 'vpp-tab-btn-active' : ''}`}
                     onClick={() => {
                       stopCamera();
                       setActiveTab('pdf');
                     }}
                   >
+                    {activeTab === 'pdf' && (
+                      <motion.span layoutId="vpp-tab-pill" className="mx-seg-pill" transition={spring.snappy} />
+                    )}
                     <FileText size={15} />
                     <span>Upload PDF</span>
                   </button>
@@ -253,12 +273,15 @@ export const VerificationPortalPage: React.FC = () => {
                     type="button"
                     role="tab"
                     aria-selected={activeTab === 'code'}
-                    className={`vpp-tab-btn ${activeTab === 'code' ? 'vpp-tab-btn-active' : ''}`}
+                    className={`vpp-tab-btn mx-seg-btn ${activeTab === 'code' ? 'vpp-tab-btn-active' : ''}`}
                     onClick={() => {
                       stopCamera();
                       setActiveTab('code');
                     }}
                   >
+                    {activeTab === 'code' && (
+                      <motion.span layoutId="vpp-tab-pill" className="mx-seg-pill" transition={spring.snappy} />
+                    )}
                     <Lock size={15} />
                     <span className="vpp-label-desktop">Verification Code</span>
                     <span className="vpp-label-mobile">Enter Code</span>
@@ -268,9 +291,12 @@ export const VerificationPortalPage: React.FC = () => {
                     type="button"
                     role="tab"
                     aria-selected={activeTab === 'qr'}
-                    className={`vpp-tab-btn ${activeTab === 'qr' ? 'vpp-tab-btn-active' : ''}`}
+                    className={`vpp-tab-btn mx-seg-btn ${activeTab === 'qr' ? 'vpp-tab-btn-active' : ''}`}
                     onClick={() => setActiveTab('qr')}
                   >
+                    {activeTab === 'qr' && (
+                      <motion.span layoutId="vpp-tab-pill" className="mx-seg-pill" transition={spring.snappy} />
+                    )}
                     <QrCode size={15} />
                     <span className="vpp-label-desktop">Scan QR Code</span>
                     <span className="vpp-label-mobile">Scan QR</span>
@@ -484,8 +510,9 @@ export const VerificationPortalPage: React.FC = () => {
                   </div>
                 </div>
               </section>
-            </>
+            </motion.div>
           )}
+          </AnimatePresence>
         </div>
       </div>
     </PublicPortalLayout>
