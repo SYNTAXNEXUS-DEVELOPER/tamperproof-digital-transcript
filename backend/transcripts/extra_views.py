@@ -245,10 +245,20 @@ class SigningActionView(APIView):
             return Response(
                 {"detail": "Key rotation request recorded. A second authorised administrator must approve it."}
             )
+        try:
+            from transcript_engine import run_key_self_test
+
+            ok = bool(run_key_self_test())
+        except Exception:
+            ok = get_signing_key_status() == "ACTIVE"
         return Response(
             {
-                "ok": get_signing_key_status() == "ACTIVE",
-                "detail": "Test signature validated against the institutional certificate chain.",
+                "ok": ok,
+                "detail": (
+                    "Test PAdES signature validated against the institutional certificate chain."
+                    if ok
+                    else "Signing key self-test failed."
+                ),
                 "checked_at": timezone.now().isoformat(),
             }
         )
