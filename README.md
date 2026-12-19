@@ -65,3 +65,9 @@ docker compose up --build -d
 ```
 
 The Nginx reverse proxy serves the React SPA on port `80` and proxies `/api/` to Gunicorn (`backend:8000`) backed by PostgreSQL (`db:5432`).
+
+### Monitoring (Prometheus & Grafana)
+
+- **Django Metrics Endpoint**: `GET /metrics` (via `django-prometheus`)
+- **Prometheus**: `http://localhost:9090` (scrapes `backend:8000/metrics` every 15s via `docker/prometheus.yml`)
+- **Grafana**: `http://localhost:3000` (auto-provisioned with the Prometheus datasource)

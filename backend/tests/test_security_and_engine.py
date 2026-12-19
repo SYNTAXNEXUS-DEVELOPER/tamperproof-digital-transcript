@@ -227,3 +227,8 @@ class SecurityAndEngineTestCase(APITestCase):
         self.assertEqual(self.hod.mfa_secret, resp.data["mfa_secret"])
         code = pyotp.TOTP(resp.data["mfa_secret"]).now()
         self.assertTrue(self.hod.verify_totp(code))
+
+    def test_prometheus_metrics_endpoint_exposed(self):
+        resp = self.client.get("/metrics")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn(b"django_http_", resp.content)
