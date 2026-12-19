@@ -3,11 +3,13 @@
 /* ===================== HOME PAGE ===================== */
 .vp-hero {
   position: relative;
+  background-color: #faf4ea;
   background-image: url('/images/hero-bg.jpg');
   background-size: cover;
-  background-position: center right;
+  background-position: center center;
   background-repeat: no-repeat;
-  min-height: 500px;
+  background-attachment: scroll;
+  min-height: 520px;
   display: flex;
   align-items: center;
   overflow: hidden;
@@ -20,10 +22,10 @@
   inset: 0;
   background: linear-gradient(
     90deg,
-    rgba(250, 246, 241, 0.96) 0%,
-    rgba(250, 246, 241, 0.88) 44%,
-    rgba(250, 246, 241, 0.25) 78%,
-    rgba(250, 246, 241, 0.08) 100%
+    rgba(250, 246, 241, 0.76) 0%,
+    rgba(250, 246, 241, 0.56) 46%,
+    rgba(250, 246, 241, 0.14) 78%,
+    rgba(250, 246, 241, 0.04) 100%
   );
   z-index: 1;
 }
@@ -734,15 +736,18 @@
 
 @media (max-width: 639px) {
   .vp-hero {
-    min-height: 440px;
-    background-position: 75% center;
+    min-height: clamp(380px, 58svh, 500px);
+    background-size: cover;
+    background-position: center center;
+    background-attachment: scroll;
+    padding-top: max(72px, env(safe-area-inset-top, 72px));
   }
   .vp-hero::before {
     background: linear-gradient(
       180deg,
-      rgba(250, 246, 241, 0.94) 0%,
-      rgba(250, 246, 241, 0.88) 58%,
-      rgba(250, 246, 241, 0.72) 100%
+      rgba(250, 246, 241, 0.78) 0%,
+      rgba(250, 246, 241, 0.52) 55%,
+      rgba(250, 246, 241, 0.34) 100%
     );
   }
   .vp-hero-inner {
