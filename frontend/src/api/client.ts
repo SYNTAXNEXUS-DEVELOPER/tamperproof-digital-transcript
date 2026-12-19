@@ -126,7 +126,7 @@ export async function apiRequest<T>(
   return payload as T;
 }
 
-export async function apiDownloadBlob(endpoint: string): Promise<Blob> {
+export async function apiDownloadBlob(endpoint: string, retryOn401 = true): Promise<Blob> {
   const headers = new Headers();
   const { access } = getStoredTokens();
   if (access) {
@@ -134,8 +134,39 @@ export async function apiDownloadBlob(endpoint: string): Promise<Blob> {
   }
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
   const response = await fetch(url, { headers });
+
+  if (response.status === 401 && retryOn401) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      return apiDownloadBlob(endpoint, false);
+    }
+  }
+
   if (!response.ok) {
     throw new ApiError(`Download failed with status ${response.status}`, response.status);
   }
-  return response.blob();
+
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json') || contentType.includes('text/html')) {
+    throw new ApiError('Server returned an unexpected response instead of a PDF file.', response.status);
+  }
+
+  const blob = await response.blob();
+  if (!blob || blob.size === 0) {
+    throw new ApiError('Downloaded file is empty.', 500);
+  }
+  return blob;
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.rel = 'noopener';
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }

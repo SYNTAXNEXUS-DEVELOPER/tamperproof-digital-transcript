@@ -14,6 +14,7 @@ import {
   Send,
 } from 'lucide-react';
 import { CertificateSealIcon, MotionItem, MotionReveal, MotionStagger, TabStage } from '../../motion';
+import { triggerBlobDownload } from '../../api/client';
 import {
   academicsService,
   shareService,
@@ -105,12 +106,7 @@ export const StudentDashboard: React.FC = () => {
   const handleDownload = async (item: TranscriptRequest) => {
     try {
       const blob = await transcriptService.downloadPdf(item.id);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${item.reference_code}-Signed.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(blob, `${item.reference_code}-Signed.pdf`);
       toast.success(`Downloaded ${item.reference_code}-Signed.pdf`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to download signed PDF.');

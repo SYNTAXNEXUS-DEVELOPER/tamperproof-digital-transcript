@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { triggerBlobDownload } from '../../api/client';
 import {
   ArrowRight,
   Award,
@@ -54,12 +55,10 @@ export const StudentAcademicRecords: React.FC<StudentAcademicRecordsProps> = ({
       ),
     ].join('\n');
     const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Unofficial_Academic_Summary_${profile?.matric_number?.replace(/\//g, '-') || 'Record'}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(
+      blob,
+      `Unofficial_Academic_Summary_${profile?.matric_number?.replace(/\//g, '-') || 'Record'}.txt`
+    );
     toast.success('Unofficial academic summary downloaded.');
   };
 

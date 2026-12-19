@@ -17,6 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AlertShieldIcon, ShieldSealIcon } from '../../motion';
+import { triggerBlobDownload } from '../../api/client';
 import { TranscriptQRCode } from '../../components/TranscriptQRCode';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
 import { useToast } from '../../context/ToastContext';
@@ -87,12 +88,7 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
       `Summary: ${result.message}`,
     ].join('\n');
     const blob = new Blob([reportLines], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Verification_Report_${result.transcript_ref || result.status}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(blob, `Verification_Report_${result.transcript_ref || result.status}.txt`);
   };
 
   // OUTCOME 4: NEUTRAL NOT_FOUND (Guide Section 9, Page 13)
