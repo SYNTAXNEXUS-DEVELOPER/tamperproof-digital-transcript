@@ -7,12 +7,12 @@
 export type CubicBezier = [number, number, number, number];
 
 export const ease = {
-  /** Signature curve: fast departure, long luxurious settle. */
-  out: [0.16, 1, 0.3, 1] as CubicBezier,
+  /** Signature Sunrise Editorial curve: crisp takeoff, long silky deceleration. */
+  out: [0.22, 1, 0.36, 1] as CubicBezier,
   /** Material-style emphasized deceleration for UI chrome. */
   emphasized: [0.2, 0, 0, 1] as CubicBezier,
-  /** Symmetric curve for morphs (hamburger, tab indicators). */
-  inOut: [0.76, 0, 0.24, 1] as CubicBezier,
+  /** Symmetric curve for curtains, wipes, and circular menu reveals. */
+  inOut: [0.65, 0, 0.35, 1] as CubicBezier,
   /** Quick acceleration used for exits. */
   in: [0.55, 0, 1, 0.45] as CubicBezier,
   /** Soft overshoot for confirmations. */

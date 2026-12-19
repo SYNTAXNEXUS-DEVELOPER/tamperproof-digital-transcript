@@ -32,6 +32,27 @@ export const HomePage: React.FC = () => {
     <PublicPortalLayout fullBleed>
       {/* Hero Section */}
       <section id="top" className="vp-hero">
+        <svg className="mx-hero-rings" viewBox="0 0 560 560" fill="none" aria-hidden="true">
+          <circle
+            className="mx-hero-ring-outer"
+            cx="280"
+            cy="280"
+            r="260"
+            stroke="currentColor"
+            strokeWidth="1"
+            strokeDasharray="12 10"
+          />
+          <circle
+            className="mx-hero-ring-inner"
+            cx="280"
+            cy="280"
+            r="204"
+            stroke="currentColor"
+            strokeWidth="1"
+            strokeDasharray="4 14"
+          />
+        </svg>
+
         <div className="vp-hero-inner">
           <MotionReveal direction="liquid" className="vp-hero-content">
             <span className="vp-badge-pill">
@@ -56,6 +77,11 @@ export const HomePage: React.FC = () => {
             </div>
           </MotionReveal>
         </div>
+
+        <div className="mx-scroll-cue" aria-hidden="true">
+          <span>Scroll</span>
+          <i />
+        </div>
       </section>
 
       <div className="vp-section-wrap">
@@ -78,6 +104,26 @@ export const HomePage: React.FC = () => {
             <span>Instant Access</span>
           </MotionItem>
         </MotionStagger>
+
+        <div className="mx-marquee" style={{ borderRadius: 12, marginTop: 22 }} aria-hidden="true">
+          <div className="mx-marquee-track">
+            {[...Array(2)].flatMap((_, loop) =>
+              [
+                'PAdES-LTA Cryptographic Signatures',
+                'SHA-256 Document Integrity',
+                'Instant QR Verification',
+                'Tamper-Evident Audit Ledger',
+                'Global Employer & Institutional Trust',
+                'Zero-Tamper Academic Credentials',
+              ].map((item, idx) => (
+                <span key={`${loop}-${idx}`} className="mx-marquee-item">
+                  <span className="mx-marquee-dot" />
+                  <span>{item}</span>
+                </span>
+              ))
+            )}
+          </div>
+        </div>
 
         {/* Quick Check Transcript Authenticity Card */}
         <MotionReveal direction="depth">

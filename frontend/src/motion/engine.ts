@@ -212,6 +212,41 @@ function createRevealController() {
     return key;
   }
 
+  const SPLIT_SELECTOR = '.vp-hero-title, .vpp-title, [data-split]';
+
+  const applyWordSplit = (el: HTMLElement) => {
+    if (el.dataset.mxSplit === '1') return;
+    el.dataset.mxSplit = '1';
+    let idx = 0;
+    const walk = (node: Node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const text = node.nodeValue || '';
+        if (!text.trim()) return;
+        const frag = document.createDocumentFragment();
+        const parts = text.split(/(\s+)/);
+        for (const part of parts) {
+          if (!part) continue;
+          if (/^\s+$/.test(part)) {
+            frag.appendChild(document.createTextNode(part));
+          } else {
+            const outer = document.createElement('span');
+            outer.className = 'mx-w';
+            const inner = document.createElement('span');
+            inner.style.setProperty('--i', String(idx++));
+            inner.textContent = part;
+            outer.appendChild(inner);
+            frag.appendChild(outer);
+          }
+        }
+        node.parentNode?.replaceChild(frag, node);
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        Array.from(node.childNodes).forEach(walk);
+      }
+    };
+    walk(el);
+    el.classList.add('mx-split');
+  };
+
   const register = (el: HTMLElement) => {
     if (el.dataset.rvState || el.closest(SKIP_SCOPE)) return;
     const rule = ruleFor(el);
@@ -227,6 +262,9 @@ function createRevealController() {
       } else {
         kind = 'up';
       }
+    }
+    if (el.matches(SPLIT_SELECTOR)) {
+      applyWordSplit(el);
     }
     el.dataset.rv = kind;
     if (rule.container) el.dataset.rvC = '1';
@@ -307,13 +345,13 @@ function createCounterController() {
     states.set(node, state);
 
     const start = performance.now();
-    const total = Math.min(1600, 700 + Math.log10(Math.abs(parsed.value - from) + 1) * 260);
+    const total = Math.min(1800, 900 + Math.log10(Math.abs(parsed.value - from) + 1) * 300);
     const tick = (now: number) => {
       // Abort if React replaced the value mid-flight; the mutation observer
       // will start a fresh run from the new value.
       if (!node.isConnected || node.nodeValue !== state.lastWritten) return;
       const t = Math.min(1, (now - start) / total);
-      const eased = 1 - Math.pow(2, -10 * t); // expo-out
+      const eased = 1 - Math.pow(1 - t, 4); // quartic ease-out
       const current = from + (parsed.value - from) * (t === 1 ? 1 : eased);
       const text =
         t === 1
@@ -531,9 +569,38 @@ function createPointerFx() {
 
 function createScrollFx() {
   let raf = 0;
+  let lastY = window.scrollY;
+
+  const progressBar = document.createElement('div');
+  progressBar.className = 'mx-scroll-progress';
+  progressBar.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(progressBar);
+
+  const toTop = document.createElement('button');
+  toTop.type = 'button';
+  toTop.className = 'mx-totop';
+  toTop.setAttribute('aria-label', 'Back to top');
+  toTop.innerHTML =
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>';
+  toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  document.body.appendChild(toTop);
+
   const frame = () => {
     raf = 0;
     const y = window.scrollY;
+    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    progressBar.style.transform = `scaleX(${Math.min(1, Math.max(0, y / maxScroll)).toFixed(4)})`;
+
+    toTop.classList.toggle('show', y > 520);
+
+    document.querySelectorAll<HTMLElement>('.vt-floating-header-wrap, .pt-header-wrap').forEach((hdr) => {
+      const menuOpen = document.body.style.overflow === 'hidden';
+      const hide = !menuOpen && y > lastY && y > 380;
+      hdr.classList.toggle('mx-hdr-hide', hide);
+      hdr.classList.toggle('mx-hdr-solid', y > 40);
+    });
+    lastY = y;
+
     document.querySelectorAll<HTMLElement>(PARALLAX_SELECTOR).forEach((el) => {
       el.style.translate = `0 ${Math.min(y * 0.28, 180).toFixed(1)}px`;
     });
@@ -553,6 +620,8 @@ function createScrollFx() {
     destroy() {
       window.removeEventListener('scroll', onScroll);
       if (raf) cancelAnimationFrame(raf);
+      progressBar.remove();
+      toTop.remove();
     },
   };
 }

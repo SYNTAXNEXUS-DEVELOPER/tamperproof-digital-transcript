@@ -129,13 +129,13 @@ export const NavOverlay: React.FC<NavOverlayProps> = ({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.35, ease: ease.out }}
         >
-          {/* Liquid radial expansion from hamburger origin */}
+          {/* Circular radial expansion from hamburger origin */}
           <motion.div
             className="mx-nav-curtain"
-            initial={{ clipPath: 'circle(0% at 92% 6%)' }}
-            animate={{ clipPath: 'circle(155% at 92% 6%)' }}
-            exit={{ clipPath: 'circle(0% at 92% 6%)' }}
-            transition={{ duration: 0.72, ease: ease.out }}
+            initial={{ clipPath: 'circle(0% at calc(100% - 44px) 42px)' }}
+            animate={{ clipPath: 'circle(155% at calc(100% - 44px) 42px)' }}
+            exit={{ clipPath: 'circle(0% at calc(100% - 44px) 42px)' }}
+            transition={{ duration: 0.78, ease: ease.inOut }}
           />
           <motion.div
             className="mx-nav-grid"

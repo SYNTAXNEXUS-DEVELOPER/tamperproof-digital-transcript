@@ -1,0 +1,317 @@
+/* ==========================================================================
+   NEUMORPHISM (SOFT UI) DESIGN SYSTEM
+   Uniform matte alabaster base (#ede7de) with dual light/shadow extrusion,
+   recessed inset input/tab wells, tactile press-in states, and crisp legibility.
+   Applied globally across Public, Auth, and all 6 Role Dashboards.
+   ========================================================================== */
+
+:root {
+  --neu-bg: #ede7de;
+  --neu-surface: linear-gradient(145deg, #f3ede4 0%, #e7dfd4 100%);
+  --neu-surface-flat: #ede7de;
+  --neu-inset-bg: #e8e1d7;
+
+  --neu-shadow-raised:
+    9px 9px 18px rgba(166, 150, 130, 0.48),
+    -9px -9px 18px rgba(255, 255, 255, 0.9);
+  --neu-shadow-raised-sm:
+    5px 5px 11px rgba(166, 150, 130, 0.44),
+    -5px -5px 11px rgba(255, 255, 255, 0.9);
+  --neu-shadow-raised-lg:
+    14px 14px 28px rgba(160, 144, 124, 0.52),
+    -14px -14px 28px rgba(255, 255, 255, 0.92);
+  --neu-shadow-inset:
+    inset 5px 5px 10px rgba(166, 150, 130, 0.46),
+    inset -5px -5px 10px rgba(255, 255, 255, 0.88);
+  --neu-shadow-inset-sm:
+    inset 3px 3px 6px rgba(166, 150, 130, 0.42),
+    inset -3px -3px 6px rgba(255, 255, 255, 0.86);
+
+  --neu-border: 1px solid rgba(255, 255, 255, 0.48);
+  --neu-border-inset: 1px solid rgba(166, 150, 130, 0.14);
+}
+
+/* ---------- Soft Matte Base Canvas Across All Pages ---------- */
+body,
+.pt-shell,
+.vpp-page,
+.vt-public-shell,
+.vt-shell {
+  background: var(--neu-bg) !important;
+  background-image: none !important;
+}
+
+/* Softly mute photographic backdrops so Neumorphic shadows read cleanly */
+.pt-backdrop,
+.vpp-backdrop {
+  opacity: 0.08 !important;
+  filter: saturate(0.4);
+}
+
+.pt-backdrop::after,
+.vpp-backdrop::after {
+  background: linear-gradient(
+    180deg,
+    rgba(237, 231, 222, 0.5) 0%,
+    rgba(237, 231, 222, 0.92) 60%,
+    var(--neu-bg) 100%
+  ) !important;
+}
+
+/* ---------- Extruded Neumorphic Headers ---------- */
+.pt-header,
+.vt-landing-header {
+  background: var(--neu-surface) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: var(--neu-border) !important;
+  border-radius: 22px !important;
+  box-shadow: var(--neu-shadow-raised) !important;
+}
+
+/* ---------- Extruded Neumorphic Cards, Panels, KPIs & Modals ---------- */
+.pt-panel,
+.pt-panel-wave,
+.pt-kpi-card,
+.sp-stat-card,
+.sp-panel,
+.sp-panel-wave,
+.sp-protect-card,
+.vp-verify-card,
+.vp-trust-card,
+.vp-feature-strip,
+.vpp-card,
+.vpp-how-card,
+.vrv-main-card,
+.vt-card,
+.pt-notice-bar {
+  background: var(--neu-surface) !important;
+  background-image: var(--neu-surface) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: var(--neu-border) !important;
+  border-radius: 22px !important;
+  box-shadow: var(--neu-shadow-raised) !important;
+  transition:
+    transform 0.35s var(--lq-ease-fluid),
+    box-shadow 0.35s var(--lq-ease-fluid),
+    background 0.25s ease;
+}
+
+.pt-kpi-card:hover,
+.sp-stat-card:hover,
+.vp-trust-card:hover,
+.vpp-how-card:hover {
+  box-shadow: var(--neu-shadow-raised-lg) !important;
+  border-color: rgba(255, 255, 255, 0.72) !important;
+}
+
+.vt-modal,
+.mx-popover {
+  background: var(--neu-surface) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: var(--neu-border) !important;
+  border-radius: 24px !important;
+  box-shadow:
+    18px 18px 36px rgba(32, 18, 8, 0.28),
+    -10px -10px 24px rgba(255, 255, 255, 0.85) !important;
+}
+
+/* ---------- Inner Raised Cards & Icon Wells ---------- */
+.sp-transcript-box,
+.vp-feature-icon,
+.vpp-how-icon,
+.sp-protect-icon,
+.pt-profile-pill {
+  background: var(--neu-surface) !important;
+  border: var(--neu-border) !important;
+  box-shadow: var(--neu-shadow-raised-sm) !important;
+}
+
+.vp-feature-icon,
+.vpp-how-icon,
+.sp-protect-icon {
+  border-radius: 14px !important;
+}
+
+/* ---------- Recessed / Inset Wells (Inputs, Search, Tabs, Tables, Dropzones) ---------- */
+.pt-search-pill,
+.vt-input,
+.vt-select,
+.vt-textarea,
+.vp-code-input,
+.vpp-dropzone,
+.vpp-tab-bar,
+.pt-subtabs,
+.pt-table-wrap,
+.vrv-field-row,
+.pt-kv-item {
+  background: var(--neu-inset-bg) !important;
+  border: var(--neu-border-inset) !important;
+  box-shadow: var(--neu-shadow-inset-sm) !important;
+  border-radius: 14px !important;
+}
+
+.vpp-dropzone {
+  border-radius: 18px !important;
+  box-shadow: var(--neu-shadow-inset) !important;
+}
+
+.pt-search-pill:focus-within,
+.vt-input:focus,
+.vt-select:focus,
+.vt-textarea:focus,
+.vp-code-input:focus {
+  background: #efe9e0 !important;
+  box-shadow:
+    var(--neu-shadow-inset-sm),
+    0 0 0 3px rgba(139, 87, 42, 0.18) !important;
+  border-color: rgba(139, 87, 42, 0.35) !important;
+}
+
+/* ---------- Neumorphic Segmented Tab Pills ---------- */
+.vpp-tab-bar,
+.pt-subtabs {
+  padding: 5px !important;
+  border-radius: 16px !important;
+}
+
+.mx-seg-pill {
+  background: var(--neu-surface) !important;
+  border: var(--neu-border) !important;
+  box-shadow: var(--neu-shadow-raised-sm) !important;
+  border-radius: 12px !important;
+}
+
+.vpp-tab-btn-active,
+.pt-subtab-active {
+  color: #23150b !important;
+  font-weight: 700 !important;
+}
+
+.pt-subtab-active {
+  background: var(--neu-surface) !important;
+  box-shadow: var(--neu-shadow-raised-sm) !important;
+  border-radius: 11px !important;
+}
+
+/* ---------- Neumorphic Badges & Eyebrows ---------- */
+.vp-badge-pill,
+.vpp-portal-pill,
+.pt-eyebrow {
+  background: var(--neu-surface) !important;
+  border: var(--neu-border) !important;
+  box-shadow: var(--neu-shadow-raised-sm) !important;
+  color: #4a2d16 !important;
+}
+
+/* Keep Hero Badge on dark photography legible */
+.vp-hero .vp-badge-pill {
+  background: rgba(32, 18, 8, 0.72) !important;
+  border: 1px solid rgba(255, 240, 220, 0.32) !important;
+  color: #fff8ef !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35) !important;
+}
+
+/* ---------- Neumorphic Buttons (Extruded -> Inset on Press) ---------- */
+.pt-btn-cream,
+.vrv-btn-outline,
+.vp-scan-qr-outline-btn,
+.pt-icon-btn,
+.pt-logout-btn,
+.vt-btn-outline,
+.vt-btn-ghost {
+  background: var(--neu-surface) !important;
+  border: var(--neu-border) !important;
+  color: #2c1a0e !important;
+  box-shadow: var(--neu-shadow-raised-sm) !important;
+  border-radius: 13px !important;
+}
+
+.pt-btn-cream:hover:not(:disabled),
+.vrv-btn-outline:hover:not(:disabled),
+.vp-scan-qr-outline-btn:hover,
+.pt-icon-btn:hover,
+.pt-logout-btn:hover,
+.vt-btn-outline:hover:not(:disabled) {
+  background: linear-gradient(145deg, #f7f2ea 0%, #ebe3d8 100%) !important;
+  box-shadow: var(--neu-shadow-raised) !important;
+}
+
+.pt-btn-cream:active:not(:disabled),
+.vrv-btn-outline:active:not(:disabled),
+.vp-scan-qr-outline-btn:active,
+.pt-icon-btn:active,
+.pt-logout-btn:active,
+.vt-btn-outline:active:not(:disabled) {
+  background: var(--neu-inset-bg) !important;
+  box-shadow: var(--neu-shadow-inset-sm) !important;
+  transform: scale(0.98) !important;
+}
+
+/* Primary Bronze Neumorphic Buttons */
+.pt-btn-bronze,
+.vp-bronze-btn,
+.vp-cta-primary,
+.vrv-btn-primary,
+.sp-request-cta,
+.vt-btn-primary,
+.vt-landing-login-btn {
+  background: linear-gradient(145deg, #7c4a25 0%, #5b3316 100%) !important;
+  color: #fff9f2 !important;
+  border: 1px solid rgba(255, 232, 204, 0.25) !important;
+  box-shadow:
+    5px 5px 12px rgba(130, 112, 92, 0.5),
+    -4px -4px 10px rgba(255, 255, 255, 0.85),
+    inset 0 1px 0 rgba(255, 235, 210, 0.28) !important;
+  border-radius: 13px !important;
+}
+
+.pt-btn-bronze:hover:not(:disabled),
+.vp-bronze-btn:hover:not(:disabled),
+.vp-cta-primary:hover:not(:disabled),
+.vrv-btn-primary:hover:not(:disabled),
+.sp-request-cta:hover:not(:disabled),
+.vt-btn-primary:hover:not(:disabled),
+.vt-landing-login-btn:hover {
+  background: linear-gradient(145deg, #8b542b 0%, #683b1a 100%) !important;
+  box-shadow:
+    7px 7px 15px rgba(130, 112, 92, 0.56),
+    -5px -5px 12px rgba(255, 255, 255, 0.9),
+    inset 0 1px 0 rgba(255, 235, 210, 0.35) !important;
+}
+
+.pt-btn-bronze:active:not(:disabled),
+.vp-bronze-btn:active:not(:disabled),
+.vp-cta-primary:active:not(:disabled),
+.vrv-btn-primary:active:not(:disabled),
+.sp-request-cta:active:not(:disabled),
+.vt-btn-primary:active:not(:disabled),
+.vt-landing-login-btn:active {
+  box-shadow:
+    inset 4px 4px 8px rgba(32, 16, 6, 0.55),
+    inset -3px -3px 6px rgba(152, 98, 56, 0.35) !important;
+  transform: scale(0.98) !important;
+}
+
+/* ---------- Neumorphic Toast Notifications ---------- */
+.lq-toast {
+  background: var(--neu-surface) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: var(--neu-border) !important;
+  border-radius: 20px !important;
+  box-shadow:
+    10px 10px 22px rgba(156, 140, 120, 0.52),
+    -8px -8px 18px rgba(255, 255, 255, 0.92) !important;
+}
+
+.lq-toast-icon {
+  box-shadow: var(--neu-shadow-inset-sm);
+}
+
+.lq-toast-close {
+  background: var(--neu-surface) !important;
+  box-shadow: 3px 3px 6px rgba(166, 150, 130, 0.42), -3px -3px 6px rgba(255, 255, 255, 0.88) !important;
+}
