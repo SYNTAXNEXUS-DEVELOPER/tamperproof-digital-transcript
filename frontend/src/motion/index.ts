@@ -7,6 +7,8 @@ export {
   MotionStagger,
   MotionItem,
   TabStage,
+  LiquidExpand,
+  LiquidScrollProgress,
   ProcessingStage,
   SkeletonBlock,
   EmptyState,

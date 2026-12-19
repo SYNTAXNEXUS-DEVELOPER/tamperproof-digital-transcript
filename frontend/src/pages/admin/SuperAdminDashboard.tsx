@@ -9,7 +9,7 @@ import {
   Settings,
   UserPlus,
 } from 'lucide-react';
-import { ShieldSealIcon, TabStage } from '../../motion';
+import { MotionItem, MotionStagger, ShieldSealIcon, TabStage } from '../../motion';
 import {
   adminAuditService,
   monitoringService,
@@ -17,9 +17,10 @@ import {
   signingService,
 } from '../../api/services';
 import { TranscriptQRCode } from '../../components/TranscriptQRCode';
-import { Alert, Button, InputField, Modal } from '../../components/ui';
+import { Button, InputField, Modal } from '../../components/ui';
 import { PORTAL_CONFIG } from '../../config/portal';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { PortalShell } from '../../layouts/PortalShell';
 import type { PortalNavTab } from '../../layouts/PortalShell';
 import type {
@@ -56,6 +57,7 @@ const ALL_ROLES: UserRole[] = [
 
 export const SuperAdminDashboard: React.FC = () => {
   const { user } = useAuth();
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [subTab, setSubTab] = useState<DirectorySubTab>('staff');
   const [searchQuery, setSearchQuery] = useState('');
@@ -66,8 +68,6 @@ export const SuperAdminDashboard: React.FC = () => {
   const [alerts, setAlerts] = useState<SecurityAlert[]>([]);
   const [metrics, setMetrics] = useState<EvaluationMetrics | null>(null);
   const [revocations, setRevocations] = useState<RevocationRecord[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Modals
   const [manageTarget, setManageTarget] = useState<User | null>(null);
@@ -99,9 +99,9 @@ export const SuperAdminDashboard: React.FC = () => {
         setRevocations(revs);
       })
       .catch((err) =>
-        setError(err instanceof Error ? err.message : 'Failed to load administrator console.')
+        toast.error(err instanceof Error ? err.message : 'Failed to load administrator console.')
       );
-  }, []);
+  }, [toast]);
 
   const [mfaSetup, setMfaSetup] = useState<{
     email: string;
@@ -118,7 +118,6 @@ export const SuperAdminDashboard: React.FC = () => {
 
   const handleResetMfa = async (u: User) => {
     setBusy(true);
-    setError(null);
     try {
       const res = await adminAuditService.resetUserMfa(u.id);
       setUsers((prev) => prev.map((item) => (item.id === u.id ? { ...item, mfa_enabled: true } : item)));
@@ -129,9 +128,9 @@ export const SuperAdminDashboard: React.FC = () => {
         mfa_secret: res.mfa_secret,
         otpauth_uri: res.otpauth_uri,
       });
-      setSuccessMsg(`MFA authenticator secret rotated for ${res.full_name}.`);
+      toast.success(`MFA authenticator secret rotated for ${res.full_name}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to reset MFA.');
+      toast.error(err instanceof Error ? err.message : 'Failed to reset MFA.');
     } finally {
       setBusy(false);
     }
@@ -148,10 +147,10 @@ export const SuperAdminDashboard: React.FC = () => {
         selectedActive
       );
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-      setSuccessMsg(`Updated role and status for ${updated.full_name}.`);
+      toast.success(`Updated role and status for ${updated.full_name}.`);
       setManageTarget(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update account.');
+      toast.error(err instanceof Error ? err.message : 'Failed to update account.');
     } finally {
       setBusy(false);
     }
@@ -169,14 +168,14 @@ export const SuperAdminDashboard: React.FC = () => {
         staff_id: newStaffId,
       });
       setUsers((prev) => [created, ...prev]);
-      setSuccessMsg(`Provisioned ${created.full_name} (${formatRoleLabel(created.role)}).`);
+      toast.success(`Provisioned ${created.full_name} (${formatRoleLabel(created.role)}).`);
       setCreateOpen(false);
       setNewName('');
       setNewEmail('');
       setNewStaffId('');
       setNewDept('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create account.');
+      toast.error(err instanceof Error ? err.message : 'Failed to create account.');
     } finally {
       setBusy(false);
     }
@@ -197,11 +196,16 @@ export const SuperAdminDashboard: React.FC = () => {
     a.download = 'VeriTranscript_RBAC_Registry.csv';
     a.click();
     URL.revokeObjectURL(url);
+    toast.success('RBAC user directory exported as CSV.');
   };
 
   const handleScheduleRotation = async () => {
-    const res = await signingService.scheduleKeyRotation('Scheduled administrative rotation review');
-    setSuccessMsg(res.detail);
+    try {
+      const res = await signingService.scheduleKeyRotation('Scheduled administrative rotation review');
+      toast.success(res.detail, 'Key Rotation Scheduled');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to schedule key rotation.');
+    }
   };
 
   const filteredUsers = users
@@ -226,7 +230,6 @@ export const SuperAdminDashboard: React.FC = () => {
       tabs={NAV_TABS}
       activeTab={activeTab}
       onTabChange={(id) => {
-        setSuccessMsg(null);
         setActiveTab(id as AdminTab);
       }}
       notificationCount={overview?.security_alerts_open || 0}
@@ -238,9 +241,6 @@ export const SuperAdminDashboard: React.FC = () => {
         },
       ]}
     >
-      {error && <Alert tone="error">{error}</Alert>}
-      {successMsg && <Alert tone="success">{successMsg}</Alert>}
-
       <div className="pt-hero-split">
         <div className="stack-sm">
           <span className="pt-eyebrow" style={{ alignSelf: 'flex-start' }}>
@@ -266,41 +266,41 @@ export const SuperAdminDashboard: React.FC = () => {
       </div>
 
       {/* 4 KPI Cards */}
-      <div className="pt-kpi-grid-4">
-        <div className="pt-kpi-card">
+      <MotionStagger className="pt-kpi-grid-4" gap={0.07}>
+        <MotionItem className="pt-kpi-card">
           <div className="pt-kpi-label"><span>System Users</span></div>
           <div className="pt-kpi-value">{(overview?.total_users ?? 4812).toLocaleString()}</div>
           <div className="pt-kpi-sub">Students, Staff &amp; Approvers active</div>
           <span className="pt-chip pt-chip-green">● Online</span>
-        </div>
+        </MotionItem>
 
-        <div className="pt-kpi-card">
+        <MotionItem className="pt-kpi-card">
           <div className="pt-kpi-label"><span>System Health</span></div>
           <div className="pt-kpi-value">{overview?.uptime_pct ?? 99.98}%</div>
           <div className="pt-kpi-sub">All services operational</div>
           <span className="pt-chip pt-chip-green">
             <Check size={11} /> Healthy
           </span>
-        </div>
+        </MotionItem>
 
-        <div className="pt-kpi-card">
+        <MotionItem className="pt-kpi-card">
           <div className="pt-kpi-label"><span>HSM Cryptographic Node</span></div>
           <div className="pt-kpi-value">{overview?.key_storage_status === 'OFFLINE' ? 'Offline' : 'Online'}</div>
           <div className="pt-kpi-sub">{overview?.key_storage_label || 'FIPS 140-2 Level 3 Key Storage'}</div>
           <span className="pt-chip pt-chip-tan">
             <Check size={11} /> Secured
           </span>
-        </div>
+        </MotionItem>
 
-        <div className="pt-kpi-card">
+        <MotionItem className="pt-kpi-card">
           <div className="pt-kpi-label"><span>Security Incidents</span></div>
           <div className="pt-kpi-value">{overview?.security_alerts_open ?? 0} Threats</div>
           <div className="pt-kpi-sub">Real-time intrusion &amp; audit checks</div>
           <span className="pt-chip pt-chip-green">
             <Check size={11} /> Normal
           </span>
-        </div>
-      </div>
+        </MotionItem>
+      </MotionStagger>
 
       <TabStage activeKey={activeTab === 'users' ? 'dashboard' : activeTab} order={NAV_TABS.map((t) => t.id)}>
       {(activeTab === 'dashboard' || activeTab === 'users') && (
@@ -479,7 +479,7 @@ export const SuperAdminDashboard: React.FC = () => {
                   className="pt-btn-cream"
                   style={{ width: '100%' }}
                   onClick={() =>
-                    setSuccessMsg('Diagnostics completed: Database, PAdES Signer, and Audit Ledger healthy.')
+                    toast.success('Diagnostics completed: Database, PAdES Signer, and Audit Ledger healthy.')
                   }
                 >
                   <Activity size={14} />
@@ -575,7 +575,9 @@ export const SuperAdminDashboard: React.FC = () => {
                                 setRevocations((prev) =>
                                   prev.map((r) => (r.id === updated.id ? updated : r))
                                 );
-                                setSuccessMsg(`Finalized dual-control revocation of ${updated.transcript_ref}.`);
+                                toast.success(`Finalized dual-control revocation of ${updated.transcript_ref}.`);
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : 'Revocation co-approval failed.');
                               } finally {
                                 setBusy(false);
                               }
@@ -809,7 +811,14 @@ export const SuperAdminDashboard: React.FC = () => {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => navigator.clipboard?.writeText(mfaSetup.mfa_secret)}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard?.writeText(mfaSetup.mfa_secret);
+                    toast.success('MFA setup key copied to clipboard.');
+                  } catch {
+                    toast.error('Unable to copy MFA setup key.');
+                  }
+                }}
               >
                 Copy Setup Key
               </Button>

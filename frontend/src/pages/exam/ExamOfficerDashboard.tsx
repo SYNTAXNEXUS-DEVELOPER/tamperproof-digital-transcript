@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Check, CheckCircle2, Clock, Lock, Plus } from 'lucide-react';
-import { AnalyticsChartIcon, TabStage } from '../../motion';
+import { AnalyticsChartIcon, MotionItem, MotionStagger, TabStage } from '../../motion';
 import { academicsService, studentService } from '../../api/services';
-import { Alert, Button, InputField, Modal } from '../../components/ui';
+import { Button, InputField, Modal } from '../../components/ui';
+import { useToast } from '../../context/ToastContext';
 import { PortalShell } from '../../layouts/PortalShell';
 import type { PortalNavTab } from '../../layouts/PortalShell';
 import type {
@@ -26,6 +27,7 @@ const NAV_TABS: PortalNavTab[] = [
 ];
 
 export const ExamOfficerDashboard: React.FC = () => {
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<ExamTab>('results');
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -33,8 +35,6 @@ export const ExamOfficerDashboard: React.FC = () => {
   const [students, setStudents] = useState<StudentProfile[]>([]);
   const [programmes, setProgrammes] = useState<DepartmentProgramme[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Modals
   const [resultModalOpen, setResultModalOpen] = useState(false);
@@ -75,19 +75,18 @@ export const ExamOfficerDashboard: React.FC = () => {
         if (ses[0]) setSelSession(ses[0].name);
       })
       .catch((err) =>
-        setError(err instanceof Error ? err.message : 'Failed to load academic records.')
+        toast.error(err instanceof Error ? err.message : 'Failed to load academic records.')
       );
-  }, []);
+  }, [toast]);
 
   const handleVerify = async (resultId: string) => {
     setBusyId(resultId);
-    setError(null);
     try {
       const updated = await academicsService.verifyResult(resultId);
       setResults((prev) => prev.map((r) => (r.id === resultId ? updated : r)));
-      setSuccessMsg(`Verified ${updated.course_code} result for ${updated.student_name}.`);
+      toast.success(`Verified ${updated.course_code} result for ${updated.student_name}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Result verification failed.');
+      toast.error(err instanceof Error ? err.message : 'Result verification failed.');
     } finally {
       setBusyId(null);
     }
@@ -95,10 +94,9 @@ export const ExamOfficerDashboard: React.FC = () => {
 
   const handleRecordResult = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
     const numScore = Number(scoreInput);
     if (Number.isNaN(numScore) || numScore < 0 || numScore > 100) {
-      setError('Score must be between 0 and 100.');
+      toast.warning('Score must be between 0 and 100.');
       return;
     }
     setBusyId('record');
@@ -112,10 +110,10 @@ export const ExamOfficerDashboard: React.FC = () => {
         is_carryover: isCarryover,
       });
       setResults((prev) => [created, ...prev]);
-      setSuccessMsg(`Recorded ${created.course_code} (${created.grade}) for ${created.student_name} — awaiting verification.`);
+      toast.success(`Recorded ${created.course_code} (${created.grade}) for ${created.student_name} — awaiting verification.`);
       setResultModalOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to record result.');
+      toast.error(err instanceof Error ? err.message : 'Unable to record result.');
     } finally {
       setBusyId(null);
     }
@@ -133,12 +131,12 @@ export const ExamOfficerDashboard: React.FC = () => {
         level: Number(courseLevel) || 400,
       });
       setCourses((prev) => [created, ...prev]);
-      setSuccessMsg(`Added course ${created.course_code} — ${created.course_title}.`);
+      toast.success(`Added course ${created.course_code} — ${created.course_title}.`);
       setCourseModalOpen(false);
       setCourseCode('');
       setCourseTitle('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to create course.');
+      toast.error(err instanceof Error ? err.message : 'Unable to create course.');
     } finally {
       setBusyId(null);
     }
@@ -151,10 +149,10 @@ export const ExamOfficerDashboard: React.FC = () => {
       await academicsService.createSession(sessionName.trim(), sessionCurrent);
       const updatedList = await academicsService.listSessions();
       setSessions(updatedList);
-      setSuccessMsg(`Created academic session ${sessionName.trim()}.`);
+      toast.success(`Created academic session ${sessionName.trim()}.`);
       setSessionModalOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to create session.');
+      toast.error(err instanceof Error ? err.message : 'Unable to create session.');
     } finally {
       setBusyId(null);
     }
@@ -170,8 +168,6 @@ export const ExamOfficerDashboard: React.FC = () => {
       tabs={NAV_TABS}
       activeTab={activeTab}
       onTabChange={(id) => {
-        setSuccessMsg(null);
-        setError(null);
         setActiveTab(id as ExamTab);
       }}
       notificationCount={pendingResults.length}
@@ -183,9 +179,6 @@ export const ExamOfficerDashboard: React.FC = () => {
         },
       ]}
     >
-      {error && <Alert tone="error">{error}</Alert>}
-      {successMsg && <Alert tone="success">{successMsg}</Alert>}
-
       <header className="pt-hero-center">
         <span className="pt-eyebrow">
           <AnalyticsChartIcon size={13} />
@@ -197,32 +190,32 @@ export const ExamOfficerDashboard: React.FC = () => {
         </p>
       </header>
 
-      <div className="pt-kpi-grid-3">
-        <div className="pt-kpi-card">
+      <MotionStagger className="pt-kpi-grid-3" gap={0.07}>
+        <MotionItem className="pt-kpi-card">
           <div className="pt-kpi-label"><span>Pending Result Verifications</span></div>
           <div className="pt-kpi-value">{pendingResults.length}</div>
           <div className="pt-kpi-sub">Course entries awaiting confirmation</div>
           <span className="pt-chip pt-chip-amber">
             <Clock size={11} /> Action Required
           </span>
-        </div>
+        </MotionItem>
 
-        <div className="pt-kpi-card">
+        <MotionItem className="pt-kpi-card">
           <div className="pt-kpi-label"><span>Verified Course Results</span></div>
           <div className="pt-kpi-value">{verifiedResults.length}</div>
           <div className="pt-kpi-sub">Approved for transcript snapshots</div>
           <span className="pt-chip pt-chip-green">
             <Check size={11} /> Senate Ready
           </span>
-        </div>
+        </MotionItem>
 
-        <div className="pt-kpi-card">
+        <MotionItem className="pt-kpi-card">
           <div className="pt-kpi-label"><span>Active Catalogue Courses</span></div>
           <div className="pt-kpi-value">{courses.length}</div>
           <div className="pt-kpi-sub">{programmes.length} approved degree programmes</div>
           <span className="pt-chip pt-chip-tan"><Check size={11} /> Active Session</span>
-        </div>
-      </div>
+        </MotionItem>
+      </MotionStagger>
 
       <TabStage activeKey={activeTab} order={NAV_TABS.map((t) => t.id)}>
       {activeTab === 'results' && (

@@ -4,10 +4,12 @@ import { ArrowLeft, Mail } from 'lucide-react';
 import { LockSecurityIcon } from '../../motion';
 import { authService } from '../../api/services';
 import { Alert } from '../../components/ui';
+import { useToast } from '../../context/ToastContext';
 import { PublicPortalLayout } from '../../layouts/PublicPortalLayout';
 import '../public/verification-portal.css';
 
 export const ForgotPasswordPage: React.FC = () => {
+  const toast = useToast();
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -21,8 +23,11 @@ export const ForgotPasswordPage: React.FC = () => {
     try {
       const res = await authService.requestPasswordReset(email);
       setMessage(res.detail);
+      toast.success(res.detail, 'Reset Link Sent');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to process password reset request.');
+      const msg = err instanceof Error ? err.message : 'Unable to process password reset request.';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }

@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Award, Globe, Lock } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useAuth } from '../context/AuthContext';
-import { HamburgerButton, NavOverlay, spring, type NavOverlayItem } from '../motion';
+import { HamburgerButton, LiquidScrollProgress, NavOverlay, spring, type NavOverlayItem } from '../motion';
 import { getRoleHomePath } from '../utils/format';
 import './layouts.css';
 
@@ -35,6 +35,7 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
 
   return (
     <div className="vt-public-shell">
+      <LiquidScrollProgress />
       <div className={fullBleed ? 'vt-floating-header-wrap' : 'vt-static-header-wrap'}>
         <header className="vt-landing-header">
           <div className="vt-landing-header-inner">
@@ -58,7 +59,7 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
                   <motion.span
                     layoutId="public-nav-ink"
                     className="mx-nav-indicator"
-                    transition={spring.snappy}
+                    transition={spring.liquid}
                   />
                 )}
               </Link>
@@ -71,7 +72,7 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
                   <motion.span
                     layoutId="public-nav-ink"
                     className="mx-nav-indicator"
-                    transition={spring.snappy}
+                    transition={spring.liquid}
                   />
                 )}
               </Link>
@@ -84,13 +85,13 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
                   <motion.span
                     layoutId="public-nav-ink"
                     className="mx-nav-indicator"
-                    transition={spring.snappy}
+                    transition={spring.liquid}
                   />
                 )}
               </Link>
-              <a href="/verify#how-verification-works" className="vt-landing-nav-link">
+              <Link to="/verify#how-verification-works" className="vt-landing-nav-link">
                 Help
-              </a>
+              </Link>
             </nav>
 
             <div className="vt-landing-header-actions">
@@ -170,9 +171,9 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
           <div className="vt-landing-footer-tagline">Secure. Verify. Trust.</div>
 
           <div className="vt-landing-footer-links">
-            <a href="/verify#how-verification-works">Help</a>
+            <Link to="/verify#how-verification-works">Help</Link>
             <span>•</span>
-            <a href="/#why-choose-us">Privacy Policy</a>
+            <Link to="/#why-choose-us">Privacy Policy</Link>
             <span>•</span>
             <Link to="/login">Support</Link>
           </div>

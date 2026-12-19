@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useInView } from 'motion/react';
+import { AnimatePresence, motion, useInView, useScroll, useSpring } from 'motion/react';
 import { Check, FileSearch } from 'lucide-react';
 import {
   revealVariants,
@@ -78,12 +78,10 @@ export const MotionStagger: React.FC<MotionStaggerProps> = ({
   );
 };
 
-export const MotionItem: React.FC<{
-  className?: string;
-  style?: React.CSSProperties;
-  children: React.ReactNode;
-}> = ({ className, style, children }) => (
-  <motion.div className={className} style={style} variants={staggerItem}>
+export const MotionItem: React.FC<
+  React.ComponentPropsWithoutRef<typeof motion.div>
+> = ({ className, style, children, ...rest }) => (
+  <motion.div className={className} style={style} variants={staggerItem} {...rest}>
     {children}
   </motion.div>
 );
@@ -99,25 +97,26 @@ interface TabStageProps {
 }
 
 export const TabStage: React.FC<TabStageProps> = ({ activeKey, order, children }) => {
-  const prevKeyRef = useRef(activeKey);
-  const dirRef = useRef(1);
+  const [navState, setNavState] = useState<{ prevKey: string; dir: number }>({
+    prevKey: activeKey,
+    dir: 1,
+  });
 
-  if (prevKeyRef.current !== activeKey) {
+  if (navState.prevKey !== activeKey) {
+    let nextDir = 1;
     if (order && order.length > 0) {
-      const prevIdx = order.indexOf(prevKeyRef.current);
+      const prevIdx = order.indexOf(navState.prevKey);
       const nextIdx = order.indexOf(activeKey);
-      dirRef.current = prevIdx >= 0 && nextIdx >= 0 ? (nextIdx >= prevIdx ? 1 : -1) : 1;
-    } else {
-      dirRef.current = 1;
+      nextDir = prevIdx >= 0 && nextIdx >= 0 ? (nextIdx >= prevIdx ? 1 : -1) : 1;
     }
-    prevKeyRef.current = activeKey;
+    setNavState({ prevKey: activeKey, dir: nextDir });
   }
 
   return (
-    <AnimatePresence mode="wait" custom={dirRef.current} initial={false}>
+    <AnimatePresence mode="wait" custom={navState.dir} initial={false}>
       <motion.div
         key={activeKey}
-        custom={dirRef.current}
+        custom={navState.dir}
         variants={tabStageVariants}
         initial="initial"
         animate="enter"
@@ -128,6 +127,44 @@ export const TabStage: React.FC<TabStageProps> = ({ activeKey, order, children }
       </motion.div>
     </AnimatePresence>
   );
+};
+
+/* ------------------------------------------------------------------ */
+/* Liquid Accordion / Collapsible Surface                             */
+/* ------------------------------------------------------------------ */
+
+export const LiquidExpand: React.FC<{
+  open: boolean;
+  children: React.ReactNode;
+}> = ({ open, children }) => (
+  <AnimatePresence initial={false}>
+    {open && (
+      <motion.div
+        initial={{ height: 0, opacity: 0, filter: 'blur(4px)' }}
+        animate={{ height: 'auto', opacity: 1, filter: 'blur(0px)' }}
+        exit={{ height: 0, opacity: 0, filter: 'blur(4px)' }}
+        transition={{ duration: 0.36, ease: ease.out }}
+        style={{ overflow: 'hidden' }}
+      >
+        {children}
+      </motion.div>
+    )}
+  </AnimatePresence>
+);
+
+/* ------------------------------------------------------------------ */
+/* Scroll-driven liquid progress hairline                             */
+/* ------------------------------------------------------------------ */
+
+export const LiquidScrollProgress: React.FC = () => {
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, {
+    stiffness: 240,
+    damping: 30,
+    restDelta: 0.001,
+  });
+
+  return <motion.div className="lq-scroll-progress" style={{ scaleX }} aria-hidden="true" />;
 };
 
 /* ------------------------------------------------------------------ */

@@ -7,7 +7,7 @@ import { duration, ease, stagger } from './tokens';
  * reveals use `out`, exits use `in` and are always shorter than entrances.
  */
 
-export type RevealDirection = 'up' | 'down' | 'left' | 'right' | 'depth' | 'blur' | 'mask';
+export type RevealDirection = 'up' | 'down' | 'left' | 'right' | 'depth' | 'blur' | 'mask' | 'scale' | 'liquid';
 
 const hiddenByDirection: Record<RevealDirection, Record<string, string | number>> = {
   up: { opacity: 0, y: 28 },
@@ -17,6 +17,8 @@ const hiddenByDirection: Record<RevealDirection, Record<string, string | number>
   depth: { opacity: 0, scale: 0.94, y: 18, filter: 'blur(6px)' },
   blur: { opacity: 0, filter: 'blur(10px)', y: 6 },
   mask: { opacity: 0, y: '0.6em', clipPath: 'inset(0 0 100% 0)' },
+  scale: { opacity: 0, scale: 0.9 },
+  liquid: { opacity: 0, scale: 0.93, y: 22, filter: 'blur(8px)' },
 };
 
 export function revealVariants(direction: RevealDirection = 'up', delay = 0): Variants {

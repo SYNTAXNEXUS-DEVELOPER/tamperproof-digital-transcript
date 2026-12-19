@@ -7,7 +7,8 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { AnalyticsChartIcon, ease } from '../../motion';
+import { AnalyticsChartIcon, ease, spring } from '../../motion';
+import { useToast } from '../../context/ToastContext';
 import type { StudentProfile, StudentResult } from '../../types';
 import { formatGpa } from '../../utils/format';
 
@@ -24,9 +25,11 @@ export const StudentAcademicRecords: React.FC<StudentAcademicRecordsProps> = ({
   onRequestTranscript,
   onViewHistory,
 }) => {
-  const [yearFilter, setYearFilter] = useState<'ALL' | '2025/2026' | '2024/2025'>('ALL');
+  const toast = useToast();
+  const [yearFilter, setYearFilter] = useState<string>('ALL');
 
   const approvedResults = results.filter((r) => r.approved);
+  const availableSessions = Array.from(new Set(approvedResults.map((r) => r.session_name)));
   const filtered =
     yearFilter === 'ALL'
       ? approvedResults
@@ -57,6 +60,7 @@ export const StudentAcademicRecords: React.FC<StudentAcademicRecordsProps> = ({
     a.download = `Unofficial_Academic_Summary_${profile?.matric_number?.replace(/\//g, '-') || 'Record'}.txt`;
     a.click();
     URL.revokeObjectURL(url);
+    toast.success('Unofficial academic summary downloaded.');
   };
 
   return (
@@ -127,19 +131,24 @@ export const StudentAcademicRecords: React.FC<StudentAcademicRecordsProps> = ({
             Academic Transcript Records
           </h2>
 
-          <div className="vpp-tab-bar" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+          <div
+            className="vpp-tab-bar"
+            style={{ gridTemplateColumns: `repeat(${1 + availableSessions.length}, minmax(0, 1fr))` }}
+          >
             {[
-              { id: 'ALL' as const, label: 'All Semesters' },
-              { id: '2025/2026' as const, label: 'Year 4 (2025/2026)' },
-              { id: '2024/2025' as const, label: 'Year 3 (2024/2025)' },
+              { id: 'ALL', label: 'All Semesters' },
+              ...availableSessions.map((ses) => ({ id: ses, label: ses })),
             ].map((tab) => (
               <button
                 key={tab.id}
                 type="button"
-                className={`vpp-tab-btn ${yearFilter === tab.id ? 'vpp-tab-btn-active' : ''}`}
+                className={`vpp-tab-btn mx-seg-btn ${yearFilter === tab.id ? 'vpp-tab-btn-active' : ''}`}
                 onClick={() => setYearFilter(tab.id)}
               >
-                {tab.label}
+                {yearFilter === tab.id && (
+                  <motion.span layoutId="student-records-filter-pill" className="mx-seg-pill" transition={spring.liquid} />
+                )}
+                <span>{tab.label}</span>
               </button>
             ))}
           </div>

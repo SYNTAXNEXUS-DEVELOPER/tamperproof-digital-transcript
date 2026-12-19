@@ -12,8 +12,8 @@ import {
   Send,
 } from 'lucide-react';
 import { TranscriptQRCode } from '../../components/TranscriptQRCode';
-import { Alert } from '../../components/ui';
 import { PORTAL_CONFIG } from '../../config/portal';
+import { useToast } from '../../context/ToastContext';
 import type { StudentProfile, StudentResult, TranscriptRequest } from '../../types';
 import { formatDate, formatGpa } from '../../utils/format';
 
@@ -36,21 +36,21 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
   onDownload,
   onCreateShare,
 }) => {
+  const toast = useToast();
   const [quickRecipient, setQuickRecipient] = useState('');
   const [sending, setSending] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   const approvedResults = results.filter((r) => r.approved);
   const totalCredits = approvedResults.reduce((acc, r) => acc + r.credit_unit, 0) || profile?.total_credits || 134;
 
   const handleCopySecureLink = async () => {
-    const url = `${window.location.origin}/verify/${encodeURIComponent(transcript.verification_id || '')}`;
+    const code = transcript.verification_id || transcript.reference_code || '';
+    const url = `${window.location.origin}/verify/${encodeURIComponent(code)}`;
     try {
       await navigator.clipboard.writeText(url);
-      setFeedback('Secure verification link copied to clipboard.');
-      setTimeout(() => setFeedback(null), 2800);
+      toast.success('Secure verification link copied to clipboard.');
     } catch {
-      setFeedback('Unable to copy link automatically.');
+      toast.error('Unable to copy link automatically.');
     }
   };
 
@@ -65,7 +65,8 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
         isEmail ? quickRecipient.trim() : 'admissions@institution.edu'
       );
       setQuickRecipient('');
-      setFeedback('Certified digital transcript link dispatched to recipient.');
+    } catch {
+      // Parent handler displays error toast
     } finally {
       setSending(false);
     }
@@ -135,8 +136,6 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
           </div>
         </div>
       </div>
-
-      {feedback && <Alert tone="success">{feedback}</Alert>}
 
       <div className="pt-split-main">
         {/* Left: Official Certificate Sheet */}

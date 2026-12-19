@@ -7,14 +7,15 @@ import {
   Lock,
   Search,
 } from 'lucide-react';
-import { LedgerAuditIcon, TabStage } from '../../motion';
+import { LedgerAuditIcon, MotionItem, MotionStagger, TabStage } from '../../motion';
 import {
   adminAuditService,
   revocationService,
   transcriptService,
   verificationService,
 } from '../../api/services';
-import { Alert, InputField, Modal } from '../../components/ui';
+import { InputField, Modal } from '../../components/ui';
+import { useToast } from '../../context/ToastContext';
 import { PortalShell } from '../../layouts/PortalShell';
 import type { PortalNavTab } from '../../layouts/PortalShell';
 import type {
@@ -39,6 +40,7 @@ const NAV_TABS: PortalNavTab[] = [
 ];
 
 export const AuditorDashboard: React.FC = () => {
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<AuditorTab>('ledger');
   const [subTab, setSubTab] = useState<LedgerSubTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -49,8 +51,6 @@ export const AuditorDashboard: React.FC = () => {
   const [verificationLogs, setVerificationLogs] = useState<VerificationLogEntry[]>([]);
   const [revocations, setRevocations] = useState<RevocationRecord[]>([]);
   const [verifyingChain, setVerifyingChain] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const [inspectOpen, setInspectOpen] = useState(false);
   const [inspectRef, setInspectRef] = useState('TRX-2026-0412');
@@ -71,21 +71,21 @@ export const AuditorDashboard: React.FC = () => {
         setRevocations(revs);
       })
       .catch((err) =>
-        setError(err instanceof Error ? err.message : 'Failed to load audit ledger.')
+        toast.error(err instanceof Error ? err.message : 'Failed to load audit ledger.')
       );
-  }, []);
+  }, [toast]);
 
   const handleVerifyLedger = async () => {
     setVerifyingChain(true);
-    setError(null);
     try {
       const res = await adminAuditService.verifyChain();
       setIntegrity(res);
-      setSuccessMsg(
-        `Hash chain verified across ${res.total_events.toLocaleString()} events: ${res.anomalies} tamper anomalies detected.`
+      toast.success(
+        `Hash chain verified across ${res.total_events.toLocaleString()} events: ${res.anomalies} tamper anomalies detected.`,
+        'Hash Chain Verified'
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Ledger verification failed.');
+      toast.error(err instanceof Error ? err.message : 'Ledger verification failed.');
     } finally {
       setVerifyingChain(false);
     }
@@ -109,6 +109,7 @@ export const AuditorDashboard: React.FC = () => {
     a.download = 'VeriTranscript_Audit_Ledger.txt';
     a.click();
     URL.revokeObjectURL(url);
+    toast.success('Tamper-evident audit ledger exported.');
   };
 
   const filteredEvents = events
@@ -159,7 +160,6 @@ export const AuditorDashboard: React.FC = () => {
       tabs={NAV_TABS}
       activeTab={activeTab}
       onTabChange={(id) => {
-        setSuccessMsg(null);
         setActiveTab(id as AuditorTab);
       }}
       notificationCount={0}
@@ -171,9 +171,6 @@ export const AuditorDashboard: React.FC = () => {
         },
       ]}
     >
-      {error && <Alert tone="error">{error}</Alert>}
-      {successMsg && <Alert tone="success">{successMsg}</Alert>}
-
       <div className="pt-hero-split">
         <div className="stack-sm">
           <span className="pt-eyebrow" style={{ alignSelf: 'flex-start' }}>
@@ -199,8 +196,8 @@ export const AuditorDashboard: React.FC = () => {
       </div>
 
       {/* 4 KPI Cards */}
-      <div className="pt-kpi-grid-4">
-        <div className="pt-kpi-card">
+      <MotionStagger className="pt-kpi-grid-4" gap={0.07}>
+        <MotionItem className="pt-kpi-card">
           <div className="pt-kpi-label"><span>Ledger Integrity</span></div>
           <div className="pt-kpi-value" style={{ fontSize: 23 }}>
             {integrity?.intact === false ? 'Alert Detected' : 'Intact & Verified'}
@@ -209,35 +206,37 @@ export const AuditorDashboard: React.FC = () => {
           <span className="pt-chip pt-chip-green">
             <Check size={11} /> Hash Chain Valid
           </span>
-        </div>
+        </MotionItem>
 
-        <div className="pt-kpi-card">
+        <MotionItem className="pt-kpi-card">
           <div className="pt-kpi-label"><span>Total Audited Events</span></div>
           <div className="pt-kpi-value">
             {(integrity?.total_events ?? events.length).toLocaleString()}
           </div>
           <div className="pt-kpi-sub">Chronological cryptographic log entries</div>
           <span className="pt-chip pt-chip-tan"><Lock size={11} /> Tamper-Evident</span>
-        </div>
+        </MotionItem>
 
-        <div className="pt-kpi-card">
+        <MotionItem className="pt-kpi-card">
           <div className="pt-kpi-label"><span>Signed Transcripts</span></div>
-          <div className="pt-kpi-value">1,842</div>
+          <div className="pt-kpi-value">
+            {transcripts.filter((t) => t.status === 'ISSUED').length.toLocaleString()}
+          </div>
           <div className="pt-kpi-sub">PAdES digital signatures verified</div>
           <span className="pt-chip pt-chip-green">
             <Check size={11} /> Cryptographically Valid
           </span>
-        </div>
+        </MotionItem>
 
-        <div className="pt-kpi-card">
+        <MotionItem className="pt-kpi-card">
           <div className="pt-kpi-label"><span>Verification Requests</span></div>
-          <div className="pt-kpi-value">3,412</div>
+          <div className="pt-kpi-value">{verificationLogs.length.toLocaleString()}</div>
           <div className="pt-kpi-sub">QR code &amp; document query audits</div>
           <span className="pt-chip pt-chip-green">
             <Check size={11} /> Audited
           </span>
-        </div>
-      </div>
+        </MotionItem>
+      </MotionStagger>
 
       <TabStage activeKey={activeTab === 'users' ? 'ledger' : activeTab} order={NAV_TABS.map((t) => t.id)}>
       {activeTab === 'issuance' && (
@@ -501,7 +500,7 @@ export const AuditorDashboard: React.FC = () => {
                   className="pt-btn-cream"
                   style={{ width: '100%' }}
                   onClick={() =>
-                    setSuccessMsg('Compliance certification summary generated with zero hash-chain discrepancies.')
+                    toast.success('Compliance certification summary generated with zero hash-chain discrepancies.')
                   }
                 >
                   <FileCheck2 size={14} />

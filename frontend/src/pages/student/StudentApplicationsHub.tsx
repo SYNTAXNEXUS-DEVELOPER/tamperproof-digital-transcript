@@ -60,6 +60,8 @@ export const StudentApplicationsHub: React.FC<StudentApplicationsHubProps> = ({
       setShareModalOpen(false);
       setOrgName('');
       setOrgEmail('');
+    } catch {
+      // Parent handler surfaces toast notification
     } finally {
       setBusy(false);
     }

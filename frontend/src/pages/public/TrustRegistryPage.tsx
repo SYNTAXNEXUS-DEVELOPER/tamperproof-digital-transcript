@@ -14,9 +14,10 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
-import { KeyAnchorIcon } from '../../motion';
+import { KeyAnchorIcon, LiquidExpand, MotionItem, MotionReveal, MotionStagger } from '../../motion';
 import { verificationService } from '../../api/services';
 import { PORTAL_CONFIG } from '../../config/portal';
+import { useToast } from '../../context/ToastContext';
 import { PublicPortalLayout } from '../../layouts/PublicPortalLayout';
 import type { PublicCertificateRecord } from '../../types';
 import { formatDate } from '../../utils/format';
@@ -24,6 +25,7 @@ import './verification-portal.css';
 import '../../styles/portal-theme.css';
 
 export const TrustRegistryPage: React.FC = () => {
+  const toast = useToast();
   const [certs, setCerts] = useState<PublicCertificateRecord[]>([]);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -44,6 +46,7 @@ export const TrustRegistryPage: React.FC = () => {
     a.download = 'University_Verification_Certificate.pem';
     a.click();
     URL.revokeObjectURL(url);
+    toast.success('University verification certificate downloaded.');
   };
 
   return (
@@ -65,8 +68,8 @@ export const TrustRegistryPage: React.FC = () => {
 
           <div className="stack-lg">
             {/* 3 Audience Cards in Plain English */}
-            <div className="vpp-how-grid">
-              <div className="vpp-how-card">
+            <MotionStagger className="vpp-how-grid" gap={0.08}>
+              <MotionItem className="vpp-how-card">
                 <div className="vpp-how-icon">
                   <GraduationCap size={22} />
                 </div>
@@ -76,9 +79,9 @@ export const TrustRegistryPage: React.FC = () => {
                     Request your official transcript online, track approval progress step by step, download your signed PDF, and share it directly with employers or universities.
                   </p>
                 </div>
-              </div>
+              </MotionItem>
 
-              <div className="vpp-how-card">
+              <MotionItem className="vpp-how-card">
                 <div className="vpp-how-icon">
                   <Building2 size={22} />
                 </div>
@@ -88,9 +91,9 @@ export const TrustRegistryPage: React.FC = () => {
                     No need to wait weeks for paper mail. Scan the QR code on any transcript or upload the PDF file to confirm immediately whether it is real and unaltered.
                   </p>
                 </div>
-              </div>
+              </MotionItem>
 
-              <div className="vpp-how-card">
+              <MotionItem className="vpp-how-card">
                 <div className="vpp-how-icon">
                   <ShieldCheck size={22} />
                 </div>
@@ -100,10 +103,11 @@ export const TrustRegistryPage: React.FC = () => {
                     Every transcript goes through Exam Office, Registry, and Faculty Dean review before it is officially sealed—preventing fake or edited transcripts.
                   </p>
                 </div>
-              </div>
-            </div>
+              </MotionItem>
+            </MotionStagger>
 
             {/* Plain-English FAQ */}
+            <MotionReveal direction="depth">
             <section className="pt-panel pt-panel-wave stack-md">
               <div className="row-center" style={{ gap: 8 }}>
                 <HelpCircle size={18} style={{ color: '#6d4120' }} />
@@ -177,13 +181,16 @@ export const TrustRegistryPage: React.FC = () => {
                 </Link>
               </div>
             </section>
+            </MotionReveal>
 
             {/* Optional Collapsible Section for IT / Adobe Reader Verification */}
             {activeCert && (
+              <MotionReveal direction="up">
               <div className="pt-panel" style={{ padding: '16px 22px' }}>
                 <button
                   type="button"
                   onClick={() => setShowAdvanced((prev) => !prev)}
+                  aria-expanded={showAdvanced}
                   className="row-between"
                   style={{
                     width: '100%',
@@ -206,7 +213,7 @@ export const TrustRegistryPage: React.FC = () => {
                   {showAdvanced ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                 </button>
 
-                {showAdvanced && (
+                <LiquidExpand open={showAdvanced}>
                   <div
                     style={{
                       marginTop: 14,
@@ -227,8 +234,9 @@ export const TrustRegistryPage: React.FC = () => {
                       <span>Download University Certificate</span>
                     </button>
                   </div>
-                )}
+                </LiquidExpand>
               </div>
+              </MotionReveal>
             )}
           </div>
         </div>

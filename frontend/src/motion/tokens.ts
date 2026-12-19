@@ -30,6 +30,8 @@ export const duration = {
 export const spring = {
   /** UI chrome: indicators, toggles. */
   snappy: { type: 'spring', stiffness: 520, damping: 38, mass: 0.8 },
+  /** Liquid morphing pills, tabs, and capsules. */
+  liquid: { type: 'spring', stiffness: 360, damping: 28, mass: 0.9 },
   /** Panels and popovers. */
   soft: { type: 'spring', stiffness: 260, damping: 30, mass: 1 },
   /** Magnetic + physical feedback. */

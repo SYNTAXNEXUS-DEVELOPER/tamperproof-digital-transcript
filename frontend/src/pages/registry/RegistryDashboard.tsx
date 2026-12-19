@@ -10,7 +10,7 @@ import {
   Search,
   Send,
 } from 'lucide-react';
-import { DocumentScanIcon, TabStage } from '../../motion';
+import { DocumentScanIcon, MotionItem, MotionStagger, TabStage } from '../../motion';
 import {
   academicsService,
   revocationService,
@@ -23,6 +23,7 @@ import { TranscriptPreviewModal } from '../../components/TranscriptPreviewModal'
 import { Alert, Button, InputField, Modal } from '../../components/ui';
 import { PORTAL_CONFIG } from '../../config/portal';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { PortalShell } from '../../layouts/PortalShell';
 import type { PortalNavTab } from '../../layouts/PortalShell';
 import type {
@@ -50,6 +51,7 @@ const NAV_TABS: PortalNavTab[] = [
 
 export const RegistryDashboard: React.FC = () => {
   const { user } = useAuth();
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<RegistryTab>('dashboard');
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -64,8 +66,6 @@ export const RegistryDashboard: React.FC = () => {
   const [inspectStudent, setInspectStudent] = useState<StudentProfile | null>(null);
 
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const [previewItem, setPreviewItem] = useState<TranscriptRequest | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<TranscriptRequest | null>(null);
@@ -91,16 +91,16 @@ export const RegistryDashboard: React.FC = () => {
         setVerificationLogs(vlogs);
       })
       .catch((err) =>
-        setError(err instanceof Error ? err.message : 'Failed to load registry workspace.')
+        toast.error(err instanceof Error ? err.message : 'Failed to load registry workspace.')
       );
-  }, []);
+  }, [toast]);
 
   const updateRequestInState = (updated: TranscriptRequest, msg: string) => {
     setRequests((prev) => {
       const exists = prev.some((r) => r.id === updated.id);
       return exists ? prev.map((r) => (r.id === updated.id ? updated : r)) : [updated, ...prev];
     });
-    setSuccessMsg(msg);
+    toast.success(msg);
   };
 
   const runItemAction = async (
@@ -109,13 +109,11 @@ export const RegistryDashboard: React.FC = () => {
     label: string
   ) => {
     setBusyId(id);
-    setError(null);
-    setSuccessMsg(null);
     try {
       const updated = await fn(id);
       updateRequestInState(updated, `${updated.reference_code}: ${label}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Operation failed.');
+      toast.error(err instanceof Error ? err.message : 'Operation failed.');
     } finally {
       setBusyId(null);
     }
@@ -157,7 +155,9 @@ export const RegistryDashboard: React.FC = () => {
         const updated = await transcriptService.verifyRecords(req.id);
         setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       }
-      setSuccessMsg(`Verified ${incomingList.length} incoming request(s) and routed to Faculty Dean.`);
+      toast.success(`Verified ${incomingList.length} incoming request(s) and routed to Faculty Dean.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Batch verification failed.');
     } finally {
       setBusyId(null);
     }
@@ -171,7 +171,9 @@ export const RegistryDashboard: React.FC = () => {
         const updated = await transcriptService.signAndIssue(req.id);
         setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       }
-      setSuccessMsg(`Digitally signed and issued ${readyToSignList.length} approved transcript(s).`);
+      toast.success(`Digitally signed and issued ${readyToSignList.length} approved transcript(s).`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Batch signing failed.');
     } finally {
       setBusyId(null);
     }
@@ -193,13 +195,13 @@ export const RegistryDashboard: React.FC = () => {
           r.id === revokeTarget.id ? { ...r, revocation_pending: true } : r
         )
       );
-      setSuccessMsg(
-        `Revocation initiated for ${revokeTarget.reference_code}. Awaiting second authorised officer (Faculty Dean / Super Admin) co-approval.`
+      toast.success(
+        `Revocation initiated for ${revokeTarget.reference_code}. Awaiting second authorised officer co-approval.`
       );
       setRevokeTarget(null);
       setRevokeReason('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Revocation initiation failed.');
+      toast.error(err instanceof Error ? err.message : 'Revocation initiation failed.');
     } finally {
       setBusyId(null);
     }
@@ -215,7 +217,7 @@ export const RegistryDashboard: React.FC = () => {
       setFlagTarget(null);
       setFlagReason('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Flagging failed.');
+      toast.error(err instanceof Error ? err.message : 'Flagging failed.');
     } finally {
       setBusyId(null);
     }
@@ -228,7 +230,6 @@ export const RegistryDashboard: React.FC = () => {
       tabs={NAV_TABS}
       activeTab={activeTab}
       onTabChange={(id) => {
-        setSuccessMsg(null);
         setActiveTab(id as RegistryTab);
       }}
       notificationCount={incomingList.length + readyToSignList.length}
@@ -245,9 +246,6 @@ export const RegistryDashboard: React.FC = () => {
         },
       ]}
     >
-      {error && <Alert tone="error">{error}</Alert>}
-      {successMsg && <Alert tone="success">{successMsg}</Alert>}
-
       <TabStage activeKey={activeTab} order={NAV_TABS.map((t) => t.id)}>
       {activeTab === 'dashboard' && (
         <>
@@ -276,39 +274,39 @@ export const RegistryDashboard: React.FC = () => {
           </div>
 
           {/* 4 KPI Cards */}
-          <div className="pt-kpi-grid-4">
-            <div className="pt-kpi-card">
+          <MotionStagger className="pt-kpi-grid-4" gap={0.07}>
+            <MotionItem className="pt-kpi-card">
               <div className="pt-kpi-label"><span>Incoming Queue</span></div>
               <div className="pt-kpi-value">{incomingList.length}</div>
               <div className="pt-kpi-sub">New requests pending review</div>
               <span className="pt-chip pt-chip-amber">
                 <Clock size={11} /> Action Required
               </span>
-            </div>
+            </MotionItem>
 
-            <div className="pt-kpi-card">
+            <MotionItem className="pt-kpi-card">
               <div className="pt-kpi-label"><span>Under Verification</span></div>
               <div className="pt-kpi-value">{underVerificationList.length}</div>
               <div className="pt-kpi-sub">Academic record cross-checks</div>
               <span className="pt-chip pt-chip-blue">● Record Audit</span>
-            </div>
+            </MotionItem>
 
-            <div className="pt-kpi-card">
+            <MotionItem className="pt-kpi-card">
               <div className="pt-kpi-label"><span>Awaiting Signature</span></div>
               <div className="pt-kpi-value">{readyToSignList.length}</div>
               <div className="pt-kpi-sub">Approved by Deans, queueing for seal</div>
               <span className="pt-chip pt-chip-tan"><Lock size={11} /> Ready for Sign</span>
-            </div>
+            </MotionItem>
 
-            <div className="pt-kpi-card">
+            <MotionItem className="pt-kpi-card">
               <div className="pt-kpi-label"><span>Issued Transcripts</span></div>
               <div className="pt-kpi-value">{issuedList.length}</div>
               <div className="pt-kpi-sub">Digitally signed &amp; QR-certified</div>
               <span className="pt-chip pt-chip-green">
                 <Check size={11} /> Completed
               </span>
-            </div>
-          </div>
+            </MotionItem>
+          </MotionStagger>
 
           {/* Main Split */}
           <div className="pt-split-main">

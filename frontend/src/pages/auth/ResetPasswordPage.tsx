@@ -4,10 +4,12 @@ import { ArrowLeft, Lock } from 'lucide-react';
 import { KeyAnchorIcon } from '../../motion';
 import { authService } from '../../api/services';
 import { Alert } from '../../components/ui';
+import { useToast } from '../../context/ToastContext';
 import { PublicPortalLayout } from '../../layouts/PublicPortalLayout';
 import '../public/verification-portal.css';
 
 export const ResetPasswordPage: React.FC = () => {
+  const toast = useToast();
   const [searchParams] = useSearchParams();
   const uid = searchParams.get('uid') || '';
   const token = searchParams.get('token') || '';
@@ -22,19 +24,26 @@ export const ResetPasswordPage: React.FC = () => {
     e.preventDefault();
     setError(null);
     if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+      const msg = 'Password must be at least 8 characters.';
+      setError(msg);
+      toast.warning(msg);
       return;
     }
     if (password !== confirm) {
-      setError('Passwords do not match.');
+      const msg = 'Passwords do not match.';
+      setError(msg);
+      toast.warning(msg);
       return;
     }
     setLoading(true);
     try {
       const res = await authService.confirmPasswordReset(uid, token, password);
       setMessage(res.detail);
+      toast.success(res.detail, 'Password Updated');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to reset password.');
+      const msg = err instanceof Error ? err.message : 'Unable to reset password.';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }

@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useAuth } from '../context/AuthContext';
 import {
   HamburgerButton,
+  LiquidScrollProgress,
   NavOverlay,
   NotificationBellIcon,
   popoverVariants,
@@ -84,6 +85,7 @@ export const PortalShell: React.FC<PortalShellProps> = ({
 
   return (
     <div className="pt-shell">
+      <LiquidScrollProgress />
       <div className="pt-backdrop" aria-hidden="true" />
 
       <div className="pt-header-wrap">
@@ -122,7 +124,7 @@ export const PortalShell: React.FC<PortalShellProps> = ({
                       <motion.span
                         layoutId={`portal-nav-ink-${portalSubtitle}`}
                         className="mx-nav-indicator"
-                        transition={spring.snappy}
+                        transition={spring.liquid}
                       />
                     )}
                   </button>

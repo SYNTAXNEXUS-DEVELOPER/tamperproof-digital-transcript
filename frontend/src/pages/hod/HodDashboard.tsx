@@ -7,15 +7,16 @@ import {
   Lock,
   Stamp,
 } from 'lucide-react';
-import { ShieldSealIcon, TabStage } from '../../motion';
+import { MotionItem, MotionStagger, ShieldSealIcon, TabStage } from '../../motion';
 import {
   academicsService,
   revocationService,
   studentService,
   transcriptService,
 } from '../../api/services';
-import { Alert, Button, InputField, Modal } from '../../components/ui';
+import { Button, InputField, Modal } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { PortalShell } from '../../layouts/PortalShell';
 import type { PortalNavTab } from '../../layouts/PortalShell';
 import type {
@@ -46,6 +47,7 @@ const CHECKLIST_ITEMS = [
 
 export const HodDashboard: React.FC = () => {
   const { user } = useAuth();
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<HodTab>('queue');
   const [requests, setRequests] = useState<TranscriptRequest[]>([]);
   const [results, setResults] = useState<StudentResult[]>([]);
@@ -63,8 +65,6 @@ export const HodDashboard: React.FC = () => {
     'Checked against Board Sheet #ENG-2026-04. Grades, credits, and First Class classification verified correct. Approved for digital signature.'
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [flagModalOpen, setFlagModalOpen] = useState(false);
   const [flagReason, setFlagReason] = useState('');
   const [boardModalOpen, setBoardModalOpen] = useState(false);
@@ -87,9 +87,9 @@ export const HodDashboard: React.FC = () => {
         if (firstPending) setSelectedId(firstPending.id);
       })
       .catch((err) =>
-        setError(err instanceof Error ? err.message : 'Failed to load approver queue.')
+        toast.error(err instanceof Error ? err.message : 'Failed to load approver queue.')
       );
-  }, []);
+  }, [toast]);
 
   const pendingList = requests.filter((r) =>
     ['SUBMITTED', 'UNDER_REVIEW', 'ACADEMIC_VERIFICATION'].includes(r.status)
@@ -111,15 +111,14 @@ export const HodDashboard: React.FC = () => {
   const handleApprove = async () => {
     if (!activeDraft) return;
     setBusy(true);
-    setError(null);
     try {
       const updated = await transcriptService.approve(activeDraft.id, reviewNote);
       setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-      setSuccessMsg(`Authorized ${updated.reference_code} for cryptographic digital signing.`);
+      toast.success(`Authorized ${updated.reference_code} for cryptographic digital signing.`);
       const next = pendingList.find((r) => r.id !== updated.id);
       setSelectedId(next?.id || '');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authorization failed.');
+      toast.error(err instanceof Error ? err.message : 'Authorization failed.');
     } finally {
       setBusy(false);
     }
@@ -129,15 +128,14 @@ export const HodDashboard: React.FC = () => {
     e.preventDefault();
     if (!activeDraft) return;
     setBusy(true);
-    setError(null);
     try {
       const updated = await transcriptService.reject(activeDraft.id, flagReason);
       setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-      setSuccessMsg(`Returned ${updated.reference_code} to Academic Registry for review.`);
+      toast.success(`Returned ${updated.reference_code} to Academic Registry for review.`);
       setFlagModalOpen(false);
       setFlagReason('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to return transcript.');
+      toast.error(err instanceof Error ? err.message : 'Unable to return transcript.');
     } finally {
       setBusy(false);
     }
@@ -150,7 +148,6 @@ export const HodDashboard: React.FC = () => {
       tabs={NAV_TABS}
       activeTab={activeTab}
       onTabChange={(id) => {
-        setSuccessMsg(null);
         setActiveTab(id as HodTab);
       }}
       notificationCount={pendingList.length}
@@ -162,9 +159,6 @@ export const HodDashboard: React.FC = () => {
         },
       ]}
     >
-      {error && <Alert tone="error">{error}</Alert>}
-      {successMsg && <Alert tone="success">{successMsg}</Alert>}
-
       <header className="pt-hero-center">
         <span className="pt-eyebrow">
           <ShieldSealIcon size={13} />
@@ -177,8 +171,8 @@ export const HodDashboard: React.FC = () => {
       </header>
 
       {/* 3 KPI Cards */}
-      <div className="pt-kpi-grid-3">
-        <div className="pt-kpi-card" onClick={() => setActiveTab('queue')} style={{ cursor: 'pointer' }}>
+      <MotionStagger className="pt-kpi-grid-3" gap={0.07}>
+        <MotionItem className="pt-kpi-card" onClick={() => setActiveTab('queue')} style={{ cursor: 'pointer' }}>
           <div className="pt-kpi-label">
             <span>Pending Faculty Approvals</span>
             <ArrowRight size={14} style={{ color: '#8b572a' }} />
@@ -188,9 +182,9 @@ export const HodDashboard: React.FC = () => {
           <span className="pt-chip pt-chip-amber">
             <Clock size={11} /> Action Required
           </span>
-        </div>
+        </MotionItem>
 
-        <div className="pt-kpi-card" onClick={() => setActiveTab('history')} style={{ cursor: 'pointer' }}>
+        <MotionItem className="pt-kpi-card" onClick={() => setActiveTab('history')} style={{ cursor: 'pointer' }}>
           <div className="pt-kpi-label">
             <span>Authorized Transcripts</span>
             <ArrowRight size={14} style={{ color: '#8b572a' }} />
@@ -200,9 +194,9 @@ export const HodDashboard: React.FC = () => {
           <span className="pt-chip pt-chip-green">
             <Check size={11} /> Completed
           </span>
-        </div>
+        </MotionItem>
 
-        <div className="pt-kpi-card" onClick={() => setActiveTab('history')} style={{ cursor: 'pointer' }}>
+        <MotionItem className="pt-kpi-card" onClick={() => setActiveTab('history')} style={{ cursor: 'pointer' }}>
           <div className="pt-kpi-label">
             <span>Flagged / Queried</span>
             <ArrowRight size={14} style={{ color: '#8b572a' }} />
@@ -212,8 +206,8 @@ export const HodDashboard: React.FC = () => {
           <span className="pt-chip pt-chip-red">
             <AlertTriangle size={11} /> Under Review
           </span>
-        </div>
-      </div>
+        </MotionItem>
+      </MotionStagger>
 
       <TabStage activeKey={activeTab} order={NAV_TABS.map((t) => t.id)}>
       {activeTab === 'queue' && (
@@ -435,15 +429,17 @@ export const HodDashboard: React.FC = () => {
                                 rev.id,
                                 user?.full_name || 'Faculty Dean'
                               );
-                              setRevocations((prev) =>
-                                prev.map((r) => (r.id === updated.id ? updated : r))
-                              );
-                              setSuccessMsg(
-                                `Co-approved revocation of ${updated.transcript_ref}. Status is now REVOKED.`
-                              );
-                            } finally {
-                              setBusy(false);
-                            }
+                               setRevocations((prev) =>
+                                 prev.map((r) => (r.id === updated.id ? updated : r))
+                               );
+                               toast.success(
+                                 `Co-approved revocation of ${updated.transcript_ref}. Status is now REVOKED.`
+                               );
+                             } catch (err) {
+                               toast.error(err instanceof Error ? err.message : 'Revocation co-approval failed.');
+                             } finally {
+                               setBusy(false);
+                             }
                           }}
                         >
                           Co-Approve Revocation

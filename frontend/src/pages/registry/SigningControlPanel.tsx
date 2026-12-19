@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { KeyAnchorIcon } from '../../motion';
 import { signingService } from '../../api/services';
-import { Alert, Modal } from '../../components/ui';
+import { Modal } from '../../components/ui';
+import { useToast } from '../../context/ToastContext';
 import type { SigningServiceStatus, TranscriptRequest } from '../../types';
 import { formatDate, formatTimestamp } from '../../utils/format';
 
@@ -32,8 +33,8 @@ export const SigningControlPanel: React.FC<SigningControlPanelProps> = ({
   onBatchSign,
   onRevokeRequest,
 }) => {
+  const toast = useToast();
   const [subTab, setSubTab] = useState<'signed' | 'queue' | 'revoked'>('signed');
-  const [feedback, setFeedback] = useState<string | null>(null);
   const [certModalOpen, setCertModalOpen] = useState(false);
   const [testing, setTesting] = useState(false);
 
@@ -47,7 +48,9 @@ export const SigningControlPanel: React.FC<SigningControlPanelProps> = ({
     setTesting(true);
     try {
       const res = await signingService.runKeyTest();
-      setFeedback(res.detail);
+      toast.success(res.detail, 'Key Self-Test Passed');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Key self-test failed.');
     } finally {
       setTesting(false);
     }
@@ -57,7 +60,9 @@ export const SigningControlPanel: React.FC<SigningControlPanelProps> = ({
     setTesting(true);
     try {
       const res = await signingService.checkTimestampAuthority();
-      setFeedback(res.detail);
+      toast.success(res.detail, 'TSA Synchronized');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Timestamp authority check failed.');
     } finally {
       setTesting(false);
     }
@@ -77,6 +82,7 @@ export const SigningControlPanel: React.FC<SigningControlPanelProps> = ({
     a.download = 'Cryptographic_Issuance_Log.txt';
     a.click();
     URL.revokeObjectURL(url);
+    toast.success('Cryptographic issuance log exported.');
   };
 
   return (
@@ -91,8 +97,6 @@ export const SigningControlPanel: React.FC<SigningControlPanelProps> = ({
           Manage the official university cryptographic signing service, certificate trust chains, secure timestamping, and digital transcript issuance.
         </p>
       </header>
-
-      {feedback && <Alert tone="success">{feedback}</Alert>}
 
       {/* 4 KPI Cards */}
       <div className="pt-kpi-grid-4">

@@ -1,0 +1,350 @@
+/* ==========================================================================
+   LIQUID MATERIAL & INTERACTION SYSTEM
+   Sophisticated fluid surfaces, elastic tactile feedback, and viewport toasts.
+   GPU-composited (transform, opacity, clip-path, filter) & reduced-motion safe.
+   ========================================================================== */
+
+:root {
+  --lq-ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+  --lq-ease-elastic: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --lq-ease-morph: cubic-bezier(0.76, 0, 0.24, 1);
+  --lq-rim: inset 0 1px 0 rgba(255, 255, 255, 0.72), inset 0 -1px 0 rgba(92, 58, 33, 0.06);
+  --lq-shadow-fluid: 0 18px 42px -18px rgba(34, 19, 8, 0.22), 0 4px 12px -2px rgba(34, 19, 8, 0.08);
+  --lq-shadow-elevated: 0 28px 60px -20px rgba(24, 13, 5, 0.32), 0 8px 20px -4px rgba(34, 19, 8, 0.12);
+}
+
+/* ---------- Viewport-Pinned Liquid Toast Notification System ---------- */
+.lq-toast-viewport {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 10px;
+  width: min(400px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.vt-public-shell,
+.pt-shell {
+  overflow-x: clip;
+}
+
+.lq-toast {
+  position: relative;
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 15px 15px;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(255, 252, 247, 0.96) 0%, rgba(249, 241, 229, 0.94) 100%);
+  border: 1px solid rgba(205, 180, 148, 0.65);
+  box-shadow: var(--lq-rim), var(--lq-shadow-elevated);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  color: #24160b;
+  overflow: hidden;
+  will-change: transform, opacity;
+}
+
+.lq-toast-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.lq-toast-success {
+  border-color: rgba(22, 163, 74, 0.35);
+}
+.lq-toast-success .lq-toast-icon {
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+}
+.lq-toast-success .lq-toast-progress {
+  background: linear-gradient(90deg, #16a34a, #22c55e);
+}
+
+.lq-toast-error {
+  border-color: rgba(220, 38, 38, 0.38);
+  background: linear-gradient(155deg, rgba(255, 248, 248, 0.97) 0%, rgba(254, 236, 236, 0.95) 100%);
+}
+.lq-toast-error .lq-toast-icon {
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+}
+.lq-toast-error .lq-toast-progress {
+  background: linear-gradient(90deg, #dc2626, #ef4444);
+}
+
+.lq-toast-warning {
+  border-color: rgba(217, 119, 6, 0.4);
+}
+.lq-toast-warning .lq-toast-icon {
+  background: rgba(217, 119, 6, 0.15);
+  color: #b45309;
+}
+.lq-toast-warning .lq-toast-progress {
+  background: linear-gradient(90deg, #d97706, #f59e0b);
+}
+
+.lq-toast-info .lq-toast-icon,
+.lq-toast-loading .lq-toast-icon {
+  background: rgba(140, 90, 48, 0.14);
+  color: #6d4120;
+}
+.lq-toast-info .lq-toast-progress {
+  background: linear-gradient(90deg, #6d4120, #b88246);
+}
+
+.lq-toast-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.lq-toast-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #23150b;
+  margin-bottom: 2px;
+  line-height: 1.25;
+}
+
+.lq-toast-desc {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #4a3a2d;
+  word-break: break-word;
+}
+
+.lq-toast-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  border: none;
+  background: rgba(92, 58, 33, 0.06);
+  color: #5c4938;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, transform 0.2s var(--lq-ease-elastic);
+}
+
+.lq-toast-close:hover {
+  background: rgba(92, 58, 33, 0.14);
+  transform: scale(1.06);
+}
+
+.lq-toast-close:active {
+  transform: scale(0.92);
+}
+
+.lq-toast-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  transform-origin: left center;
+  opacity: 0.85;
+}
+
+@media (max-width: 640px) {
+  .lq-toast-viewport {
+    bottom: 14px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+}
+
+/* ---------- Liquid Scroll Progress Hairline ---------- */
+.lq-scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  z-index: 9998;
+  transform-origin: 0% 50%;
+  background: linear-gradient(90deg, #6d4120 0%, #c99a5b 50%, #e7c99a 100%);
+  pointer-events: none;
+}
+
+/* ---------- Liquid Interactive Buttons (Elastic Press + Specular Sweep) ---------- */
+.vt-btn,
+.pt-btn-bronze,
+.pt-btn-cream,
+.pt-btn-red-outline,
+.vp-bronze-btn,
+.vp-cta-primary,
+.vp-cta-outline,
+.vp-scan-qr-outline-btn,
+.vrv-btn-primary,
+.vrv-btn-outline,
+.sp-request-cta,
+.vt-landing-login-btn {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.34s var(--lq-ease-elastic),
+    box-shadow 0.34s var(--lq-ease-fluid),
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    color 0.25s ease;
+  will-change: transform;
+}
+
+.vt-btn::after,
+.pt-btn-bronze::after,
+.vp-bronze-btn::after,
+.vp-cta-primary::after,
+.vrv-btn-primary::after,
+.sp-request-cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.24) 48%,
+    rgba(255, 255, 255, 0.06) 56%,
+    transparent 80%
+  );
+  transform: translateX(-125%);
+  transition: transform 0.65s var(--lq-ease-fluid);
+  pointer-events: none;
+}
+
+.vt-btn:hover::after,
+.pt-btn-bronze:hover::after,
+.vp-bronze-btn:hover::after,
+.vp-cta-primary:hover::after,
+.vrv-btn-primary:hover::after,
+.sp-request-cta:hover::after {
+  transform: translateX(125%);
+}
+
+/* Elastic squash-and-stretch on press instead of generic lift-on-hover */
+.vt-btn:active:not(:disabled),
+.pt-btn-bronze:active:not(:disabled),
+.pt-btn-cream:active:not(:disabled),
+.pt-btn-red-outline:active:not(:disabled),
+.vp-bronze-btn:active:not(:disabled),
+.vp-cta-primary:active:not(:disabled),
+.vp-cta-outline:active:not(:disabled),
+.vrv-btn-primary:active:not(:disabled),
+.vrv-btn-outline:active:not(:disabled),
+.sp-request-cta:active:not(:disabled),
+.vt-landing-login-btn:active {
+  transform: scaleX(0.97) scaleY(0.94);
+}
+
+/* ---------- Liquid Surfaces (Cards, Panels, KPIs) ---------- */
+.pt-panel,
+.pt-kpi-card,
+.sp-stat-card,
+.sp-panel,
+.sp-protect-card,
+.vp-verify-card,
+.vp-trust-card,
+.vpp-card,
+.vpp-how-card,
+.vt-card {
+  box-shadow: var(--lq-rim), var(--lq-shadow-fluid);
+  transition:
+    transform 0.45s var(--lq-ease-fluid),
+    box-shadow 0.45s var(--lq-ease-fluid),
+    border-color 0.35s ease,
+    border-radius 0.45s var(--lq-ease-fluid);
+}
+
+.pt-kpi-card:hover,
+.sp-stat-card:hover,
+.vp-trust-card:hover,
+.vpp-how-card:hover {
+  box-shadow: var(--lq-rim), var(--lq-shadow-elevated);
+  border-color: rgba(180, 134, 82, 0.45);
+}
+
+/* ---------- Liquid Navigation Pill & Subtabs ---------- */
+.pt-nav-item,
+.vt-landing-nav-link,
+.pt-subtab,
+.vpp-tab-btn {
+  position: relative;
+  transition:
+    color 0.28s var(--lq-ease-fluid),
+    background-color 0.28s var(--lq-ease-fluid),
+    transform 0.3s var(--lq-ease-elastic);
+}
+
+.pt-nav-item:active,
+.vt-landing-nav-link:active,
+.pt-subtab:active,
+.vpp-tab-btn:active {
+  transform: scale(0.96);
+}
+
+/* ---------- Liquid Search Pill Expansion ---------- */
+.pt-search-pill {
+  transition:
+    width 0.38s var(--lq-ease-fluid),
+    box-shadow 0.32s var(--lq-ease-fluid),
+    border-color 0.28s ease,
+    transform 0.32s var(--lq-ease-elastic);
+}
+
+.pt-search-pill:focus-within {
+  box-shadow: var(--lq-rim), 0 0 0 3px rgba(176, 132, 72, 0.2), var(--lq-shadow-fluid);
+  border-color: #9e6b38;
+  transform: scale(1.015);
+}
+
+/* ---------- Liquid Input Focus ---------- */
+.vt-input,
+.vt-select,
+.vt-textarea,
+.vp-code-input {
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.32s var(--lq-ease-fluid),
+    background-color 0.25s ease,
+    transform 0.28s var(--lq-ease-elastic);
+}
+
+.vt-input:focus,
+.vt-select:focus,
+.vt-textarea:focus,
+.vp-code-input:focus {
+  box-shadow: 0 0 0 3.5px rgba(176, 132, 72, 0.18), 0 8px 20px -10px rgba(92, 58, 33, 0.22);
+}
+
+/* ---------- Liquid Modal Surface ---------- */
+.vt-modal {
+  border-radius: 22px;
+  box-shadow: var(--lq-rim), 0 36px 80px -22px rgba(16, 8, 3, 0.45);
+}
+
+/* ---------- Reduced Motion Accessibility ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .lq-toast,
+  .lq-scroll-progress,
+  .vt-btn::after,
+  .pt-btn-bronze::after,
+  .vp-bronze-btn::after,
+  .vp-cta-primary::after,
+  .vrv-btn-primary::after,
+  .sp-request-cta::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

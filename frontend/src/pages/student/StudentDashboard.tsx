@@ -13,7 +13,7 @@ import {
   QrCode,
   Send,
 } from 'lucide-react';
-import { CertificateSealIcon, TabStage } from '../../motion';
+import { CertificateSealIcon, MotionItem, MotionReveal, MotionStagger, TabStage } from '../../motion';
 import {
   academicsService,
   shareService,
@@ -25,6 +25,7 @@ import { TranscriptQRCode } from '../../components/TranscriptQRCode';
 import { Alert, Button, Card, Modal } from '../../components/ui';
 import { PORTAL_CONFIG } from '../../config/portal';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { PortalShell } from '../../layouts/PortalShell';
 import type { PortalNavTab } from '../../layouts/PortalShell';
 import type {
@@ -56,6 +57,7 @@ const NAV_TABS: PortalNavTab[] = [
 
 export const StudentDashboard: React.FC = () => {
   const { user } = useAuth();
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<StudentTab>('dashboard');
 
   const [profile, setProfile] = useState<StudentProfile | null>(null);
@@ -63,8 +65,6 @@ export const StudentDashboard: React.FC = () => {
   const [requests, setRequests] = useState<TranscriptRequest[]>([]);
   const [shares, setShares] = useState<TranscriptShare[]>([]);
   const [accessEvents, setAccessEvents] = useState<VerificationAccessEvent[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [viewerItem, setViewerItem] = useState<TranscriptRequest | null>(null);
@@ -73,7 +73,6 @@ export const StudentDashboard: React.FC = () => {
   const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
-    setError(null);
     studentService
       .getMyProfile()
       .then(async (prof) => {
@@ -90,9 +89,9 @@ export const StudentDashboard: React.FC = () => {
         setAccessEvents(accList);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load student records.');
+        toast.error(err instanceof Error ? err.message : 'Failed to load student records.');
       });
-  }, []);
+  }, [toast]);
 
   const issuedTranscripts = requests.filter((r) => r.status === 'ISSUED');
   const activeRequests = requests.filter((r) =>
@@ -112,19 +111,23 @@ export const StudentDashboard: React.FC = () => {
       a.download = `${item.reference_code}-Signed.pdf`;
       a.click();
       URL.revokeObjectURL(url);
+      toast.success(`Downloaded ${item.reference_code}-Signed.pdf`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to download signed PDF.');
+      toast.error(err instanceof Error ? err.message : 'Failed to download signed PDF.');
     }
   };
 
-  const handleCopyShareUrl = async (verificationId?: string) => {
-    const shareUrl = `${window.location.origin}/verify/${encodeURIComponent(verificationId || '')}`;
+  const handleCopyShareUrl = async (verificationId?: string, referenceCode?: string) => {
+    const code = verificationId || referenceCode || '';
+    const shareUrl = `${window.location.origin}/verify/${encodeURIComponent(code)}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
+      toast.success('Verification link copied to clipboard.');
       setTimeout(() => setCopiedLink(false), 2400);
     } catch {
       setCopiedLink(false);
+      toast.error('Unable to copy verification link.');
     }
   };
 
@@ -136,20 +139,33 @@ export const StudentDashboard: React.FC = () => {
 
   const handleCreateShare = async (recipientName: string, recipientEmail: string, expiresAt?: string) => {
     const target = viewerItem || issuedTranscripts[0];
-    if (!target) return;
-    const created = await shareService.createShare({
-      transcript_id: target.id,
-      recipient_name: recipientName,
-      recipient_email: recipientEmail,
-      expires_at: expiresAt,
-    });
-    setShares((prev) => [created, ...prev]);
-    setSuccessMsg(`Secure transcript share created for ${recipientName}.`);
+    if (!target) {
+      toast.warning('No issued transcript available to share.');
+      return;
+    }
+    try {
+      const created = await shareService.createShare({
+        transcript_id: target.id,
+        recipient_name: recipientName,
+        recipient_email: recipientEmail,
+        expires_at: expiresAt,
+      });
+      setShares((prev) => [created, ...prev]);
+      toast.success(`Secure transcript share created for ${recipientName}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to create transcript share.');
+      throw err;
+    }
   };
 
   const handleRevokeShare = async (shareId: string) => {
-    const updated = await shareService.revokeShare(shareId);
-    setShares((prev) => prev.map((s) => (s.id === shareId ? updated : s)));
+    try {
+      const updated = await shareService.revokeShare(shareId);
+      setShares((prev) => prev.map((s) => (s.id === shareId ? updated : s)));
+      toast.success('Transcript share access revoked.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to revoke share.');
+    }
   };
 
   const step2Done = currentActive
@@ -167,7 +183,6 @@ export const StudentDashboard: React.FC = () => {
       tabs={NAV_TABS}
       activeTab={activeTab === 'viewer' ? 'applications' : activeTab}
       onTabChange={(id) => {
-        setSuccessMsg(null);
         setActiveTab(id as StudentTab);
       }}
       notificationCount={issuedTranscripts.length + (currentActive ? 1 : 0)}
@@ -192,9 +207,6 @@ export const StudentDashboard: React.FC = () => {
           : []),
       ]}
     >
-      {error && <Alert tone="error">{error}</Alert>}
-      {successMsg && <Alert tone="success">{successMsg}</Alert>}
-
       <TabStage activeKey={activeTab === 'viewer' ? 'applications' : activeTab} order={NAV_TABS.map((t) => t.id)}>
       {activeTab === 'dashboard' && (
         <>
@@ -220,8 +232,8 @@ export const StudentDashboard: React.FC = () => {
             </button>
           </div>
 
-          <div className="sp-stats-grid">
-            <div
+          <MotionStagger className="sp-stats-grid" gap={0.07}>
+            <MotionItem
               className="sp-stat-card"
               role="button"
               tabIndex={0}
@@ -241,9 +253,9 @@ export const StudentDashboard: React.FC = () => {
               <span className="sp-tag-green">
                 <Check size={11} /> Active &amp; Verified
               </span>
-            </div>
+            </MotionItem>
 
-            <div
+            <MotionItem
               className="sp-stat-card"
               role="button"
               tabIndex={0}
@@ -257,15 +269,15 @@ export const StudentDashboard: React.FC = () => {
               <div className="sp-stat-num">{activeRequests.length}</div>
               <div className="sp-stat-desc">
                 {activeRequests.length
-                  ? `${activeRequests.length} request in final issuance stage`
+                  ? `${activeRequests.length} ${activeRequests.length === 1 ? 'request' : 'requests'} in final issuance stage`
                   : 'No pending requests'}
               </div>
               <span className="sp-tag-amber">
                 <Clock size={11} /> {activeRequests.length ? 'In Progress' : 'Up to Date'}
               </span>
-            </div>
+            </MotionItem>
 
-            <div
+            <MotionItem
               className="sp-stat-card"
               role="button"
               tabIndex={0}
@@ -283,8 +295,8 @@ export const StudentDashboard: React.FC = () => {
               <span className="sp-tag-tan">
                 <Check size={11} /> Shared Securely
               </span>
-            </div>
-          </div>
+            </MotionItem>
+          </MotionStagger>
 
           <div className="sp-workspace-grid">
             <div>
@@ -463,6 +475,7 @@ export const StudentDashboard: React.FC = () => {
             </div>
           </div>
 
+          <MotionReveal direction="depth">
           <section className="sp-protect-card" aria-labelledby="protect-heading">
             <h2 id="protect-heading" className="sp-protect-title">
               How Your Digital Transcript Protects Your Records
@@ -497,6 +510,7 @@ export const StudentDashboard: React.FC = () => {
               </div>
             </div>
           </section>
+          </MotionReveal>
         </>
       )}
 
@@ -507,14 +521,13 @@ export const StudentDashboard: React.FC = () => {
           onCancel={() => setActiveTab('dashboard')}
           onSubmit={async (payload) => {
             setSubmitting(true);
-            setError(null);
             try {
               const created = await transcriptService.submitRequest(payload);
               setRequests((prev) => [created, ...prev]);
-              setSuccessMsg(`Transcript application ${created.reference_code} submitted for Registry review.`);
+              toast.success(`Transcript application ${created.reference_code} submitted for Registry review.`);
               setActiveTab('applications');
             } catch (err) {
-              setError(err instanceof Error ? err.message : 'Unable to submit transcript request.');
+              toast.error(err instanceof Error ? err.message : 'Unable to submit transcript request.');
             } finally {
               setSubmitting(false);
             }
@@ -621,9 +634,13 @@ export const StudentDashboard: React.FC = () => {
                 type="checkbox"
                 checked={profile.privacy_consent_public_award ?? true}
                 onChange={async (e) => {
-                  const updated = await studentService.updatePrivacyConsent(e.target.checked);
-                  setProfile(updated);
-                  setSuccessMsg('Public verification disclosure preference updated.');
+                  try {
+                    const updated = await studentService.updatePrivacyConsent(e.target.checked);
+                    setProfile(updated);
+                    toast.success('Public verification disclosure preference updated.');
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : 'Unable to update privacy preference.');
+                  }
                 }}
                 style={{ marginTop: 3 }}
               />
@@ -694,7 +711,7 @@ export const StudentDashboard: React.FC = () => {
               >
                 <Eye size={15} /> Open Document Viewer
               </Button>
-              <Button variant="primary" onClick={() => handleCopyShareUrl(shareItem.verification_id)}>
+              <Button variant="primary" onClick={() => handleCopyShareUrl(shareItem.verification_id, shareItem.reference_code)}>
                 <Copy size={15} /> Copy Verification Link
               </Button>
             </div>

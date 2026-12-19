@@ -19,6 +19,7 @@ import {
 import { AlertShieldIcon, ShieldSealIcon } from '../../motion';
 import { TranscriptQRCode } from '../../components/TranscriptQRCode';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
+import { useToast } from '../../context/ToastContext';
 import type { VerificationResult } from '../../types';
 import { formatDate, formatTimestamp } from '../../utils/format';
 
@@ -33,6 +34,8 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
   onReset,
   onUploadPdfForRecord,
 }) => {
+  const toast = useToast();
+  const [checkedAt] = useState(() => new Date().toISOString());
   const [copied, setCopied] = useState(false);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
   const [fraudModalOpen, setFraudModalOpen] = useState(false);
@@ -44,14 +47,16 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
 
   const handleShareCopy = async () => {
     const shareUrl = `${window.location.origin}/transcript/${encodeURIComponent(
-      result.verification_id || ''
+      result.verification_id || result.transcript_ref || ''
     )}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
+      toast.success('Verification link copied to clipboard.');
       setTimeout(() => setCopied(false), 2600);
     } catch {
       setCopied(false);
+      toast.error('Unable to copy link automatically.');
     }
   };
 
@@ -439,7 +444,7 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
                 <div style={{ fontWeight: 700, fontSize: 13 }}>
                   Public Verification ({isPdfVerified ? 'Signed PDF Upload' : 'QR / Verification ID Lookup'})
                 </div>
-                <div className="body-sm">{formatTimestamp(new Date().toISOString())} • Outcome: VALID</div>
+                <div className="body-sm">{formatTimestamp(checkedAt)} • Outcome: VALID</div>
               </div>
             </div>
           </div>

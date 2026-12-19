@@ -14,11 +14,12 @@ import {
   Users,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { LockSecurityIcon, ease, spring } from '../../motion';
+import { LockSecurityIcon, MotionItem, MotionReveal, MotionStagger, ease, spring } from '../../motion';
 import { USE_MOCK_API } from '../../api/client';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
 import { PORTAL_CONFIG } from '../../config/portal';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { PublicPortalLayout } from '../../layouts/PublicPortalLayout';
 import { getRoleHomePath } from '../../utils/format';
 import '../public/verification-portal.css';
@@ -29,6 +30,7 @@ type LoginCategory = 'student' | 'staff' | 'admin';
 export const LoginPage: React.FC = () => {
   const { login, verifyMfa } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
 
   const [category, setCategory] = useState<LoginCategory>('student');
   const [identifier, setIdentifier] = useState('');
@@ -49,11 +51,15 @@ export const LoginPage: React.FC = () => {
       const res = await login(identifier, password, rememberMe);
       if (res.mfa_required && res.mfa_session_token) {
         setMfaToken(res.mfa_session_token);
+        toast.info('Enter your 6-digit authenticator code to complete sign-in.', 'MFA Required');
       } else if (res.user) {
+        toast.success(`Signed in as ${res.user.full_name}.`);
         navigate(getRoleHomePath(res.user.role), { replace: true });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed.');
+      const msg = err instanceof Error ? err.message : 'Authentication failed.';
+      setError(msg);
+      toast.error(msg, 'Sign In Failed');
     } finally {
       setLoading(false);
     }
@@ -67,10 +73,13 @@ export const LoginPage: React.FC = () => {
     try {
       const res = await verifyMfa(mfaToken, mfaCode);
       if (res.user) {
+        toast.success(`Signed in as ${res.user.full_name}.`);
         navigate(getRoleHomePath(res.user.role), { replace: true });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid verification code.');
+      const msg = err instanceof Error ? err.message : 'Invalid verification code.';
+      setError(msg);
+      toast.error(msg, 'MFA Verification Failed');
     } finally {
       setLoading(false);
     }
@@ -491,11 +500,13 @@ export const LoginPage: React.FC = () => {
 
           {/* Secure Academic Access Strip */}
           <section style={{ marginTop: 44 }}>
-            <h2 className="vpp-how-title" style={{ fontSize: 24, marginBottom: 20 }}>
-              Secure Academic Access
-            </h2>
-            <div className="vpp-how-grid">
-              <div className="vpp-how-card" style={{ flexDirection: 'row', textAlign: 'left', padding: '18px 20px' }}>
+            <MotionReveal direction="up">
+              <h2 className="vpp-how-title" style={{ fontSize: 24, marginBottom: 20 }}>
+                Secure Academic Access
+              </h2>
+            </MotionReveal>
+            <MotionStagger className="vpp-how-grid" gap={0.08}>
+              <MotionItem className="vpp-how-card" style={{ flexDirection: 'row', textAlign: 'left', padding: '18px 20px' }}>
                 <div className="vpp-how-icon" style={{ width: 44, height: 44 }}>
                   <Lock size={20} />
                 </div>
@@ -505,9 +516,9 @@ export const LoginPage: React.FC = () => {
                     All data transfers and sessions are secured with enterprise TLS 1.3 encryption.
                   </p>
                 </div>
-              </div>
+              </MotionItem>
 
-              <div className="vpp-how-card" style={{ flexDirection: 'row', textAlign: 'left', padding: '18px 20px' }}>
+              <MotionItem className="vpp-how-card" style={{ flexDirection: 'row', textAlign: 'left', padding: '18px 20px' }}>
                 <div className="vpp-how-icon" style={{ width: 44, height: 44 }}>
                   <Users size={20} />
                 </div>
@@ -517,9 +528,9 @@ export const LoginPage: React.FC = () => {
                     Strict verification for students, registry officers, approvers, and auditors.
                   </p>
                 </div>
-              </div>
+              </MotionItem>
 
-              <div className="vpp-how-card" style={{ flexDirection: 'row', textAlign: 'left', padding: '18px 20px' }}>
+              <MotionItem className="vpp-how-card" style={{ flexDirection: 'row', textAlign: 'left', padding: '18px 20px' }}>
                 <div className="vpp-how-icon" style={{ width: 44, height: 44 }}>
                   <FileSearch size={20} />
                 </div>
@@ -529,8 +540,8 @@ export const LoginPage: React.FC = () => {
                     Every authentication and access event is recorded in the tamper-evident audit trail.
                   </p>
                 </div>
-              </div>
-            </div>
+              </MotionItem>
+            </MotionStagger>
           </section>
         </div>
       </div>

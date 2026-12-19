@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -12,9 +12,10 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ProcessingStage, ShieldSealIcon, ease, spring } from '../../motion';
+import { MotionItem, MotionReveal, MotionStagger, ProcessingStage, ShieldSealIcon, ease, spring } from '../../motion';
 import { verificationService } from '../../api/services';
 import { Alert } from '../../components/ui';
+import { useToast } from '../../context/ToastContext';
 import { PublicPortalLayout } from '../../layouts/PublicPortalLayout';
 import type { VerificationResult } from '../../types';
 import { VerificationResultView } from './VerificationResultView';
@@ -42,6 +43,7 @@ function extractVerificationId(raw: string): string {
 export const VerificationPortalPage: React.FC = () => {
   const { verificationId: routeId } = useParams<{ verificationId?: string }>();
   const navigate = useNavigate();
+  const toast = useToast();
   const [searchParams] = useSearchParams();
   const initialTab = (searchParams.get('tab') as VerifyTab) || 'pdf';
 
@@ -61,26 +63,83 @@ export const VerificationPortalPage: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  useEffect(() => {
-    if (routeId) {
-      setVerificationId(routeId);
-      runLookup(routeId);
-    }
-  }, [routeId]);
-
-  useEffect(() => {
-    return () => {
-      stopCamera();
-    };
-  }, []);
-
-  const stopCamera = () => {
+  const stopCamera = useCallback(() => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
     setCameraActive(false);
-  };
+  }, []);
+
+  const runLookup = useCallback(async (rawId: string) => {
+    const idToVerify = extractVerificationId(rawId);
+    if (!idToVerify) {
+      const msg = 'Please enter a Verification Code or select an official PDF transcript.';
+      setError(msg);
+      toast.warning(msg);
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await verificationService.verifyById(idToVerify);
+      const enriched = { ...res, verification_id: res.verification_id || idToVerify };
+      setResult(enriched);
+      if (enriched.status === 'VALID') {
+        toast.success('Transcript record confirmed in university registry.');
+      } else if (enriched.status === 'NOT_FOUND') {
+        toast.warning(enriched.message || 'No matching transcript record found.', 'Record Not Found');
+      } else {
+        toast.error(enriched.message || 'Transcript verification flagged an issue.', 'Verification Alert');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Verification lookup failed.';
+      setError(msg);
+      toast.error(msg, 'Verification Failed');
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    if (!routeId) return;
+    let cancelled = false;
+    const idToVerify = extractVerificationId(routeId);
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setVerificationId(routeId);
+      setError(null);
+      setLoading(true);
+      verificationService
+        .verifyById(idToVerify)
+        .then((res) => {
+          if (!cancelled) {
+            setResult(res);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            const msg = err instanceof Error ? err.message : 'Verification lookup failed.';
+            setError(msg);
+            toast.error(msg, 'Verification Failed');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [routeId, toast]);
+
+  useEffect(() => {
+    return () => {
+      stopCamera();
+    };
+  }, [stopCamera]);
 
   const startCameraScan = async () => {
     setError(null);
@@ -134,28 +193,11 @@ export const VerificationPortalPage: React.FC = () => {
     }
   };
 
-  const runLookup = async (rawId: string) => {
-    const idToVerify = extractVerificationId(rawId);
-    if (!idToVerify) {
-      setError('Please enter a Verification Code or select an official PDF transcript.');
-      return;
-    }
-    setError(null);
-    setLoading(true);
-    try {
-      const res = await verificationService.verifyById(idToVerify);
-      setResult(res);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Verification lookup failed.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const runPdfVerification = async (file: File) => {
     if (file.size > MAX_PDF_BYTES) {
-      setError('File exceeds the 10MB limit. Please upload an official PDF transcript under 10MB.');
+      const msg = 'File exceeds the 10MB limit. Please upload an official PDF transcript under 10MB.';
+      setError(msg);
+      toast.warning(msg);
       return;
     }
     setError(null);
@@ -165,7 +207,9 @@ export const VerificationPortalPage: React.FC = () => {
       setResult(res);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'PDF verification failed.');
+      const msg = err instanceof Error ? err.message : 'PDF verification failed.';
+      setError(msg);
+      toast.error(msg, 'PDF Verification Failed');
     } finally {
       setLoading(false);
     }
@@ -468,12 +512,14 @@ export const VerificationPortalPage: React.FC = () => {
 
               {/* How Verification Works */}
               <section id="how-verification-works" className="vpp-how-section" aria-labelledby="how-works-heading">
-                <h2 id="how-works-heading" className="vpp-how-title">
-                  How Verification Works
-                </h2>
+                <MotionReveal direction="up">
+                  <h2 id="how-works-heading" className="vpp-how-title">
+                    How Verification Works
+                  </h2>
+                </MotionReveal>
 
-                <div className="vpp-how-grid">
-                  <div className="vpp-how-card">
+                <MotionStagger className="vpp-how-grid" gap={0.08}>
+                  <MotionItem className="vpp-how-card">
                     <div className="vpp-how-icon">
                       <FileUp size={22} />
                     </div>
@@ -483,9 +529,9 @@ export const VerificationPortalPage: React.FC = () => {
                         Drop the PDF file, enter the code, or scan the QR code on the document.
                       </p>
                     </div>
-                  </div>
+                  </MotionItem>
 
-                  <div className="vpp-how-card">
+                  <MotionItem className="vpp-how-card">
                     <div className="vpp-how-icon">
                       <ShieldCheck size={22} />
                     </div>
@@ -495,9 +541,9 @@ export const VerificationPortalPage: React.FC = () => {
                         Confirm the official university digital signature and ensure no grades or details were altered.
                       </p>
                     </div>
-                  </div>
+                  </MotionItem>
 
-                  <div className="vpp-how-card">
+                  <MotionItem className="vpp-how-card">
                     <div className="vpp-how-icon">
                       <Award size={22} />
                     </div>
@@ -507,8 +553,8 @@ export const VerificationPortalPage: React.FC = () => {
                         Immediately see whether the transcript is Authentic, Altered, or Withdrawn.
                       </p>
                     </div>
-                  </div>
-                </div>
+                  </MotionItem>
+                </MotionStagger>
               </section>
             </motion.div>
           )}
