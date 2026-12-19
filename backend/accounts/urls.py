@@ -9,6 +9,7 @@ from accounts.views import (
     PasswordResetRequestView,
     UserDetailUpdateView,
     UserListView,
+    UserResetMfaView,
 )
 
 auth_urlpatterns = [
@@ -27,4 +28,5 @@ auth_urlpatterns = [
 users_urlpatterns = [
     path("", UserListView.as_view(), name="user-list"),
     path("<uuid:user_id>/", UserDetailUpdateView.as_view(), name="user-detail-update"),
+    path("<uuid:user_id>/reset-mfa/", UserResetMfaView.as_view(), name="user-reset-mfa"),
 ]

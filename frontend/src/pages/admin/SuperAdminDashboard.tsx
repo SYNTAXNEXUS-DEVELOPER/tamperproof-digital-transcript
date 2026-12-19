@@ -16,6 +16,7 @@ import {
   revocationService,
   signingService,
 } from '../../api/services';
+import { TranscriptQRCode } from '../../components/TranscriptQRCode';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
 import { PORTAL_CONFIG } from '../../config/portal';
 import { useAuth } from '../../context/AuthContext';
@@ -102,10 +103,38 @@ export const SuperAdminDashboard: React.FC = () => {
       );
   }, []);
 
+  const [mfaSetup, setMfaSetup] = useState<{
+    email: string;
+    full_name: string;
+    mfa_secret: string;
+    otpauth_uri: string;
+  } | null>(null);
+
   const openManage = (u: User) => {
     setManageTarget(u);
     setSelectedRole(u.role);
     setSelectedActive(u.is_active);
+  };
+
+  const handleResetMfa = async (u: User) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await adminAuditService.resetUserMfa(u.id);
+      setUsers((prev) => prev.map((item) => (item.id === u.id ? { ...item, mfa_enabled: true } : item)));
+      setManageTarget(null);
+      setMfaSetup({
+        email: res.email,
+        full_name: res.full_name,
+        mfa_secret: res.mfa_secret,
+        otpauth_uri: res.otpauth_uri,
+      });
+      setSuccessMsg(`MFA authenticator secret rotated for ${res.full_name}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reset MFA.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSavePermissions = async (e: React.FormEvent) => {
@@ -730,15 +759,66 @@ export const SuperAdminDashboard: React.FC = () => {
             />
             <span>Account Active (uncheck to suspend access)</span>
           </label>
-          <div className="row-between">
-            <Button type="button" variant="outline" onClick={() => setManageTarget(null)}>
-              Cancel
+          <div style={{ paddingTop: 6, borderTop: '1px solid #eadbc8', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => manageTarget && handleResetMfa(manageTarget)}
+            >
+              <Lock size={14} /> Reset MFA &amp; Generate QR
             </Button>
-            <Button type="submit" variant="primary" loading={busy}>
-              Save Permissions
-            </Button>
+            <div className="row-center" style={{ gap: 8 }}>
+              <Button type="button" variant="outline" onClick={() => setManageTarget(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" loading={busy}>
+                Save Permissions
+              </Button>
+            </div>
           </div>
         </form>
+      </Modal>
+
+      {/* Authenticator MFA Reset / QR Setup Modal */}
+      <Modal
+        open={Boolean(mfaSetup)}
+        onClose={() => setMfaSetup(null)}
+        title="Authenticator MFA Setup"
+      >
+        {mfaSetup && (
+          <div className="stack-md">
+            <p className="body-sm" style={{ color: '#4b3f36' }}>
+              Share this one-time authenticator setup with <strong>{mfaSetup.full_name}</strong> ({mfaSetup.email}).
+              Scanning the QR code in Google Authenticator, Microsoft Authenticator, or Authy will generate 6-digit login codes.
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 16, background: '#faf6f0', borderRadius: 12, border: '1px solid #e5d5c3' }}>
+              <TranscriptQRCode
+                value={mfaSetup.otpauth_uri}
+                size={172}
+                label={`MFA QR Code for ${mfaSetup.email}`}
+              />
+              <div style={{ fontSize: 11.5, fontWeight: 700, marginTop: 10, color: '#3b2412' }}>
+                Manual Setup Key
+              </div>
+              <div className="mono-sm" style={{ color: '#65574c', marginTop: 4, userSelect: 'all' }}>
+                {mfaSetup.mfa_secret}
+              </div>
+            </div>
+            <div className="row-between">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => navigator.clipboard?.writeText(mfaSetup.mfa_secret)}
+              >
+                Copy Setup Key
+              </Button>
+              <Button type="button" variant="primary" onClick={() => setMfaSetup(null)}>
+                Done
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Create User Modal */}

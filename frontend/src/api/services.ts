@@ -738,6 +738,30 @@ export const adminAuditService = {
     });
   },
 
+  async resetUserMfa(userId: string): Promise<{
+    user_id: string;
+    email: string;
+    full_name: string;
+    mfa_enabled: boolean;
+    mfa_secret: string;
+    otpauth_uri: string;
+  }> {
+    if (USE_MOCK_API) {
+      await delay();
+      return {
+        user_id: userId,
+        email: 'staff@university.edu.ng',
+        full_name: 'Staff Member',
+        mfa_enabled: true,
+        mfa_secret: 'JBSWY3DPEHPK3PXP',
+        otpauth_uri: 'otpauth://totp/VeriTranscript:staff@university.edu.ng?secret=JBSWY3DPEHPK3PXP&issuer=VeriTranscript',
+      };
+    }
+    return apiRequest(`/users/${userId}/reset-mfa/`, {
+      method: 'POST',
+    });
+  },
+
   async listAuditEvents(eventType?: string): Promise<AuditEvent[]> {
     if (USE_MOCK_API) {
       await delay();

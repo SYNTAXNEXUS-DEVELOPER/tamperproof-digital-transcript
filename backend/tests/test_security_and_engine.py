@@ -206,3 +206,24 @@ class SecurityAndEngineTestCase(APITestCase):
         resp = self.client.post("/api/v1/signing/key-test/")
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertTrue(resp.data["ok"])
+
+    def test_super_admin_reset_mfa_rotates_secret_and_denies_non_admin(self):
+        import pyotp
+
+        # Non-admin (Registry) cannot reset MFA
+        self.client.force_authenticate(user=self.registry)
+        denied = self.client.post(f"/api/v1/users/{self.hod.id}/reset-mfa/")
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Super Admin rotates HOD MFA secret
+        self.client.force_authenticate(user=self.admin)
+        resp = self.client.post(f"/api/v1/users/{self.hod.id}/reset-mfa/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn("mfa_secret", resp.data)
+        self.assertTrue(resp.data["otpauth_uri"].startswith("otpauth://totp/"))
+
+        # Verify the newly rotated secret produces valid TOTP codes
+        self.hod.refresh_from_db()
+        self.assertEqual(self.hod.mfa_secret, resp.data["mfa_secret"])
+        code = pyotp.TOTP(resp.data["mfa_secret"]).now()
+        self.assertTrue(self.hod.verify_totp(code))

@@ -17,6 +17,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
+import pyotp
 
 from accounts.models import MFASession, User, UserRole
 from accounts.permissions import IsSuperAdmin
@@ -378,3 +379,42 @@ class UserDetailUpdateView(APIView):
         )
 
         return Response(UserSerializer(target_user).data)
+
+
+class UserResetMfaView(APIView):
+    """POST /api/v1/users/{id}/reset-mfa/ — Rotate TOTP MFA secret & return authenticator setup URI."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def post(self, request, user_id):
+        target_user = get_object_or_404(User, pk=user_id)
+        target_user.mfa_secret = pyotp.random_base32()
+        target_user.mfa_enabled = True
+        target_user.save(update_fields=["mfa_secret", "mfa_enabled"])
+        MFASession.objects.filter(user=target_user).delete()
+
+        otpauth_uri = pyotp.TOTP(target_user.mfa_secret).provisioning_uri(
+            name=target_user.email,
+            issuer_name=settings.INSTITUTION_NAME,
+        )
+
+        log_audit_event(
+            event_type=AuditEventType.USER_ROLE_UPDATED,
+            actor=request.user,
+            target_ref=target_user.email,
+            outcome=AuditOutcome.SUCCESS,
+            request=request,
+            details=f"Rotated TOTP MFA authenticator secret for {target_user.email}.",
+        )
+
+        return Response(
+            {
+                "user_id": str(target_user.id),
+                "email": target_user.email,
+                "full_name": target_user.full_name,
+                "mfa_enabled": True,
+                "mfa_secret": target_user.mfa_secret,
+                "otpauth_uri": otpauth_uri,
+            },
+            status=status.HTTP_200_OK,
+        )

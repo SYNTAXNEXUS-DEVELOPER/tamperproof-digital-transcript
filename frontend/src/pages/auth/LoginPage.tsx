@@ -2,15 +2,19 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
+  Eye,
+  EyeOff,
   FileSearch,
   GraduationCap,
   IdCard,
   KeyRound,
+  Loader2,
   Lock,
   Settings,
   Users,
 } from 'lucide-react';
-import { LockSecurityIcon } from '../../motion';
+import { AnimatePresence, motion } from 'motion/react';
+import { LockSecurityIcon, ease, spring } from '../../motion';
 import { USE_MOCK_API } from '../../api/client';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
 import { PORTAL_CONFIG } from '../../config/portal';
@@ -30,6 +34,7 @@ export const LoginPage: React.FC = () => {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState('');
   const [loading, setLoading] = useState(false);
@@ -97,33 +102,80 @@ export const LoginPage: React.FC = () => {
 
           <section
             className="vpp-card"
-            style={{ maxWidth: 500, padding: '30px 30px 24px' }}
+            style={{ maxWidth: 500, padding: '30px 30px 24px', position: 'relative', overflow: 'hidden' }}
             aria-label="University Transcript Portal Sign In"
           >
-            {/* Monogram & Card Title */}
+            <AnimatePresence>
+              {loading && (
+                <motion.div
+                  className="mx-login-beam"
+                  initial={{ scaleX: 0, opacity: 0 }}
+                  animate={{ scaleX: [0.15, 1, 0.15], opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                  aria-hidden="true"
+                />
+              )}
+            </AnimatePresence>
+
+            {/* Orbital Monogram & Card Title */}
             <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-              <div
-                style={{
-                  fontFamily: 'var(--font-display)',
-                  fontSize: 40,
-                  fontWeight: 700,
-                  lineHeight: 1,
-                  color: '#6d4120',
-                  letterSpacing: -1,
-                }}
-              >
-                DT
+              <div className="mx-login-emblem">
+                <motion.svg
+                  className="mx-login-ring"
+                  viewBox="0 0 72 72"
+                  fill="none"
+                  animate={{ rotate: 360 }}
+                  transition={{ duration: 28, repeat: Infinity, ease: 'linear' }}
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="36"
+                    cy="36"
+                    r="33"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                    strokeDasharray="10 8"
+                  />
+                </motion.svg>
+                <motion.svg
+                  className="mx-login-ring"
+                  viewBox="0 0 72 72"
+                  fill="none"
+                  style={{ color: 'rgba(215, 177, 124, 0.65)' }}
+                  animate={{ rotate: -360 }}
+                  transition={{ duration: 18, repeat: Infinity, ease: 'linear' }}
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="36"
+                    cy="36"
+                    r="26"
+                    stroke="currentColor"
+                    strokeWidth="1.2"
+                    strokeDasharray="24 44"
+                    strokeLinecap="round"
+                  />
+                </motion.svg>
+                <div className="mx-login-monogram">DT</div>
               </div>
-              <h2
-                style={{
-                  fontFamily: 'var(--font-display)',
-                  fontSize: 23,
-                  fontWeight: 700,
-                  color: '#2c1a0e',
-                }}
-              >
-                {mfaToken ? 'Multi-Factor Verification' : 'University Transcript Portal'}
-              </h2>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.h2
+                  key={mfaToken ? 'mfa-title' : 'login-title'}
+                  initial={{ opacity: 0, y: 6, filter: 'blur(4px)' }}
+                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                  exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }}
+                  transition={{ duration: 0.25, ease: ease.out }}
+                  style={{
+                    fontFamily: 'var(--font-display)',
+                    fontSize: 23,
+                    fontWeight: 700,
+                    color: '#2c1a0e',
+                  }}
+                >
+                  {mfaToken ? 'Multi-Factor Verification' : 'University Transcript Portal'}
+                </motion.h2>
+              </AnimatePresence>
             </div>
 
             {!mfaToken && (
@@ -132,9 +184,12 @@ export const LoginPage: React.FC = () => {
                   type="button"
                   role="tab"
                   aria-selected={category === 'student'}
-                  className={`vpp-tab-btn ${category === 'student' ? 'vpp-tab-btn-active' : ''}`}
+                  className={`vpp-tab-btn mx-seg-btn ${category === 'student' ? 'vpp-tab-btn-active' : ''}`}
                   onClick={() => setCategory('student')}
                 >
+                  {category === 'student' && (
+                    <motion.span layoutId="login-cat-pill" className="mx-seg-pill" transition={spring.snappy} />
+                  )}
                   <GraduationCap size={14} />
                   <span>Student / Graduate</span>
                 </button>
@@ -142,9 +197,12 @@ export const LoginPage: React.FC = () => {
                   type="button"
                   role="tab"
                   aria-selected={category === 'staff'}
-                  className={`vpp-tab-btn ${category === 'staff' ? 'vpp-tab-btn-active' : ''}`}
+                  className={`vpp-tab-btn mx-seg-btn ${category === 'staff' ? 'vpp-tab-btn-active' : ''}`}
                   onClick={() => setCategory('staff')}
                 >
+                  {category === 'staff' && (
+                    <motion.span layoutId="login-cat-pill" className="mx-seg-pill" transition={spring.snappy} />
+                  )}
                   <KeyRound size={14} />
                   <span>Staff &amp; Approver</span>
                 </button>
@@ -152,9 +210,12 @@ export const LoginPage: React.FC = () => {
                   type="button"
                   role="tab"
                   aria-selected={category === 'admin'}
-                  className={`vpp-tab-btn ${category === 'admin' ? 'vpp-tab-btn-active' : ''}`}
+                  className={`vpp-tab-btn mx-seg-btn ${category === 'admin' ? 'vpp-tab-btn-active' : ''}`}
                   onClick={() => setCategory('admin')}
                 >
+                  {category === 'admin' && (
+                    <motion.span layoutId="login-cat-pill" className="mx-seg-pill" transition={spring.snappy} />
+                  )}
                   <Settings size={14} />
                   <span>Administrator</span>
                 </button>
@@ -163,117 +224,191 @@ export const LoginPage: React.FC = () => {
 
             {error && <Alert tone="error">{error}</Alert>}
 
-            {!mfaToken ? (
-              <form onSubmit={handleLogin} className="stack-md">
-                <div className="vt-field">
-                  <label className="vt-label" htmlFor="login-identifier" style={{ color: '#2c1a0e' }}>
-                    {category === 'student'
-                      ? 'Matriculation Number or Username'
-                      : 'Staff ID or Institutional Email'}
-                  </label>
-                  <div className="vp-code-input-wrap">
-                    <IdCard size={17} className="vp-code-input-icon" />
-                    <input
-                      id="login-identifier"
-                      type="text"
-                      required
-                      className="vp-code-input"
-                      placeholder={placeholderText}
-                      value={identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                    />
+            <AnimatePresence mode="wait" initial={false}>
+              {!mfaToken ? (
+                <motion.form
+                  key="credentials-form"
+                  onSubmit={handleLogin}
+                  className="stack-md"
+                  initial={{ opacity: 0, x: -16, filter: 'blur(4px)' }}
+                  animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+                  exit={{ opacity: 0, x: -16, filter: 'blur(4px)' }}
+                  transition={{ duration: 0.32, ease: ease.out }}
+                >
+                  <div className="vt-field">
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.label
+                        key={category}
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.18, ease: ease.out }}
+                        className="vt-label"
+                        htmlFor="login-identifier"
+                        style={{ color: '#2c1a0e' }}
+                      >
+                        {category === 'student'
+                          ? 'Matriculation Number or Username'
+                          : 'Staff ID or Institutional Email'}
+                      </motion.label>
+                    </AnimatePresence>
+                    <div className="vp-code-input-wrap">
+                      <IdCard size={17} className="vp-code-input-icon" />
+                      <input
+                        id="login-identifier"
+                        type="text"
+                        required
+                        className="vp-code-input"
+                        placeholder={placeholderText}
+                        value={identifier}
+                        onChange={(e) => setIdentifier(e.target.value)}
+                      />
+                    </div>
                   </div>
-                </div>
 
-                <div className="vt-field">
-                  <label className="vt-label" htmlFor="login-password" style={{ color: '#2c1a0e' }}>
-                    Password
-                  </label>
-                  <div className="vp-code-input-wrap">
-                    <Lock size={16} className="vp-code-input-icon" />
-                    <input
-                      id="login-password"
-                      type="password"
-                      required
-                      className="vp-code-input"
-                      style={{ paddingRight: 122 }}
-                      placeholder="••••••••••••"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
-                    <Link
-                      to="/forgot-password"
-                      style={{
-                        position: 'absolute',
-                        right: 14,
-                        fontSize: 12,
-                        fontWeight: 700,
-                        color: '#7c4a24',
+                  <div className="vt-field">
+                    <label className="vt-label" htmlFor="login-password" style={{ color: '#2c1a0e' }}>
+                      Password
+                    </label>
+                    <div className="vp-code-input-wrap">
+                      <Lock size={16} className="vp-code-input-icon" />
+                      <input
+                        id="login-password"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        className="vp-code-input"
+                        style={{ paddingRight: 154 }}
+                        placeholder="••••••••••••"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="mx-login-eye-btn"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                      <Link
+                        to="/forgot-password"
+                        style={{
+                          position: 'absolute',
+                          right: 14,
+                          fontSize: 12,
+                          fontWeight: 700,
+                          color: '#7c4a24',
+                        }}
+                      >
+                        Forgot Password?
+                      </Link>
+                    </div>
+                  </div>
+
+                  <div className="row-between" style={{ fontSize: 12, color: '#4b3f36' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                      />
+                      <span>Keep me signed in on this device</span>
+                    </label>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#6b5d52', fontWeight: 600 }}>
+                      <motion.span
+                        className="mx-login-status-dot"
+                        animate={{ opacity: [0.65, 1, 0.65] }}
+                        transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+                        aria-hidden="true"
+                      />
+                      <span>Secure TLS Connection</span>
+                    </span>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="vp-bronze-btn"
+                    style={{ width: '100%', borderRadius: 10, padding: '13px 20px' }}
+                    disabled={loading}
+                  >
+                    <span className="mx-btn-stack">
+                      <AnimatePresence mode="wait" initial={false}>
+                        {loading ? (
+                          <motion.span
+                            key="signing-in"
+                            initial={{ opacity: 0, y: 5 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -5 }}
+                            transition={{ duration: 0.16, ease: ease.out }}
+                          >
+                            <Loader2 size={15} className="mx-spinner" aria-hidden="true" />
+                            <span>Authenticating…</span>
+                          </motion.span>
+                        ) : (
+                          <motion.span
+                            key="sign-in"
+                            initial={{ opacity: 0, y: -5 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: 5 }}
+                            transition={{ duration: 0.16, ease: ease.out }}
+                          >
+                            <span>Sign In to Portal</span>
+                            <ArrowRight size={15} />
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
+                    </span>
+                  </button>
+                </motion.form>
+              ) : (
+                <motion.form
+                  key="mfa-form"
+                  onSubmit={handleMfaSubmit}
+                  className="stack-md"
+                  initial={{ opacity: 0, x: 20, filter: 'blur(4px)' }}
+                  animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+                  exit={{ opacity: 0, x: 20, filter: 'blur(4px)' }}
+                  transition={{ duration: 0.34, ease: ease.out }}
+                >
+                  <p className="body-sm" style={{ textAlign: 'center', color: '#4b3f36' }}>
+                    Enter the 6-digit verification code from your authenticator app to complete privileged sign-in.
+                  </p>
+                  <InputField
+                    label="6-Digit Authentication Code"
+                    mono
+                    required
+                    maxLength={6}
+                    placeholder="123456"
+                    value={mfaCode}
+                    onChange={(e) => setMfaCode(e.target.value)}
+                  />
+                  <div className="row-between">
+                    <button
+                      type="button"
+                      className="pt-btn-cream"
+                      onClick={() => {
+                        setMfaToken(null);
+                        setMfaCode('');
+                        setError(null);
                       }}
                     >
-                      Forgot Password?
-                    </Link>
+                      Back
+                    </button>
+                    <button type="submit" className="pt-btn-bronze" disabled={loading}>
+                      {loading ? (
+                        <Loader2 size={14} className="mx-spinner" aria-hidden="true" />
+                      ) : (
+                        <KeyRound size={14} />
+                      )}
+                      <span>{loading ? 'Verifying…' : 'Verify & Continue'}</span>
+                    </button>
                   </div>
-                </div>
-
-                <div className="row-between" style={{ fontSize: 12, color: '#4b3f36' }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={rememberMe}
-                      onChange={(e) => setRememberMe(e.target.checked)}
-                    />
-                    <span>Keep me signed in on this device</span>
-                  </label>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#6b5d52', fontWeight: 600 }}>
-                    <Lock size={12} />
-                    <span>Secure TLS Connection</span>
-                  </span>
-                </div>
-
-                <button
-                  type="submit"
-                  className="vp-bronze-btn"
-                  style={{ width: '100%', borderRadius: 10, padding: '13px 20px' }}
-                  disabled={loading}
-                >
-                  <span>{loading ? 'Signing In…' : 'Sign In to Portal'}</span>
-                  <ArrowRight size={15} />
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handleMfaSubmit} className="stack-md">
-                <p className="body-sm" style={{ textAlign: 'center', color: '#4b3f36' }}>
-                  Enter the 6-digit verification code from your authenticator app to complete privileged sign-in.
-                </p>
-                <InputField
-                  label="6-Digit Authentication Code"
-                  mono
-                  required
-                  maxLength={6}
-                  placeholder="123456"
-                  value={mfaCode}
-                  onChange={(e) => setMfaCode(e.target.value)}
-                />
-                <div className="row-between">
-                  <button
-                    type="button"
-                    className="pt-btn-cream"
-                    onClick={() => {
-                      setMfaToken(null);
-                      setMfaCode('');
-                      setError(null);
-                    }}
-                  >
-                    Back
-                  </button>
-                  <button type="submit" className="pt-btn-bronze" disabled={loading}>
-                    <KeyRound size={14} />
-                    <span>{loading ? 'Verifying…' : 'Verify & Continue'}</span>
-                  </button>
-                </div>
-              </form>
-            )}
+                  <p className="body-sm" style={{ textAlign: 'center', color: '#746253', fontSize: 11.5, marginTop: 4 }}>
+                    Lost access to your authenticator app? Contact your Super Administrator to issue a new MFA QR setup.
+                  </p>
+                </motion.form>
+              )}
+            </AnimatePresence>
 
             {!mfaToken && (
               <div style={{ textAlign: 'center', fontSize: 12.5, color: '#4b3f36' }}>
