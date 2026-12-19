@@ -738,16 +738,16 @@
   .vp-hero {
     min-height: clamp(380px, 58svh, 500px);
     background-size: cover;
-    background-position: center center;
+    background-position: 58% center;
     background-attachment: scroll;
     padding-top: max(72px, env(safe-area-inset-top, 72px));
   }
   .vp-hero::before {
     background: linear-gradient(
       180deg,
-      rgba(250, 246, 241, 0.78) 0%,
-      rgba(250, 246, 241, 0.52) 55%,
-      rgba(250, 246, 241, 0.34) 100%
+      rgba(250, 246, 241, 0.32) 0%,
+      rgba(250, 246, 241, 0.18) 55%,
+      rgba(250, 246, 241, 0.05) 100%
     );
   }
   .vp-hero-inner {
