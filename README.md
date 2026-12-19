@@ -71,3 +71,10 @@ The Nginx reverse proxy serves the React SPA on port `80` and proxies `/api/` to
 - **Django Metrics Endpoint**: `GET /metrics` (via `django-prometheus`)
 - **Prometheus**: `http://localhost:9090` (scrapes `backend:8000/metrics` every 15s via `docker/prometheus.yml`)
 - **Grafana**: `http://localhost:3000` (auto-provisioned with the Prometheus datasource)
+
+### HTTPS/TLS, Backups, Load Testing & SBOM
+
+- **HTTPS/TLS**: Use `docker/nginx-ssl.conf` with your TLS certificate mounted at `/etc/nginx/ssl/fullchain.pem` and `privkey.pem`, and set `DJANGO_SECURE_SSL_REDIRECT=True`.
+- **Database Backups**: Run `./docker/scripts/backup-postgres.sh` for timestamped compressed `pg_dump` backups with SHA-256 checksums.
+- **Load Testing**: Run `locust -f tests/locustfile.py --host=http://localhost:8000` (Guide Section 13).
+- **Pinned Dependencies & SBOM**: Exact Python pins in `backend/requirements.lock`, frontend pins in `frontend/package-lock.json`, and component inventory in `docs/SBOM.md`.
