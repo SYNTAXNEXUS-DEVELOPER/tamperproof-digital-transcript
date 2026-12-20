@@ -31,31 +31,13 @@
   --neu-border-inset: 1px solid rgba(166, 150, 130, 0.14);
 }
 
-/* ---------- Soft Matte Base Canvas Across All Pages ---------- */
+/* ---------- Soft Matte Base Canvas (Preserving Background Imagery & Warm Brown Theme) ---------- */
 body,
 .pt-shell,
 .vpp-page,
 .vt-public-shell,
 .vt-shell {
-  background: var(--neu-bg) !important;
-  background-image: none !important;
-}
-
-/* Softly mute photographic backdrops so Neumorphic shadows read cleanly */
-.pt-backdrop,
-.vpp-backdrop {
-  opacity: 0.08 !important;
-  filter: saturate(0.4);
-}
-
-.pt-backdrop::after,
-.vpp-backdrop::after {
-  background: linear-gradient(
-    180deg,
-    rgba(237, 231, 222, 0.5) 0%,
-    rgba(237, 231, 222, 0.92) 60%,
-    var(--neu-bg) 100%
-  ) !important;
+  background-color: var(--neu-bg) !important;
 }
 
 /* ---------- Extruded Neumorphic Headers ---------- */
@@ -71,11 +53,9 @@ body,
 
 /* ---------- Extruded Neumorphic Cards, Panels, KPIs & Modals ---------- */
 .pt-panel,
-.pt-panel-wave,
 .pt-kpi-card,
 .sp-stat-card,
 .sp-panel,
-.sp-panel-wave,
 .sp-protect-card,
 .vp-verify-card,
 .vp-trust-card,
@@ -86,7 +66,6 @@ body,
 .vt-card,
 .pt-notice-bar {
   background: var(--neu-surface) !important;
-  background-image: var(--neu-surface) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border: var(--neu-border) !important;
@@ -96,6 +75,20 @@ body,
     transform 0.35s var(--lq-ease-fluid),
     box-shadow 0.35s var(--lq-ease-fluid),
     background 0.25s ease;
+}
+
+/* Preserve warm brown wave background image on wave panels with Neumorphism extrusion */
+.pt-panel-wave,
+.sp-panel-wave {
+  background:
+    linear-gradient(145deg, rgba(247, 240, 230, 0.86) 0%, rgba(235, 224, 210, 0.78) 100%),
+    url('/images/verify-card-bg.jpg') left bottom / cover no-repeat !important;
+  border: var(--neu-border) !important;
+  border-radius: 22px !important;
+  box-shadow: var(--neu-shadow-raised) !important;
+  transition:
+    transform 0.35s var(--lq-ease-fluid),
+    box-shadow 0.35s var(--lq-ease-fluid);
 }
 
 .pt-kpi-card:hover,
