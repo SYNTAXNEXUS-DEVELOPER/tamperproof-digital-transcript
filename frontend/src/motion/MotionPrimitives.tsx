@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useInView, useScroll, useSpring } from 'motion/react';
-import { Check, FileSearch } from 'lucide-react';
+import { ArrowRight, Check, FileSearch } from 'lucide-react';
 import {
   revealVariants,
   staggerContainer,
@@ -338,4 +338,11 @@ export const EmptyState: React.FC<{
       {message}
     </p>
   </motion.div>
+);
+
+export const DualArrow: React.FC<{ size?: number }> = ({ size = 15 }) => (
+  <span className="mx-arr" aria-hidden="true">
+    <ArrowRight size={size} />
+    <ArrowRight size={size} />
+  </span>
 );

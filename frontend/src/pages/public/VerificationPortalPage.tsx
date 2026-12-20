@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  ArrowRight,
   Award,
   Camera,
   FileCheck2,
@@ -12,7 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { MotionItem, MotionReveal, MotionStagger, ProcessingStage, ShieldSealIcon, ease, spring } from '../../motion';
+import { DualArrow, MotionItem, MotionReveal, MotionStagger, ProcessingStage, ShieldSealIcon, ease, spring } from '../../motion';
 import { verificationService } from '../../api/services';
 import { Alert } from '../../components/ui';
 import { useToast } from '../../context/ToastContext';
@@ -409,7 +408,7 @@ export const VerificationPortalPage: React.FC = () => {
                       </div>
                       <button type="submit" className="vp-bronze-btn" disabled={loading}>
                         <span>{loading ? 'Verifying…' : 'Verify Now'}</span>
-                        <ArrowRight size={15} />
+                        <DualArrow size={15} />
                       </button>
                     </form>
                   </>
@@ -443,7 +442,7 @@ export const VerificationPortalPage: React.FC = () => {
                       </div>
                       <button type="submit" className="vp-bronze-btn" disabled={loading}>
                         <span>{loading ? 'Verifying…' : 'Verify Now'}</span>
-                        <ArrowRight size={15} />
+                        <DualArrow size={15} />
                       </button>
                     </div>
                   </form>
@@ -498,7 +497,7 @@ export const VerificationPortalPage: React.FC = () => {
                       </div>
                       <button type="submit" className="vp-bronze-btn" disabled={loading}>
                         <span>{loading ? 'Verifying…' : 'Verify'}</span>
-                        <ArrowRight size={15} />
+                        <DualArrow size={15} />
                       </button>
                     </form>
                   </div>

@@ -12,6 +12,7 @@ export {
   ProcessingStage,
   SkeletonBlock,
   EmptyState,
+  DualArrow,
 } from './MotionPrimitives';
 export {
   ShieldSealIcon,

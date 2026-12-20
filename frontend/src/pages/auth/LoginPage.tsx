@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  ArrowRight,
   Eye,
   EyeOff,
   FileSearch,
@@ -14,7 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { LockSecurityIcon, MotionItem, MotionReveal, MotionStagger, ease, spring } from '../../motion';
+import { DualArrow, LockSecurityIcon, MotionItem, MotionReveal, MotionStagger, ease, spring } from '../../motion';
 import { USE_MOCK_API } from '../../api/client';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
 import { PORTAL_CONFIG } from '../../config/portal';
@@ -362,7 +361,7 @@ export const LoginPage: React.FC = () => {
                             transition={{ duration: 0.16, ease: ease.out }}
                           >
                             <span>Sign In to Portal</span>
-                            <ArrowRight size={15} />
+                            <DualArrow size={15} />
                           </motion.span>
                         )}
                       </AnimatePresence>

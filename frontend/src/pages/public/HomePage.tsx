@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  ArrowRight,
   Globe,
   Info,
   Lock,
@@ -10,7 +9,7 @@ import {
   ShieldCheck,
   Zap,
 } from 'lucide-react';
-import { MotionItem, MotionReveal, MotionStagger, ShieldSealIcon } from '../../motion';
+import { DualArrow, MotionItem, MotionReveal, MotionStagger, ShieldSealIcon } from '../../motion';
 import { PublicPortalLayout } from '../../layouts/PublicPortalLayout';
 import './verification-portal.css';
 
@@ -68,7 +67,7 @@ export const HomePage: React.FC = () => {
               <Link to="/verify" className="vp-cta-primary">
                 <Search size={15} />
                 <span>Verify Transcript</span>
-                <ArrowRight size={15} />
+                <DualArrow size={15} />
               </Link>
               <a href="#why-choose-us" className="vp-cta-outline">
                 <Info size={15} />

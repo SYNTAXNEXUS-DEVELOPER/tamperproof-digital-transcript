@@ -8,7 +8,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { AnalyticsChartIcon, ease, spring } from '../../motion';
+import { AnalyticsChartIcon, DualArrow, ease, spring } from '../../motion';
 import { useToast } from '../../context/ToastContext';
 import type { StudentProfile, StudentResult } from '../../types';
 import { formatGpa } from '../../utils/format';
@@ -273,7 +273,7 @@ export const StudentAcademicRecords: React.FC<StudentAcademicRecordsProps> = ({
           <div className="stack-sm" style={{ paddingTop: 8 }}>
             <button type="button" className="pt-btn-bronze" style={{ width: '100%' }} onClick={onRequestTranscript}>
               <span>Request Official Transcript</span>
-              <ArrowRight size={14} />
+              <DualArrow size={14} />
             </button>
             <button type="button" className="pt-btn-cream" style={{ width: '100%' }} onClick={onViewHistory}>
               <span>View Request History</span>

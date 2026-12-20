@@ -116,36 +116,41 @@ html {
     opacity var(--dur-fast) var(--ease-emphasized);
 }
 
-/* Light sweep across the surface on hover. */
+/* Bottom-up fill sweep on hover (Sunrise Editorial). */
 :is(.vt-btn, .pt-btn-bronze, .pt-btn-cream, .pt-btn-red-outline, .vp-cta-primary, .vp-cta-outline,
   .vp-bronze-btn, .vp-scan-qr-outline-btn, .sp-request-cta, .vrv-btn-primary, .vrv-btn-outline,
-  .vrv-btn-danger-outline, .vt-landing-login-btn)::after {
+  .vrv-btn-danger-outline, .vt-landing-login-btn)::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(
-    105deg,
-    transparent 30%,
-    rgba(255, 244, 226, 0.38) 46%,
-    rgba(255, 255, 255, 0.12) 54%,
-    transparent 70%
-  );
-  translate: -120% 0;
-  transition: translate 0ms linear;
+  border-radius: inherit;
+  background: linear-gradient(135deg, #9c6231 0%, #7c4a24 100%);
+  translate: 0 101%;
+  transition: translate 550ms var(--ease-out);
+}
+:is(.vp-cta-outline, .pt-btn-cream, .vp-scan-qr-outline-btn, .vrv-btn-outline, .vt-btn-outline, .vt-btn-ghost)::before {
+  background: linear-gradient(135deg, #5e3719 0%, #361e0c 100%);
+}
+:is(.pt-btn-red-outline, .vrv-btn-danger-outline, .vt-btn-danger)::before {
+  background: linear-gradient(135deg, #991b1b 0%, #7f1d1d 100%);
 }
 :is(.vt-btn, .pt-btn-bronze, .pt-btn-cream, .pt-btn-red-outline, .vp-cta-primary, .vp-cta-outline,
   .vp-bronze-btn, .vp-scan-qr-outline-btn, .sp-request-cta, .vrv-btn-primary, .vrv-btn-outline,
-  .vrv-btn-danger-outline, .vt-landing-login-btn):hover:not(:disabled)::after {
-  translate: 120% 0;
-  transition: translate 900ms var(--ease-out);
+  .vrv-btn-danger-outline, .vt-landing-login-btn):hover:not(:disabled)::before {
+  translate: 0 0;
+}
+html :is(.vp-cta-outline, .pt-btn-cream, .vp-scan-qr-outline-btn, .vrv-btn-outline, .vt-btn-outline,
+  .vt-btn-ghost, .pt-btn-red-outline, .vrv-btn-danger-outline):hover:not(:disabled) {
+  color: #ffffff;
+  border-color: transparent;
 }
 
 /* Press ripple originating at the pointer. */
 :is(.vt-btn, .pt-btn-bronze, .pt-btn-cream, .pt-btn-red-outline, .vp-cta-primary, .vp-cta-outline,
   .vp-bronze-btn, .vp-scan-qr-outline-btn, .sp-request-cta, .vrv-btn-primary, .vrv-btn-outline,
-  .vrv-btn-danger-outline, .vt-landing-login-btn)::before {
+  .vrv-btn-danger-outline, .vt-landing-login-btn)::after {
   content: '';
   position: absolute;
   left: var(--rip-x, 50%);
@@ -160,7 +165,7 @@ html {
   pointer-events: none;
   scale: 0;
 }
-.mx-rippling::before {
+.mx-rippling::after {
   animation: mx-ripple 620ms var(--ease-out);
 }
 @keyframes mx-ripple {
@@ -176,17 +181,41 @@ html :is(.vt-btn, .pt-btn-bronze, .pt-btn-cream, .pt-btn-red-outline, .vp-cta-pr
   transition-duration: 90ms;
 }
 html :is(.vp-cta-primary, .sp-request-cta, .pt-btn-bronze, .vp-bronze-btn, .vrv-btn-primary,
-  .vt-landing-login-btn):hover:not(:disabled) {
+  .vt-landing-login-btn, .vt-btn-primary):hover:not(:disabled) {
   opacity: 1;
-  box-shadow: 0 10px 28px -6px rgba(54, 30, 12, 0.45), 0 0 0 1px rgba(215, 177, 124, 0.35);
+  box-shadow: 0 14px 30px -12px rgba(139, 87, 42, 0.58), 0 0 0 1px rgba(215, 177, 124, 0.4);
 }
 
-/* Trailing arrow glides forward on hover. */
+/* Dual-arrow conveyor (Sunrise Editorial). */
+.mx-arr {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.mx-arr > svg {
+  grid-area: 1 / 1;
+  transition: transform 500ms var(--ease-out);
+}
+.mx-arr > svg:nth-child(2) {
+  transform: translateX(-200%);
+}
+:is(button, a):hover:not(:disabled) .mx-arr > svg:nth-child(1) {
+  transform: translateX(200%);
+}
+:is(button, a):hover:not(:disabled) .mx-arr > svg:nth-child(2) {
+  transform: translateX(0);
+}
+
+/* Trailing single arrow glides forward on hover. */
 :is(.vp-cta-primary, .vp-bronze-btn, .sp-request-cta, .pt-btn-bronze, .vrv-btn-primary) > svg:last-child {
-  transition: translate 380ms var(--ease-out);
+  transition: translate 420ms var(--ease-out);
 }
 :is(.vp-cta-primary, .vp-bronze-btn, .pt-btn-bronze, .vrv-btn-primary):hover:not(:disabled) > svg:last-child:not(:first-child) {
-  translate: 3px 0;
+  translate: 4px 0;
 }
 .sp-request-cta:hover > svg:first-child {
   rotate: 90deg;
