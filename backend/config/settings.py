@@ -114,7 +114,7 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-# Database configuration (PostgreSQL primary; optional SQLite fallback for local/CI tests)
+# Database configuration (PostgreSQL primary; DATABASE_URL supported for Railway; SQLite fallback for local/CI tests)
 DB_ENGINE = env("DB_ENGINE").lower()
 if DB_ENGINE == "sqlite":
     DATABASES = {
@@ -123,6 +123,11 @@ if DB_ENGINE == "sqlite":
             "NAME": BASE_DIR / "db.sqlite3",
         }
     }
+elif os.environ.get("DATABASE_URL"):
+    DATABASES = {
+        "default": env.db("DATABASE_URL"),
+    }
+    DATABASES["default"]["CONN_MAX_AGE"] = 60
 else:
     DATABASES = {
         "default": {
