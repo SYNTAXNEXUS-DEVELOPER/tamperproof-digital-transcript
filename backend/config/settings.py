@@ -7,6 +7,7 @@ when a PostgreSQL server is unavailable.
 """
 
 from datetime import timedelta
+import os
 from pathlib import Path
 import sys
 
