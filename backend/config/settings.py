@@ -46,6 +46,13 @@ env = environ.Env(
     INSTITUTION_CA_ISSUER=(str, "CN=University Institutional Root CA"),
     PUBLIC_VERIFICATION_BASE_URL=(str, "http://localhost:5173/verify"),
     EMAIL_BACKEND=(str, "django.core.mail.backends.console.EmailBackend"),
+    EMAIL_HOST=(str, "localhost"),
+    EMAIL_PORT=(int, 587),
+    EMAIL_HOST_USER=(str, ""),
+    EMAIL_HOST_PASSWORD=(str, ""),
+    EMAIL_USE_TLS=(bool, True),
+    EMAIL_USE_SSL=(bool, False),
+    EMAIL_TIMEOUT=(int, 15),
     DEFAULT_FROM_EMAIL=(str, "registry@university.edu.ng"),
     MEDIA_ROOT=(str, "media"),
 )
@@ -222,8 +229,15 @@ PUBLIC_VERIFICATION_BASE_URL = env("PUBLIC_VERIFICATION_BASE_URL").rstrip("/")
 MFA_SESSION_TTL_MINUTES = 5
 MFA_DEV_BYPASS_CODE = env("MFA_DEV_BYPASS_CODE")
 
-# Email
+# Email / SMTP
 EMAIL_BACKEND = env("EMAIL_BACKEND")
+EMAIL_HOST = env("EMAIL_HOST")
+EMAIL_PORT = env("EMAIL_PORT")
+EMAIL_HOST_USER = env("EMAIL_HOST_USER")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD")
+EMAIL_USE_TLS = env("EMAIL_USE_TLS")
+EMAIL_USE_SSL = env("EMAIL_USE_SSL")
+EMAIL_TIMEOUT = env("EMAIL_TIMEOUT")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL")
 
 # Production Security Hardening (active when DJANGO_DEBUG=False)
