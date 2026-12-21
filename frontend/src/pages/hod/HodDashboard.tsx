@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Check,
   Clock,
+  Eye,
   Lock,
   Stamp,
 } from 'lucide-react';
@@ -14,6 +15,8 @@ import {
   studentService,
   transcriptService,
 } from '../../api/services';
+import { HelpSupportPanel } from '../../components/HelpSupportPanel';
+import { TranscriptPreviewModal } from '../../components/TranscriptPreviewModal';
 import { Button, InputField, Modal } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -68,6 +71,7 @@ export const HodDashboard: React.FC = () => {
   const [flagModalOpen, setFlagModalOpen] = useState(false);
   const [flagReason, setFlagReason] = useState('');
   const [boardModalOpen, setBoardModalOpen] = useState(false);
+  const [historyPreview, setHistoryPreview] = useState<TranscriptRequest | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -501,12 +505,13 @@ export const HodDashboard: React.FC = () => {
                   <th>Updated</th>
                   <th>Outcome</th>
                   <th>Notes</th>
+                  <th>Document</th>
                 </tr>
               </thead>
               <tbody>
                 {[...approvedList, ...flaggedList].map((r) => (
                   <tr key={r.id}>
-                    <td className="mono" style={{ fontWeight: 700 }}>#{r.reference_code}</td>
+                    <td className="mono" style={{ fontWeight: 700 }}>#{r.reference_code} (v{r.version})</td>
                     <td>{r.student_name} ({r.matric_number})</td>
                     <td>{r.programme}</td>
                     <td>{formatDate(r.updated_at)}</td>
@@ -514,10 +519,19 @@ export const HodDashboard: React.FC = () => {
                       {r.status === 'REJECTED' ? (
                         <span className="pt-chip pt-chip-red">Flagged / Returned</span>
                       ) : (
-                        <span className="pt-chip pt-chip-green">Authorized</span>
+                        <span className="pt-chip pt-chip-green">{r.status}</span>
                       )}
                     </td>
                     <td>{r.rejection_reason || r.approval_note || 'Authorized for signing'}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="pt-btn-cream pt-btn-sm"
+                        onClick={() => setHistoryPreview(r)}
+                      >
+                        <Eye size={13} /> View Transcript
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -526,13 +540,7 @@ export const HodDashboard: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'help' && (
-        <div className="pt-panel">
-          <p className="body-sm">
-            Authorizing a transcript draft confirms that all course credits, grades, and Senate graduation clearances match official board sheets and permits the Signing Service to apply the institutional PAdES signature.
-          </p>
-        </div>
-      )}
+      {activeTab === 'help' && <HelpSupportPanel />}
       </TabStage>
 
       <div className="pt-notice-bar">
@@ -581,6 +589,12 @@ export const HodDashboard: React.FC = () => {
           </p>
         </div>
       </Modal>
+      <TranscriptPreviewModal
+        open={Boolean(historyPreview)}
+        onClose={() => setHistoryPreview(null)}
+        transcript={historyPreview}
+        results={results}
+      />
     </PortalShell>
   );
 };

@@ -11,19 +11,36 @@ from django.utils import timezone
 
 class AuditEventType(models.TextChoices):
     LOGIN = "LOGIN", "Login"
+    LOGOUT = "LOGOUT", "Logout"
     MFA_VERIFIED = "MFA_VERIFIED", "MFA Verified"
+    MFA_CONFIGURED = "MFA_CONFIGURED", "MFA Configured"
+    ACCOUNT_CREATED = "ACCOUNT_CREATED", "Account Created"
+    ACCOUNT_UPDATED = "ACCOUNT_UPDATED", "Account Updated"
+    ACCOUNT_DEACTIVATED = "ACCOUNT_DEACTIVATED", "Account Deactivated"
+    EMAIL_VERIFIED = "EMAIL_VERIFIED", "Email Verified"
+    PASSWORD_RESET_REQUESTED = "PASSWORD_RESET_REQUESTED", "Password Reset Requested"
+    PASSWORD_CHANGED = "PASSWORD_CHANGED", "Password Changed"
+    PASSWORD_CHANGE_REQUESTED = "PASSWORD_CHANGE_REQUESTED", "Password Change Requested"
+    PASSWORD_CHANGE_REVIEWED = "PASSWORD_CHANGE_REVIEWED", "Password Change Reviewed"
     REQUEST_SUBMITTED = "REQUEST_SUBMITTED", "Request Submitted"
+    RESULT_RECORDED = "RESULT_RECORDED", "Result Recorded"
+    RESULT_UPDATED = "RESULT_UPDATED", "Result Updated"
     RESULT_VERIFIED = "RESULT_VERIFIED", "Result Verified"
     TRANSCRIPT_APPROVED = "TRANSCRIPT_APPROVED", "Transcript Approved"
     TRANSCRIPT_REJECTED = "TRANSCRIPT_REJECTED", "Transcript Rejected"
+    TRANSCRIPT_CANCELLED = "TRANSCRIPT_CANCELLED", "Transcript Cancelled"
     PDF_GENERATED = "PDF_GENERATED", "PDF Generated"
     PDF_SIGNED = "PDF_SIGNED", "PDF Signed"
     TRANSCRIPT_ISSUED = "TRANSCRIPT_ISSUED", "Transcript Issued"
+    TRANSCRIPT_DOWNLOADED = "TRANSCRIPT_DOWNLOADED", "Transcript Downloaded"
     TRANSCRIPT_REVOKED = "TRANSCRIPT_REVOKED", "Transcript Revoked"
     TRANSCRIPT_REPLACED = "TRANSCRIPT_REPLACED", "Transcript Replaced"
     VERIFICATION_LOOKUP = "VERIFICATION_LOOKUP", "Verification Lookup"
     VERIFICATION_PDF_UPLOAD = "VERIFICATION_PDF_UPLOAD", "Verification PDF Upload"
     USER_ROLE_UPDATED = "USER_ROLE_UPDATED", "User Role Updated"
+    ACADEMIC_STRUCTURE_UPDATED = "ACADEMIC_STRUCTURE_UPDATED", "Academic Structure Updated"
+    SECURITY_CONFIG_UPDATED = "SECURITY_CONFIG_UPDATED", "Security Config Updated"
+    SUPPORT_TICKET_UPDATED = "SUPPORT_TICKET_UPDATED", "Support Ticket Updated"
 
 
 class AuditOutcome(models.TextChoices):
@@ -58,6 +75,8 @@ class AuditEvent(models.Model):
         db_index=True,
     )
     ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=255, blank=True, default="")
+    metadata = models.JSONField(default=dict, blank=True)
     previous_hash = models.CharField(max_length=64, editable=False)
     chain_hash = models.CharField(max_length=64, unique=True, editable=False)
     timestamp = models.DateTimeField(default=timezone.now, db_index=True)

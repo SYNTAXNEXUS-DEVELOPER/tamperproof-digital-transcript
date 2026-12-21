@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Check, CheckCircle2, Clock, Lock, Plus } from 'lucide-react';
+import { Check, CheckCircle2, Clock, Edit3, Lock, Plus } from 'lucide-react';
 import { AnalyticsChartIcon, MotionItem, MotionStagger, TabStage } from '../../motion';
 import { academicsService, studentService } from '../../api/services';
+import { HelpSupportPanel } from '../../components/HelpSupportPanel';
 import { Button, InputField, Modal } from '../../components/ui';
 import { useToast } from '../../context/ToastContext';
 import { PortalShell } from '../../layouts/PortalShell';
@@ -55,6 +56,10 @@ export const ExamOfficerDashboard: React.FC = () => {
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
   const [sessionName, setSessionName] = useState('2026/2027');
   const [sessionCurrent, setSessionCurrent] = useState(false);
+
+  const [editResultTarget, setEditResultTarget] = useState<StudentResult | null>(null);
+  const [editScoreInput, setEditScoreInput] = useState('');
+  const [editCarryover, setEditCarryover] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -153,6 +158,30 @@ export const ExamOfficerDashboard: React.FC = () => {
       setSessionModalOpen(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Unable to create session.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleEditResult = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editResultTarget) return;
+    const numScore = Number(editScoreInput);
+    if (Number.isNaN(numScore) || numScore < 0 || numScore > 100) {
+      toast.warning('Score must be between 0 and 100.');
+      return;
+    }
+    setBusyId(editResultTarget.id);
+    try {
+      const updated = await academicsService.editResult(editResultTarget.id, {
+        score: numScore,
+        is_carryover: editCarryover,
+      });
+      setResults((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      toast.success(`Updated ${updated.course_code} score to ${updated.score} (${updated.grade}).`);
+      setEditResultTarget(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to update result.');
     } finally {
       setBusyId(null);
     }
@@ -267,14 +296,28 @@ export const ExamOfficerDashboard: React.FC = () => {
                     </td>
                     <td>
                       {!r.approved ? (
-                        <button
-                          type="button"
-                          className="pt-btn-bronze pt-btn-sm"
-                          disabled={busyId === r.id}
-                          onClick={() => handleVerify(r.id)}
-                        >
-                          <CheckCircle2 size={13} /> Verify Result
-                        </button>
+                        <div className="row-center" style={{ gap: 6 }}>
+                          <button
+                            type="button"
+                            className="pt-btn-cream pt-btn-sm"
+                            disabled={busyId === r.id}
+                            onClick={() => {
+                              setEditResultTarget(r);
+                              setEditScoreInput(String(r.score));
+                              setEditCarryover(Boolean(r.is_carryover));
+                            }}
+                          >
+                            <Edit3 size={13} /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="pt-btn-bronze pt-btn-sm"
+                            disabled={busyId === r.id}
+                            onClick={() => handleVerify(r.id)}
+                          >
+                            <CheckCircle2 size={13} /> Verify
+                          </button>
+                        </div>
                       ) : (
                         <span className="body-sm">Confirmed</span>
                       )}
@@ -380,9 +423,25 @@ export const ExamOfficerDashboard: React.FC = () => {
                   <div style={{ fontWeight: 700 }}>{ses.name} Academic Session</div>
                   <div className="body-sm">Semesters: {ses.semesters.map((s) => s.name).join(', ')}</div>
                 </div>
-                <span className={`pt-chip ${ses.is_current ? 'pt-chip-green' : 'pt-chip-tan'}`}>
-                  {ses.is_current ? 'Current Session' : 'Archived'}
-                </span>
+                <div className="row-center" style={{ gap: 8 }}>
+                  <span className={`pt-chip ${ses.is_current ? 'pt-chip-green' : 'pt-chip-tan'}`}>
+                    {ses.is_current ? 'Current Session' : 'Archived'}
+                  </span>
+                  {!ses.is_current && (
+                    <button
+                      type="button"
+                      className="pt-btn-cream pt-btn-sm"
+                      onClick={async () => {
+                        await academicsService.setCurrentSession(ses.id);
+                        const updated = await academicsService.listSessions();
+                        setSessions(updated);
+                        toast.success(`${ses.name} set as current academic session.`);
+                      }}
+                    >
+                      Set Current
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -421,13 +480,7 @@ export const ExamOfficerDashboard: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'help' && (
-        <div className="pt-panel">
-          <p className="body-sm">
-            Only verified and approved course results enter official transcript generation. Duplicate registrations within the same session and semester are automatically blocked.
-          </p>
-        </div>
-      )}
+      {activeTab === 'help' && <HelpSupportPanel />}
       </TabStage>
 
       <div className="pt-notice-bar">
@@ -510,6 +563,33 @@ export const ExamOfficerDashboard: React.FC = () => {
           <div className="row-between">
             <Button type="button" variant="outline" onClick={() => setCourseModalOpen(false)}>Cancel</Button>
             <Button type="submit" variant="primary" loading={busyId === 'course'}>Create Course</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Edit Student Result Modal */}
+      <Modal
+        open={Boolean(editResultTarget)}
+        onClose={() => setEditResultTarget(null)}
+        title={`Edit Result — ${editResultTarget?.course_code || ''}`}
+      >
+        <form onSubmit={handleEditResult} className="stack-md">
+          <InputField
+            label="Raw Examination Score (0 – 100)"
+            type="number"
+            min={0}
+            max={100}
+            required
+            value={editScoreInput}
+            onChange={(e) => setEditScoreInput(e.target.value)}
+          />
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+            <input type="checkbox" checked={editCarryover} onChange={(e) => setEditCarryover(e.target.checked)} />
+            <span>Mark as Carryover / Repeat Registration</span>
+          </label>
+          <div className="row-between">
+            <Button type="button" variant="outline" onClick={() => setEditResultTarget(null)}>Cancel</Button>
+            <Button type="submit" variant="primary" loading={busyId === editResultTarget?.id}>Save Score</Button>
           </div>
         </form>
       </Modal>

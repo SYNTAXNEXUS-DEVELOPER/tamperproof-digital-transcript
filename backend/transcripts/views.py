@@ -16,13 +16,14 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from academics.models import StudentProfile
-from accounts.models import UserRole
+from accounts.models import Notification, STUDENT_ROLES, User, UserRole
 from accounts.permissions import (
     IsHodOrAdmin,
     IsOverviewViewer,
     IsRegistryOrAdmin,
     IsStudent,
 )
+from accounts.services import create_notification, notify_roles
 from audit.models import AuditEvent, AuditEventType, AuditOutcome
 from audit.services import extract_client_ip, log_audit_event
 from transcripts.engine_adapter import (
@@ -49,6 +50,7 @@ from transcripts.serializers import (
 
 APPROVABLE_STATUSES = {
     TranscriptStatus.SUBMITTED,
+    TranscriptStatus.PENDING_REVIEW,
     TranscriptStatus.UNDER_REVIEW,
     TranscriptStatus.ACADEMIC_VERIFICATION,
 }
@@ -56,7 +58,9 @@ APPROVABLE_STATUSES = {
 
 def _get_transcript_or_404(transcript_id):
     return get_object_or_404(
-        TranscriptRequest.objects.select_related("student__user"),
+        TranscriptRequest.objects.select_related("student__user", "replaces").prefetch_related(
+            "approval_records__reviewer"
+        ),
         pk=transcript_id,
     )
 
@@ -78,8 +82,12 @@ class TranscriptListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        queryset = TranscriptRequest.objects.select_related("student__user").all()
-        if request.user.role == UserRole.STUDENT:
+        queryset = (
+            TranscriptRequest.objects.select_related("student__user", "replaces")
+            .prefetch_related("approval_records__reviewer")
+            .all()
+        )
+        if request.user.role in STUDENT_ROLES:
             queryset = queryset.filter(student__user=request.user)
         elif request.user.role == UserRole.HOD and request.user.department:
             queryset = queryset.filter(student__department__iexact=request.user.department)
@@ -131,6 +139,24 @@ class TranscriptCreateRequestView(APIView):
                 f"({transcript_req.purpose}, {transcript_req.delivery_mode})."
             ),
         )
+        create_notification(
+            recipient=request.user,
+            title=f"Transcript Request {transcript_req.reference_code} Submitted",
+            message=f"Your request for {transcript_req.recipient_organization} has been received by the Registry.",
+            category=Notification.Category.TRANSCRIPT,
+            tone=Notification.Tone.SUCCESS,
+            target_url="/student?tab=applications",
+            target_ref=transcript_req.reference_code,
+        )
+        notify_roles(
+            {UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR, UserRole.SUPER_ADMIN},
+            title=f"New Transcript Request {transcript_req.reference_code}",
+            message=f"{profile.user.full_name} ({profile.matric_number}) requested a transcript for {transcript_req.recipient_organization}.",
+            category=Notification.Category.TRANSCRIPT,
+            tone=Notification.Tone.INFO,
+            target_url="/registry",
+            target_ref=transcript_req.reference_code,
+        )
 
         return Response(
             TranscriptRequestSerializer(transcript_req).data,
@@ -171,13 +197,15 @@ class TranscriptApproveView(APIView):
         transcript.rejection_reason = ""
         transcript.save()
 
+        note = (request.data.get("note") or "Departmental approval granted for official transcript issuance.").strip()
         ApprovalRecord.objects.create(
             transcript=transcript,
             reviewer=request.user,
             reviewer_role=request.user.role,
             decision=ApprovalRecord.Decision.APPROVED,
-            notes="Departmental approval granted for official transcript issuance.",
+            notes=note,
         )
+        transcript._prefetched_objects_cache = {}
 
         log_audit_event(
             event_type=AuditEventType.TRANSCRIPT_APPROVED,
@@ -185,7 +213,25 @@ class TranscriptApproveView(APIView):
             target_ref=transcript.reference_code,
             outcome=AuditOutcome.SUCCESS,
             request=request,
-            details="Departmental approval granted for official transcript issuance.",
+            details=note,
+        )
+        create_notification(
+            recipient=transcript.student.user,
+            title=f"Transcript {transcript.reference_code} Approved",
+            message="Your transcript request has been approved and queued for digital signing.",
+            category=Notification.Category.TRANSCRIPT,
+            tone=Notification.Tone.SUCCESS,
+            target_url="/student?tab=applications",
+            target_ref=transcript.reference_code,
+        )
+        notify_roles(
+            {UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR},
+            title=f"Transcript {transcript.reference_code} Ready for Signing",
+            message=f"Approved by {request.user.full_name} for {transcript.student.user.full_name}.",
+            category=Notification.Category.TRANSCRIPT,
+            tone=Notification.Tone.SUCCESS,
+            target_url="/registry",
+            target_ref=transcript.reference_code,
         )
 
         return Response(TranscriptRequestSerializer(transcript).data)
@@ -240,6 +286,7 @@ class TranscriptRejectView(APIView):
             decision=ApprovalRecord.Decision.REJECTED,
             notes=reason,
         )
+        transcript._prefetched_objects_cache = {}
 
         log_audit_event(
             event_type=AuditEventType.TRANSCRIPT_REJECTED,
@@ -248,6 +295,15 @@ class TranscriptRejectView(APIView):
             outcome=AuditOutcome.WARNING,
             request=request,
             details=f"Transcript request rejected: {reason}",
+        )
+        create_notification(
+            recipient=transcript.student.user,
+            title=f"Transcript {transcript.reference_code} Returned / Rejected",
+            message=f"Reason: {reason}",
+            category=Notification.Category.TRANSCRIPT,
+            tone=Notification.Tone.ERROR,
+            target_url="/student?tab=applications",
+            target_ref=transcript.reference_code,
         )
 
         return Response(TranscriptRequestSerializer(transcript).data)
@@ -266,7 +322,7 @@ class TranscriptGenerateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        verification_id = transcript.verification_id or uuid.uuid4()
+        verification_id = transcript.verification_id or TranscriptRequest.generate_verification_id()
         payload = build_transcript_payload(transcript, verification_id)
         pdf_bytes = generate_draft_pdf(transcript, verification_id)
         filename = f"{transcript.reference_code}-v{transcript.version}-draft.pdf"
@@ -360,6 +416,15 @@ class TranscriptSignAndIssueView(APIView):
                 f"verification_id={transcript.verification_id}."
             ),
         )
+        create_notification(
+            recipient=transcript.student.user,
+            title=f"Official Transcript {transcript.reference_code} Issued",
+            message=f"Your digitally signed transcript (Verification ID: {transcript.verification_id}) is ready for download.",
+            category=Notification.Category.TRANSCRIPT,
+            tone=Notification.Tone.SUCCESS,
+            target_url="/student?tab=applications",
+            target_ref=transcript.reference_code,
+        )
 
         return Response(TranscriptRequestSerializer(transcript).data)
 
@@ -404,21 +469,74 @@ class TranscriptRevokeView(APIView):
             request=request,
             details=f"Revoked official transcript v{transcript.version}: {reason}",
         )
+        create_notification(
+            recipient=transcript.student.user,
+            title=f"Transcript {transcript.reference_code} Revoked",
+            message=f"Your transcript was revoked. Reason: {reason}",
+            category=Notification.Category.TRANSCRIPT,
+            tone=Notification.Tone.WARNING,
+            target_url="/student?tab=applications",
+            target_ref=transcript.reference_code,
+        )
 
         return Response(TranscriptRequestSerializer(transcript).data)
 
 
+class TranscriptCancelView(APIView):
+    """POST /api/v1/transcripts/{id}/cancel/ — Student cancels a submitted request before review."""
+
+    permission_classes = [IsStudent]
+
+    def post(self, request, transcript_id):
+        transcript = _get_transcript_or_404(transcript_id)
+        if transcript.student.user_id != request.user.id:
+            return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
+        if transcript.status not in {TranscriptStatus.SUBMITTED, TranscriptStatus.PENDING_REVIEW}:
+            return Response(
+                {"detail": "Only requests in SUBMITTED or PENDING_REVIEW state can be cancelled."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        transcript.status = TranscriptStatus.CANCELLED
+        transcript.save(update_fields=["status", "updated_at"])
+        log_audit_event(
+            event_type=AuditEventType.TRANSCRIPT_CANCELLED,
+            actor=request.user,
+            target_ref=transcript.reference_code,
+            outcome=AuditOutcome.WARNING,
+            request=request,
+            details="Student cancelled transcript request before review.",
+        )
+        return Response(TranscriptRequestSerializer(transcript).data)
+
+
 class TranscriptReplaceView(APIView):
-    """POST /api/v1/transcripts/{id}/replace/ — Registry creates a replacement version for a revoked transcript."""
+    """POST /api/v1/transcripts/{id}/replace/ — Registry creates a replacement version."""
 
     permission_classes = [IsRegistryOrAdmin]
 
     def post(self, request, transcript_id):
         original = _get_transcript_or_404(transcript_id)
-        if original.status != TranscriptStatus.REVOKED:
+        if original.status not in {TranscriptStatus.REVOKED, TranscriptStatus.ISSUED}:
             return Response(
-                {"detail": "Only REVOKED transcripts can be replaced with a new version."},
+                {"detail": "Only ISSUED or REVOKED transcripts can be replaced with a new version."},
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        reason = (request.data.get("reason") or original.revocation_reason or "Updated academic record / replacement version issued.").strip()
+        if original.status == TranscriptStatus.ISSUED:
+            original.status = TranscriptStatus.REVOKED
+            original.revocation_reason = f"Superseded by v{original.version + 1}: {reason}"
+            original.revoked_by = request.user
+            original.revoked_at = timezone.now()
+            original.save(update_fields=["status", "revocation_reason", "revoked_by", "revoked_at", "updated_at"])
+            RevocationRecord.objects.update_or_create(
+                transcript=original,
+                defaults={
+                    "initiated_by": request.user,
+                    "approved_by": request.user,
+                    "reason": original.revocation_reason,
+                    "revoked_at": original.revoked_at,
+                },
             )
 
         new_version = original.version + 1
@@ -441,6 +559,7 @@ class TranscriptReplaceView(APIView):
             status=TranscriptStatus.UNDER_REVIEW,
             version=new_version,
             replaces=original,
+            replacement_reason=reason,
             cgpa_snapshot=metrics["cgpa"],
             gpa_scale_snapshot=original.student.gpa_scale,
             award_class_snapshot=metrics["standing"],
@@ -454,8 +573,17 @@ class TranscriptReplaceView(APIView):
             request=request,
             details=(
                 f"Created replacement transcript {replacement.reference_code} (v{replacement.version}) "
-                f"superseding revoked {original.reference_code} (v{original.version})."
+                f"superseding {original.reference_code} (v{original.version}). Reason: {reason}"
             ),
+        )
+        create_notification(
+            recipient=original.student.user,
+            title=f"Replacement Transcript {replacement.reference_code} Initiated",
+            message=f"A new version (v{replacement.version}) has been created for your transcript.",
+            category=Notification.Category.TRANSCRIPT,
+            tone=Notification.Tone.INFO,
+            target_url="/student?tab=applications",
+            target_ref=replacement.reference_code,
         )
 
         return Response(
@@ -472,7 +600,7 @@ class TranscriptDownloadView(APIView):
     def get(self, request, transcript_id):
         transcript = _get_transcript_or_404(transcript_id)
 
-        if request.user.role == UserRole.STUDENT:
+        if request.user.role in STUDENT_ROLES:
             if transcript.student.user_id != request.user.id:
                 return Response(
                     {"detail": "You can only download your own transcripts."},
@@ -500,6 +628,14 @@ class TranscriptDownloadView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
+        log_audit_event(
+            event_type=AuditEventType.TRANSCRIPT_DOWNLOADED,
+            actor=request.user,
+            target_ref=transcript.reference_code,
+            outcome=AuditOutcome.SUCCESS,
+            request=request,
+            details=f"Downloaded official PDF for {transcript.reference_code} (v{transcript.version}).",
+        )
         filename = f"{transcript.reference_code}-v{transcript.version}.pdf"
         return FileResponse(
             transcript.pdf_file.open("rb"),
@@ -519,15 +655,12 @@ class VerifyByIdView(APIView):
     def get(self, request, verification_id):
         raw_id = (verification_id or "").strip()
         transcript = None
-        try:
-            parsed_uuid = uuid.UUID(raw_id)
+        if raw_id:
             transcript = (
                 TranscriptRequest.objects.select_related("student__user")
-                .filter(verification_id=parsed_uuid)
+                .filter(verification_id__iexact=raw_id)
                 .first()
             )
-        except ValueError:
-            transcript = None
 
         if transcript is None:
             _record_verification_log(
@@ -715,14 +848,11 @@ class VerifyDocumentUploadView(APIView):
         # Resolve transcript record by verification_id (if provided) or by SHA-256 fingerprint
         transcript = None
         if raw_verification_id:
-            try:
-                transcript = (
-                    TranscriptRequest.objects.select_related("student__user")
-                    .filter(verification_id=uuid.UUID(raw_verification_id))
-                    .first()
-                )
-            except ValueError:
-                transcript = None
+            transcript = (
+                TranscriptRequest.objects.select_related("student__user")
+                .filter(verification_id__iexact=raw_verification_id)
+                .first()
+            )
 
         prelim = verify_uploaded_pdf(pdf_bytes, expected_sha256=transcript.sha256_hash if transcript else None)
 
@@ -894,6 +1024,7 @@ class SystemOverviewView(APIView):
 
         return Response(
             {
+                "total_users": User.objects.count(),
                 "total_students": StudentProfile.objects.count(),
                 "pending_requests": TranscriptRequest.objects.filter(status__in=pending_statuses).count(),
                 "approved_transcripts": TranscriptRequest.objects.filter(
@@ -908,5 +1039,7 @@ class SystemOverviewView(APIView):
                 "verifications_24h": verifications_24h,
                 "security_alerts_open": security_alerts_open,
                 "signing_key_status": key_status,
+                "service_health": "HEALTHY" if key_status == "ACTIVE" else "DEGRADED",
+                "key_storage_status": "ONLINE" if key_status == "ACTIVE" else "OFFLINE",
             }
         )

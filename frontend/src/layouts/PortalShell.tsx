@@ -1,8 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Award, CheckCircle2, Clock, Globe, Lock, LogOut, X } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Award, CheckCheck, CheckCircle2, Clock, Globe, Lock, LogOut, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { authService, notificationService } from '../api/services';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { Alert, Button, InputField, Modal } from '../components/ui';
 import {
   HamburgerButton,
   LiquidScrollProgress,
@@ -13,6 +16,8 @@ import {
   staggerItem,
   type NavOverlayItem,
 } from '../motion';
+import type { NotificationItem } from '../types';
+import { formatTimestamp } from '../utils/format';
 import '../styles/portal-theme.css';
 import '../layouts/layouts.css';
 
@@ -39,14 +44,41 @@ export const PortalShell: React.FC<PortalShellProps> = ({
   tabs,
   activeTab,
   onTabChange,
-  notificationCount = 0,
-  notifications = [],
   children,
 }) => {
-  const { user, logout } = useAuth();
+  const { user, logout, setUser } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [notifItems, setNotifItems] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const notifClusterRef = useRef<HTMLDivElement>(null);
+
+  // First-login forced password change
+  const [newPw, setNewPw] = useState('');
+  const [confirmPw, setConfirmPw] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwErr, setPwErr] = useState<string | null>(null);
+
+  const loadNotifications = useCallback(async () => {
+    try {
+      const res = await notificationService.list();
+      setNotifItems(res.items || []);
+      setUnreadCount(res.unread_count || 0);
+    } catch {
+      // Ignore transient polling failures
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadNotifications();
+    const timer = window.setInterval(() => {
+      void loadNotifications();
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [loadNotifications]);
 
   useEffect(() => {
     if (!notifOpen) return;
@@ -65,6 +97,57 @@ export const PortalShell: React.FC<PortalShellProps> = ({
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [notifOpen]);
+
+  const handleMarkRead = async (item: NotificationItem) => {
+    if (!item.is_read) {
+      try {
+        await notificationService.markRead(item.id);
+        setNotifItems((prev) => prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n)));
+        setUnreadCount((c) => Math.max(0, c - 1));
+      } catch {
+        // ignore
+      }
+    }
+    setNotifOpen(false);
+    if (item.target_url) {
+      navigate(item.target_url);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await notificationService.markAllRead();
+      setNotifItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      setUnreadCount(0);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleFirstLoginPasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwErr(null);
+    if (newPw.length < 8) {
+      setPwErr('Password must be at least 8 characters.');
+      return;
+    }
+    if (newPw !== confirmPw) {
+      setPwErr('Passwords do not match.');
+      return;
+    }
+    setPwBusy(true);
+    try {
+      const res = await authService.changePassword(newPw);
+      setUser(res.user);
+      setNewPw('');
+      setConfirmPw('');
+      toast.success('Your password has been updated.');
+    } catch (err) {
+      setPwErr(err instanceof Error ? err.message : 'Unable to update password.');
+    } finally {
+      setPwBusy(false);
+    }
+  };
 
   const displayName = user?.full_name || 'Authorized User';
   const initials = displayName
@@ -101,7 +184,6 @@ export const PortalShell: React.FC<PortalShellProps> = ({
                 <span className="vt-landing-brand-title">DIGITAL TRANSCRIPT SYSTEM</span>
                 <span className="vt-landing-brand-sub-row">
                   <span className="vt-landing-brand-sub">{portalSubtitle}</span>
-                  <span className="vt-student-project-tag">STUDENT PROJECT</span>
                 </span>
               </div>
             </button>
@@ -146,13 +228,16 @@ export const PortalShell: React.FC<PortalShellProps> = ({
               <button
                 type="button"
                 className="pt-icon-btn"
-                onClick={() => setNotifOpen((prev) => !prev)}
+                onClick={() => {
+                  setNotifOpen((prev) => !prev);
+                  void loadNotifications();
+                }}
                 aria-label="Notifications"
                 aria-expanded={notifOpen}
               >
-                <NotificationBellIcon size={15} active={notificationCount > 0} />
-                {notificationCount > 0 && (
-                  <span className="pt-notif-dot">{notificationCount}</span>
+                <NotificationBellIcon size={15} active={unreadCount > 0} />
+                {unreadCount > 0 && (
+                  <span className="pt-notif-dot">{unreadCount}</span>
                 )}
               </button>
 
@@ -184,38 +269,70 @@ export const PortalShell: React.FC<PortalShellProps> = ({
                     exit="exit"
                   >
                     <div className="mx-popover-head">
-                      <span className="mx-popover-title">Portal Notifications</span>
-                      <button
-                        type="button"
-                        className="vt-btn vt-btn-ghost vt-btn-sm"
-                        onClick={() => setNotifOpen(false)}
-                        aria-label="Close notifications"
-                      >
-                        <X size={14} />
-                      </button>
+                      <span className="mx-popover-title">Notifications ({unreadCount} unread)</span>
+                      <div className="row-center" style={{ gap: 4 }}>
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            className="vt-btn vt-btn-ghost vt-btn-sm"
+                            onClick={handleMarkAllRead}
+                            title="Mark all as read"
+                          >
+                            <CheckCheck size={14} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="vt-btn vt-btn-ghost vt-btn-sm"
+                          onClick={() => setNotifOpen(false)}
+                          aria-label="Close notifications"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
                     </div>
                     <div className="mx-popover-body">
-                      {notifications.length === 0 ? (
+                      {notifItems.length === 0 ? (
                         <div className="mx-popover-empty">
                           <NotificationBellIcon size={20} />
-                          <span>No unread operational notifications.</span>
+                          <span>No notifications yet.</span>
                         </div>
                       ) : (
-                        notifications.map((n, idx) => (
-                          <motion.div key={idx} className="mx-notif" variants={staggerItem}>
+                        notifItems.map((n) => (
+                          <motion.div
+                            key={n.id}
+                            className="mx-notif"
+                            variants={staggerItem}
+                            onClick={() => handleMarkRead(n)}
+                            style={{
+                              cursor: 'pointer',
+                              opacity: n.is_read ? 0.72 : 1,
+                              backgroundColor: n.is_read ? 'transparent' : 'rgba(139, 87, 42, 0.06)',
+                              borderRadius: 8,
+                            }}
+                          >
                             <div
                               className={`mx-notif-icon ${
-                                n.tone === 'amber' ? 'mx-notif-icon-amber' : 'mx-notif-icon-green'
+                                n.tone === 'warning' || n.tone === 'error'
+                                  ? 'mx-notif-icon-amber'
+                                  : 'mx-notif-icon-green'
                               }`}
                             >
-                              {n.tone === 'amber' ? <Clock size={16} /> : <CheckCircle2 size={16} />}
+                              {n.tone === 'warning' || n.tone === 'error' ? (
+                                <Clock size={16} />
+                              ) : (
+                                <CheckCircle2 size={16} />
+                              )}
                             </div>
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontWeight: 700, fontSize: 12.5, color: '#23150b' }}>
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div style={{ fontWeight: n.is_read ? 600 : 700, fontSize: 12.5, color: '#23150b' }}>
                                 {n.title}
                               </div>
                               <div className="body-sm" style={{ marginTop: 2 }}>
-                                {n.body}
+                                {n.message}
+                              </div>
+                              <div className="body-sm" style={{ fontSize: 10.5, color: '#8a7868', marginTop: 3 }}>
+                                {formatTimestamp(n.created_at)}
                               </div>
                             </div>
                           </motion.div>
@@ -256,6 +373,38 @@ export const PortalShell: React.FC<PortalShellProps> = ({
 
       <main className="pt-main">{children}</main>
 
+      <Modal
+        open={Boolean(user?.must_change_password)}
+        onClose={() => {}}
+        title="Set Your New Institutional Password"
+      >
+        <form onSubmit={handleFirstLoginPasswordChange} className="stack-md">
+          <Alert tone="info">
+            For your security, you must set a new personal password before continuing.
+          </Alert>
+          {pwErr && <Alert tone="error">{pwErr}</Alert>}
+          <InputField
+            label="New Password"
+            type="password"
+            required
+            value={newPw}
+            onChange={(e) => setNewPw(e.target.value)}
+            placeholder="Minimum 8 characters"
+          />
+          <InputField
+            label="Confirm New Password"
+            type="password"
+            required
+            value={confirmPw}
+            onChange={(e) => setConfirmPw(e.target.value)}
+            placeholder="Re-enter new password"
+          />
+          <Button type="submit" variant="primary" loading={pwBusy}>
+            Update Password &amp; Continue
+          </Button>
+        </form>
+      </Modal>
+
       <footer className="vt-landing-footer">
         <div className="vt-landing-footer-inner">
           <div className="row-center" style={{ gap: 10 }}>
@@ -265,7 +414,6 @@ export const PortalShell: React.FC<PortalShellProps> = ({
               </div>
               <div style={{ fontSize: 11, color: 'rgba(248, 235, 216, 0.65)', display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
                 <span>Official Academic Verification</span>
-                <span className="vt-student-project-tag vt-student-project-tag-dark">STUDENT PROJECT</span>
               </div>
             </div>
           </div>

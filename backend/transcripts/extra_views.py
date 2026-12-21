@@ -8,7 +8,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import UserRole
+from accounts.models import Notification, STUDENT_ROLES, UserRole
 from accounts.permissions import (
     IsAuditViewer,
     IsHodOrAdmin,
@@ -16,8 +16,9 @@ from accounts.permissions import (
     IsStaffMember,
     IsStudent,
 )
-from audit.models import AuditEventType, AuditOutcome
-from audit.services import log_audit_event
+from accounts.services import create_notification, notify_roles
+from audit.models import AuditEvent, AuditEventType, AuditOutcome
+from audit.services import log_audit_event, verify_audit_chain
 from transcripts.engine_adapter import get_signing_key_status
 from transcripts.models import (
     ApprovalRecord,
@@ -37,9 +38,18 @@ class TranscriptStartReviewView(APIView):
     permission_classes = [IsRegistryOrAdmin]
 
     def post(self, request, transcript_id):
-        trx = get_object_or_404(TranscriptRequest, pk=transcript_id)
+        trx = get_object_or_404(TranscriptRequest.objects.select_related("student__user"), pk=transcript_id)
         trx.status = TranscriptStatus.UNDER_REVIEW
         trx.save(update_fields=["status", "updated_at"])
+        create_notification(
+            recipient=trx.student.user,
+            title=f"Transcript {trx.reference_code} Under Review",
+            message="The Academic Registry has started reviewing your transcript request.",
+            category=Notification.Category.TRANSCRIPT,
+            tone=Notification.Tone.INFO,
+            target_url="/student?tab=applications",
+            target_ref=trx.reference_code,
+        )
         return Response(TranscriptRequestSerializer(trx).data)
 
 
@@ -49,9 +59,19 @@ class TranscriptVerifyRecordsView(APIView):
     permission_classes = [IsRegistryOrAdmin]
 
     def post(self, request, transcript_id):
-        trx = get_object_or_404(TranscriptRequest, pk=transcript_id)
+        trx = get_object_or_404(TranscriptRequest.objects.select_related("student__user"), pk=transcript_id)
         trx.status = TranscriptStatus.ACADEMIC_VERIFICATION
         trx.save(update_fields=["status", "updated_at"])
+        notify_roles(
+            {UserRole.HOD, UserRole.APPROVER},
+            title=f"Transcript {trx.reference_code} Awaiting Approval",
+            message=f"{trx.student.user.full_name} ({trx.student.matric_number}) is ready for academic verification.",
+            category=Notification.Category.TRANSCRIPT,
+            tone=Notification.Tone.INFO,
+            target_url="/hod",
+            target_ref=trx.reference_code,
+            department=trx.student.department,
+        )
         return Response(TranscriptRequestSerializer(trx).data)
 
 
@@ -313,45 +333,71 @@ class VerificationLogListView(APIView):
 
 
 class SecurityAlertListView(APIView):
-    """GET /api/v1/admin/security-alerts/ — Derived from failed verification & login events."""
+    """GET /api/v1/admin/security-alerts/ — Derived from failed verification & authentication/security audit events."""
 
     permission_classes = [IsAuditViewer]
 
     def get(self, request):
+        alerts = []
         failed_logs = VerificationLog.objects.filter(outcome="INVALID")[:20]
-        data = [
-            {
-                "id": str(log.id),
-                "severity": "HIGH",
-                "category": "TAMPER_DETECTED",
-                "title": "Tampered PDF / Invalid Signature Rejected",
-                "details": f"Verification attempt for {log.verification_id_queried} failed integrity validation.",
-                "ip_address": log.ip_address,
-                "timestamp": log.timestamp.isoformat(),
-                "resolved": True,
-            }
-            for log in failed_logs
-        ]
-        return Response(data)
+        for log in failed_logs:
+            alerts.append(
+                {
+                    "id": str(log.id),
+                    "severity": "HIGH",
+                    "category": "TAMPER_DETECTED",
+                    "title": "Tampered PDF / Invalid Signature Rejected",
+                    "details": f"Verification attempt for {log.verification_id_queried} failed integrity validation.",
+                    "ip_address": log.ip_address,
+                    "timestamp": log.timestamp.isoformat(),
+                    "resolved": True,
+                }
+            )
+        failed_events = AuditEvent.objects.filter(
+            outcome__in=[AuditOutcome.FAILURE, AuditOutcome.WARNING],
+            event_type__in=[AuditEventType.LOGIN, AuditEventType.MFA_VERIFIED, AuditEventType.TRANSCRIPT_REVOKED],
+        )[:30]
+        for ev in failed_events:
+            cat = "LOGIN_ANOMALY" if ev.event_type in {AuditEventType.LOGIN, AuditEventType.MFA_VERIFIED} else "KEY_GOVERNANCE"
+            alerts.append(
+                {
+                    "id": str(ev.id),
+                    "severity": "HIGH" if ev.outcome == AuditOutcome.FAILURE else "MEDIUM",
+                    "category": cat,
+                    "title": f"{ev.get_event_type_display()} ({ev.outcome})",
+                    "details": ev.details,
+                    "ip_address": ev.ip_address,
+                    "timestamp": ev.timestamp.isoformat(),
+                    "resolved": ev.outcome != AuditOutcome.FAILURE,
+                }
+            )
+        alerts.sort(key=lambda a: a["timestamp"], reverse=True)
+        return Response(alerts[:50])
 
 
 class EvaluationMetricsView(APIView):
-    """GET /api/v1/admin/evaluation-metrics/ — Guide Section 13 & 18 metrics."""
+    """GET /api/v1/admin/evaluation-metrics/ — Real database-derived operational & verification metrics."""
 
     permission_classes = [IsAuditViewer]
 
     def get(self, request):
+        total_verifications = VerificationLog.objects.count()
+        valid_verifications = VerificationLog.objects.filter(outcome="VALID").count()
+        invalid_verifications = VerificationLog.objects.filter(outcome="INVALID").count()
+        issued_count = TranscriptRequest.objects.filter(status=TranscriptStatus.ISSUED).count()
+        revoked_count = TranscriptRequest.objects.filter(status=TranscriptStatus.REVOKED).count()
+        chain_ok, total_audit_events, _ = verify_audit_chain()
+
         return Response(
             {
-                "qr_lookup_latency_ms": 185,
-                "pdf_validation_latency_ms": 640,
-                "qr_generation_latency_ms": 92,
-                "signing_overhead_ms": 410,
-                "tamper_detection_rate_pct": 100,
-                "authentic_validation_rate_pct": 100,
-                "false_acceptance_rate_pct": 0,
-                "false_rejection_rate_pct": 0,
-                "throughput_rps": 42,
+                "total_verifications": total_verifications,
+                "valid_verifications": valid_verifications,
+                "invalid_verifications": invalid_verifications,
+                "issued_transcripts": issued_count,
+                "revoked_transcripts": revoked_count,
+                "total_audit_events": total_audit_events,
+                "audit_chain_intact": chain_ok,
+                "signing_key_status": get_signing_key_status(),
             }
         )
 

@@ -1,18 +1,29 @@
-"""Serializers for authentication, MFA, password reset, and user administration."""
+"""Serializers for authentication, MFA, password reset, notifications, support, and user administration."""
 
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
-from accounts.models import User, UserRole
+from accounts.models import (
+    InstitutionalSettings,
+    Notification,
+    PasswordChangeRequest,
+    SupportMessage,
+    SupportTicket,
+    User,
+    UserRole,
+)
 
 
 class UserSerializer(serializers.ModelSerializer):
-    """Matches Team 1's `User` TypeScript interface."""
+    """Institutional user payload aligned with frontend User contract."""
 
     id = serializers.CharField(read_only=True)
     department = serializers.SerializerMethodField()
     faculty = serializers.SerializerMethodField()
     staff_id = serializers.SerializerMethodField()
+    matric_number = serializers.SerializerMethodField()
+    programme = serializers.SerializerMethodField()
+    current_level = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -24,11 +35,17 @@ class UserSerializer(serializers.ModelSerializer):
             "department",
             "faculty",
             "staff_id",
+            "matric_number",
+            "programme",
+            "current_level",
+            "email_verified",
+            "must_change_password",
             "mfa_enabled",
             "is_active",
+            "created_at",
             "last_login",
         ]
-        read_only_fields = ["id", "email", "last_login"]
+        read_only_fields = ["id", "email", "created_at", "last_login"]
 
     def get_department(self, obj: User):
         return obj.department or None
@@ -45,31 +62,63 @@ class UserSerializer(serializers.ModelSerializer):
             return stu.matric_number
         return None
 
+    def get_matric_number(self, obj: User):
+        stu = getattr(obj, "student_profile", None)
+        return stu.matric_number if stu else None
+
+    def get_programme(self, obj: User):
+        stu = getattr(obj, "student_profile", None)
+        return stu.programme if stu else None
+
+    def get_current_level(self, obj: User):
+        stu = getattr(obj, "student_profile", None)
+        return stu.current_level if stu else None
+
 
 class UserCreateSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=255)
     email = serializers.EmailField()
     role = serializers.ChoiceField(choices=UserRole.choices)
     department = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
+    faculty = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
     staff_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
+    matric_number = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
+    programme = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+    current_level = serializers.IntegerField(required=False, default=100, min_value=100, max_value=900)
+    admission_year = serializers.IntegerField(required=False, min_value=1950, max_value=2100)
+    is_active = serializers.BooleanField(required=False, default=True)
+    password = serializers.CharField(required=False, allow_blank=True, write_only=True, trim_whitespace=False)
+    generate_password = serializers.BooleanField(required=False, default=False)
+    must_change_password = serializers.BooleanField(required=False, default=True)
 
 
-class UserRoleUpdateSerializer(serializers.ModelSerializer):
-    """Allows Super Administrators to update user role, activation, or MFA flag."""
+class UserProfileUpdateSerializer(serializers.Serializer):
+    """Allows Super Administrators to update full user profile, role, and status."""
 
+    full_name = serializers.CharField(max_length=255, required=False)
+    email = serializers.EmailField(required=False)
     role = serializers.ChoiceField(choices=UserRole.choices, required=False)
+    department = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    faculty = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    staff_id = serializers.CharField(max_length=64, required=False, allow_blank=True)
+    matric_number = serializers.CharField(max_length=64, required=False, allow_blank=True)
+    programme = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    current_level = serializers.IntegerField(required=False, min_value=100, max_value=900)
     is_active = serializers.BooleanField(required=False)
     mfa_enabled = serializers.BooleanField(required=False)
-
-    class Meta:
-        model = User
-        fields = ["role", "is_active", "mfa_enabled"]
+    email_verified = serializers.BooleanField(required=False)
+    must_change_password = serializers.BooleanField(required=False)
 
 
 class LoginSerializer(serializers.Serializer):
     email = serializers.EmailField(required=False)
     identifier = serializers.CharField(required=False, allow_blank=False)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
+    login_category = serializers.ChoiceField(
+        choices=["student", "staff", "admin"],
+        required=False,
+        allow_blank=True,
+    )
 
     def validate(self, attrs):
         raw_id = (attrs.get("identifier") or attrs.get("email") or "").strip()
@@ -81,7 +130,16 @@ class LoginSerializer(serializers.Serializer):
 
 class MFAVerifySerializer(serializers.Serializer):
     mfa_session_token = serializers.UUIDField()
-    code = serializers.CharField(min_length=6, max_length=6)
+    code = serializers.CharField(min_length=6, max_length=16)
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(required=False, allow_blank=True, write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_new_password(self, value: str) -> str:
+        validate_password(value)
+        return value
 
 
 class PasswordResetRequestSerializer(serializers.Serializer):
@@ -89,10 +147,134 @@ class PasswordResetRequestSerializer(serializers.Serializer):
 
 
 class PasswordResetConfirmSerializer(serializers.Serializer):
-    uid = serializers.CharField()
+    uid = serializers.CharField(required=False, allow_blank=True)
     token = serializers.CharField()
     new_password = serializers.CharField(write_only=True, trim_whitespace=False)
 
     def validate_new_password(self, value: str) -> str:
         validate_password(value)
         return value
+
+
+class PasswordChangeRequestCreateSerializer(serializers.Serializer):
+    reason = serializers.CharField(min_length=10, max_length=1000)
+
+
+class PasswordChangeRequestReviewSerializer(serializers.Serializer):
+    decision = serializers.ChoiceField(choices=["APPROVED", "REJECTED"])
+    review_notes = serializers.CharField(required=False, allow_blank=True, default="", max_length=1000)
+
+
+class PasswordChangeRequestSerializer(serializers.ModelSerializer):
+    id = serializers.CharField(read_only=True)
+    user_id = serializers.CharField(source="user.id", read_only=True)
+    user_name = serializers.CharField(source="user.full_name", read_only=True)
+    user_email = serializers.EmailField(source="user.email", read_only=True)
+    matric_number = serializers.SerializerMethodField()
+    reviewed_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PasswordChangeRequest
+        fields = [
+            "id",
+            "user_id",
+            "user_name",
+            "user_email",
+            "matric_number",
+            "reason",
+            "status",
+            "reviewed_by_name",
+            "review_notes",
+            "reviewed_at",
+            "created_at",
+        ]
+
+    def get_matric_number(self, obj: PasswordChangeRequest):
+        stu = getattr(obj.user, "student_profile", None)
+        return stu.matric_number if stu else None
+
+    def get_reviewed_by_name(self, obj: PasswordChangeRequest):
+        return obj.reviewed_by.full_name if obj.reviewed_by else None
+
+
+class InstitutionalSettingsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InstitutionalSettings
+        fields = [
+            "institution_name",
+            "allowed_email_domains",
+            "enforce_email_domain",
+            "require_admin_password_approval",
+            "matric_number_pattern",
+            "dual_control_revocation",
+            "max_failed_logins",
+            "lockout_minutes",
+            "updated_at",
+        ]
+        read_only_fields = ["updated_at"]
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    id = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = Notification
+        fields = [
+            "id",
+            "title",
+            "message",
+            "category",
+            "tone",
+            "target_url",
+            "target_ref",
+            "is_read",
+            "read_at",
+            "created_at",
+        ]
+
+
+class SupportMessageSerializer(serializers.ModelSerializer):
+    id = serializers.CharField(read_only=True)
+    sender_name = serializers.SerializerMethodField()
+    sender_role = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SupportMessage
+        fields = ["id", "sender_name", "sender_role", "message", "is_staff_reply", "created_at"]
+
+    def get_sender_name(self, obj: SupportMessage):
+        return obj.sender.full_name if obj.sender else "System"
+
+    def get_sender_role(self, obj: SupportMessage):
+        return obj.sender.role if obj.sender else "SYSTEM"
+
+
+class SupportTicketSerializer(serializers.ModelSerializer):
+    id = serializers.CharField(read_only=True)
+    user_name = serializers.CharField(source="user.full_name", read_only=True)
+    user_email = serializers.EmailField(source="user.email", read_only=True)
+    user_role = serializers.CharField(source="user.role", read_only=True)
+    assigned_to_name = serializers.SerializerMethodField()
+    messages = SupportMessageSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = SupportTicket
+        fields = [
+            "id",
+            "ticket_ref",
+            "user_name",
+            "user_email",
+            "user_role",
+            "category",
+            "subject",
+            "description",
+            "status",
+            "assigned_to_name",
+            "resolved_at",
+            "created_at",
+            "updated_at",
+            "messages",
+        ]
+
+    def get_assigned_to_name(self, obj: SupportTicket):
+        return obj.assigned_to.full_name if obj.assigned_to else None

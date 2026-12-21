@@ -24,15 +24,21 @@ import type {
   AuditEvent,
   AuditIntegrityResult,
   Course,
+  DepartmentItem,
   DepartmentProgramme,
   EvaluationMetrics,
+  FacultyItem,
+  InstitutionalSettingsItem,
   LoginResponse,
+  NotificationItem,
+  PasswordChangeRequestItem,
   PublicCertificateRecord,
   RevocationRecord,
   SecurityAlert,
   SigningServiceStatus,
   StudentProfile,
   StudentResult,
+  SupportTicketItem,
   SystemOverview,
   TranscriptRequest,
   TranscriptShare,
@@ -66,9 +72,8 @@ async function mockTransition(
 export const authService = {
   /**
    * `identifier` is a Matriculation Number, staff ID, or institutional email.
-   * PROPOSED CONTRACT: POST /auth/login/ { identifier, password } (confirm with Team 2).
    */
-  async login(identifier: string, password: string): Promise<LoginResponse> {
+  async login(identifier: string, password: string, loginCategory?: 'student' | 'staff' | 'admin'): Promise<LoginResponse> {
     if (USE_MOCK_API) {
       await delay();
       const id = identifier.trim().toLowerCase();
@@ -87,8 +92,67 @@ export const authService = {
     }
     return apiRequest<LoginResponse>('/auth/login/', {
       method: 'POST',
-      body: { identifier, password },
+      body: { identifier, password, ...(loginCategory ? { login_category: loginCategory } : {}) },
       skipAuth: true,
+    });
+  },
+
+  async logout(): Promise<void> {
+    if (USE_MOCK_API) return;
+    try {
+      await apiRequest('/auth/logout/', { method: 'POST' });
+    } catch {
+      // Best-effort audit log on logout
+    }
+  },
+
+  async changePassword(newPassword: string, currentPassword?: string): Promise<{ detail: string; user: User }> {
+    return apiRequest('/auth/change-password/', {
+      method: 'POST',
+      body: { new_password: newPassword, current_password: currentPassword || '' },
+    });
+  },
+
+  async sendEmailVerification(): Promise<{ detail: string; email_configured: boolean }> {
+    return apiRequest('/auth/email/send-verification/', { method: 'POST' });
+  },
+
+  async confirmEmailVerification(token: string): Promise<{ detail: string; email_verified: boolean }> {
+    return apiRequest('/auth/email/verify/', { method: 'POST', body: { token }, skipAuth: true });
+  },
+
+  async getMfaStatus(): Promise<{ mfa_enabled: boolean; recovery_codes_remaining: number }> {
+    return apiRequest('/auth/mfa/status/');
+  },
+
+  async setupMfa(): Promise<{ mfa_secret: string; otpauth_uri: string }> {
+    return apiRequest('/auth/mfa/setup/', { method: 'POST' });
+  },
+
+  async confirmMfa(code: string): Promise<{ mfa_enabled: boolean; recovery_codes: string[]; detail: string }> {
+    return apiRequest('/auth/mfa/confirm/', { method: 'POST', body: { code } });
+  },
+
+  async disableMfa(password: string, code: string): Promise<{ mfa_enabled: boolean; detail: string }> {
+    return apiRequest('/auth/mfa/disable/', { method: 'POST', body: { password, code } });
+  },
+
+  async listPasswordChangeRequests(): Promise<PasswordChangeRequestItem[]> {
+    return apiRequest('/auth/password-change-requests/');
+  },
+
+  async submitPasswordChangeRequest(reason: string): Promise<PasswordChangeRequestItem> {
+    return apiRequest('/auth/password-change-requests/', { method: 'POST', body: { reason } });
+  },
+
+  async reviewPasswordChangeRequest(
+    requestId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    reviewNotes = ''
+  ): Promise<PasswordChangeRequestItem> {
+    return apiRequest(`/auth/password-change-requests/${requestId}/review/`, {
+      method: 'POST',
+      body: { decision, review_notes: reviewNotes },
     });
   },
 
@@ -328,6 +392,53 @@ export const academicsService = {
     }
     return apiRequest<StudentResult>(`/results/${resultId}/verify/`, { method: 'POST' });
   },
+
+  async editResult(resultId: string, payload: { score?: number; is_carryover?: boolean }): Promise<StudentResult> {
+    return apiRequest<StudentResult>(`/results/${resultId}/edit/`, { method: 'PATCH', body: payload });
+  },
+
+  async listFaculties(): Promise<FacultyItem[]> {
+    return apiRequest<FacultyItem[]>('/academics/faculties/');
+  },
+
+  async createFaculty(payload: { code: string; name: string; is_active?: boolean }): Promise<FacultyItem> {
+    return apiRequest<FacultyItem>('/academics/faculties/', { method: 'POST', body: payload });
+  },
+
+  async updateFaculty(id: string, payload: Partial<FacultyItem>): Promise<FacultyItem> {
+    return apiRequest<FacultyItem>(`/academics/faculties/${id}/`, { method: 'PATCH', body: payload });
+  },
+
+  async listDepartmentsRaw(): Promise<DepartmentItem[]> {
+    return apiRequest<DepartmentItem[]>('/academics/departments/');
+  },
+
+  async createDepartment(payload: { faculty_id: string; code: string; name: string; is_active?: boolean; is_approved?: boolean }): Promise<DepartmentItem> {
+    return apiRequest<DepartmentItem>('/academics/departments/', { method: 'POST', body: payload });
+  },
+
+  async updateDepartment(id: string, payload: Record<string, unknown>): Promise<DepartmentItem> {
+    return apiRequest<DepartmentItem>(`/academics/departments/${id}/`, { method: 'PATCH', body: payload });
+  },
+
+  async createProgramme(payload: {
+    department_id: string;
+    degree_code: string;
+    programme: string;
+    gpa_scale?: number;
+    duration_years?: number;
+    min_graduation_credits?: number;
+  }): Promise<DepartmentProgramme> {
+    return apiRequest<DepartmentProgramme>('/academics/programmes/', { method: 'POST', body: payload });
+  },
+
+  async updateProgramme(id: string, payload: Record<string, unknown>): Promise<DepartmentProgramme> {
+    return apiRequest<DepartmentProgramme>(`/academics/programmes/${id}/`, { method: 'PATCH', body: payload });
+  },
+
+  async setCurrentSession(id: string): Promise<AcademicSession> {
+    return apiRequest<AcademicSession>(`/academics/sessions/${id}/`, { method: 'PATCH', body: { is_current: true } });
+  },
 };
 
 export const transcriptService = {
@@ -480,7 +591,7 @@ export const transcriptService = {
     });
   },
 
-  async replace(id: string): Promise<TranscriptRequest> {
+  async replace(id: string, reason?: string): Promise<TranscriptRequest> {
     if (USE_MOCK_API) {
       await delay();
       const item = MOCK_TRANSCRIPTS.find((t) => t.id === id);
@@ -500,7 +611,14 @@ export const transcriptService = {
       MOCK_TRANSCRIPTS.unshift(replacement);
       return replacement;
     }
-    return apiRequest<TranscriptRequest>(`/transcripts/${id}/replace/`, { method: 'POST' });
+    return apiRequest<TranscriptRequest>(`/transcripts/${id}/replace/`, {
+      method: 'POST',
+      body: reason ? { reason } : undefined,
+    });
+  },
+
+  async cancelRequest(id: string): Promise<TranscriptRequest> {
+    return apiRequest<TranscriptRequest>(`/transcripts/${id}/cancel/`, { method: 'POST' });
   },
 
   async downloadPdf(id: string): Promise<Blob> {
@@ -715,12 +833,25 @@ export const adminAuditService = {
     return apiRequest<SystemOverview>('/admin/overview/');
   },
 
-  async listUsers(): Promise<User[]> {
+  async listUsers(params?: { search?: string; role?: string; status?: string }): Promise<User[]> {
     if (USE_MOCK_API) {
       await delay();
       return [...MOCK_USERS];
     }
-    return apiRequest<User[]>('/users/');
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.role && params.role !== 'ALL') qs.set('role', params.role);
+    if (params?.status && params.status !== 'all') qs.set('status', params.status);
+    const query = qs.toString();
+    return apiRequest<User[]>(`/users/${query ? `?${query}` : ''}`);
+  },
+
+  async getUserDetail(userId: string): Promise<{
+    user: User;
+    activity: AuditEvent[];
+    password_requests: PasswordChangeRequestItem[];
+  }> {
+    return apiRequest(`/users/${userId}/`);
   },
 
   async updateUserRole(userId: string, role: UserRole, isActive: boolean): Promise<User> {
@@ -736,6 +867,30 @@ export const adminAuditService = {
       method: 'PATCH',
       body: { role, is_active: isActive },
     });
+  },
+
+  async updateUser(userId: string, payload: Record<string, unknown>): Promise<User> {
+    return apiRequest<User>(`/users/${userId}/`, { method: 'PATCH', body: payload });
+  },
+
+  async resetUserPassword(userId: string, password?: string): Promise<{
+    user_id: string;
+    temporary_password: string | null;
+    must_change_password: boolean;
+    detail: string;
+  }> {
+    return apiRequest(`/users/${userId}/reset-password/`, {
+      method: 'POST',
+      body: password ? { password } : {},
+    });
+  },
+
+  async getInstitutionalSettings(): Promise<InstitutionalSettingsItem> {
+    return apiRequest<InstitutionalSettingsItem>('/admin/settings/');
+  },
+
+  async updateInstitutionalSettings(payload: Partial<InstitutionalSettingsItem>): Promise<InstitutionalSettingsItem> {
+    return apiRequest<InstitutionalSettingsItem>('/admin/settings/', { method: 'PATCH', body: payload });
   },
 
   async resetUserMfa(userId: string): Promise<{
@@ -762,24 +917,49 @@ export const adminAuditService = {
     });
   },
 
-  async listAuditEvents(eventType?: string): Promise<AuditEvent[]> {
+  async listAuditEvents(params?: string | {
+    event_type?: string;
+    user?: string;
+    target?: string;
+    outcome?: string;
+    date_from?: string;
+    date_to?: string;
+  }): Promise<AuditEvent[]> {
     if (USE_MOCK_API) {
       await delay();
-      if (!eventType || eventType === 'ALL') return [...MOCK_AUDIT_EVENTS];
-      return MOCK_AUDIT_EVENTS.filter((e) => e.event_type === eventType);
+      return [...MOCK_AUDIT_EVENTS];
     }
-    const qs = eventType && eventType !== 'ALL' ? `?event_type=${encodeURIComponent(eventType)}` : '';
-    return apiRequest<AuditEvent[]>(`/audit/${qs}`);
+    if (typeof params === 'string') {
+      const qs = params && params !== 'ALL' ? `?event_type=${encodeURIComponent(params)}` : '';
+      return apiRequest<AuditEvent[]>(`/audit/${qs}`);
+    }
+    const qs = new URLSearchParams();
+    if (params?.event_type && params.event_type !== 'ALL') qs.set('event_type', params.event_type);
+    if (params?.user) qs.set('user', params.user);
+    if (params?.target) qs.set('target', params.target);
+    if (params?.outcome && params.outcome !== 'ALL') qs.set('outcome', params.outcome);
+    if (params?.date_from) qs.set('date_from', params.date_from);
+    if (params?.date_to) qs.set('date_to', params.date_to);
+    const query = qs.toString();
+    return apiRequest<AuditEvent[]>(`/audit/${query ? `?${query}` : ''}`);
   },
 
-  /** PROPOSED: POST /users/ — create a staff account (backend sends activation email; no password set here). */
   async createUser(payload: {
     full_name: string;
     email: string;
     role: UserRole;
     department?: string;
+    faculty?: string;
     staff_id?: string;
-  }): Promise<User> {
+    matric_number?: string;
+    programme?: string;
+    current_level?: number;
+    admission_year?: number;
+    is_active?: boolean;
+    password?: string;
+    generate_password?: boolean;
+    must_change_password?: boolean;
+  }): Promise<User & { generated_password?: string }> {
     if (USE_MOCK_API) {
       await delay();
       const created: User = {
@@ -791,7 +971,7 @@ export const adminAuditService = {
       MOCK_USERS.push(created);
       return created;
     }
-    return apiRequest<User>('/users/', { method: 'POST', body: payload });
+    return apiRequest<User & { generated_password?: string }>('/users/', { method: 'POST', body: payload });
   },
 
   /** PROPOSED (Team 3): GET /audit/integrity/ — latest hash-chain integrity sweep result. */
@@ -997,5 +1177,32 @@ export const monitoringService = {
       return { ...MOCK_EVALUATION_METRICS };
     }
     return apiRequest<EvaluationMetrics>('/admin/evaluation-metrics/');
+  },
+};
+
+export const notificationService = {
+  async list(): Promise<{ unread_count: number; items: NotificationItem[] }> {
+    return apiRequest('/notifications/');
+  },
+  async markRead(id: string): Promise<NotificationItem> {
+    return apiRequest(`/notifications/${id}/read/`, { method: 'POST' });
+  },
+  async markAllRead(): Promise<{ unread_count: number }> {
+    return apiRequest('/notifications/read-all/', { method: 'POST' });
+  },
+};
+
+export const supportService = {
+  async listTickets(): Promise<SupportTicketItem[]> {
+    return apiRequest('/support/tickets/');
+  },
+  async createTicket(payload: { category: string; subject: string; description: string }): Promise<SupportTicketItem> {
+    return apiRequest('/support/tickets/', { method: 'POST', body: payload });
+  },
+  async updateStatus(ticketId: string, status: string): Promise<SupportTicketItem> {
+    return apiRequest(`/support/tickets/${ticketId}/`, { method: 'PATCH', body: { status } });
+  },
+  async reply(ticketId: string, message: string): Promise<SupportTicketItem> {
+    return apiRequest(`/support/tickets/${ticketId}/reply/`, { method: 'POST', body: { message } });
   },
 };

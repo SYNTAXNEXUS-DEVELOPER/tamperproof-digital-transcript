@@ -14,6 +14,7 @@ import {
   transcriptService,
   verificationService,
 } from '../../api/services';
+import { HelpSupportPanel } from '../../components/HelpSupportPanel';
 import { InputField, Modal } from '../../components/ui';
 import { useToast } from '../../context/ToastContext';
 import { PortalShell } from '../../layouts/PortalShell';
@@ -54,6 +55,10 @@ export const AuditorDashboard: React.FC = () => {
 
   const [inspectOpen, setInspectOpen] = useState(false);
   const [inspectRef, setInspectRef] = useState('TRX-2026-0412');
+  const [selectedEvent, setSelectedEvent] = useState<AuditEvent | null>(null);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [actionFilter, setActionFilter] = useState('ALL');
 
   useEffect(() => {
     Promise.all([
@@ -114,15 +119,18 @@ export const AuditorDashboard: React.FC = () => {
 
   const filteredEvents = events
     .filter((e) => {
+      if (actionFilter !== 'ALL' && e.event_type !== actionFilter) return false;
+      if (dateFrom && e.timestamp.slice(0, 10) < dateFrom) return false;
+      if (dateTo && e.timestamp.slice(0, 10) > dateTo) return false;
       const effective = activeTab === 'users' ? 'security' : subTab;
       if (effective === 'issuance')
-        return ['PDF_SIGNED', 'TRANSCRIPT_ISSUED', 'TRANSCRIPT_REVOKED'].includes(e.event_type);
+        return ['PDF_SIGNED', 'TRANSCRIPT_ISSUED', 'TRANSCRIPT_REVOKED', 'TRANSCRIPT_REPLACED'].includes(e.event_type);
       if (effective === 'approvals')
-        return ['RESULT_VERIFIED', 'TRANSCRIPT_APPROVED', 'TRANSCRIPT_REJECTED'].includes(e.event_type);
+        return ['RESULT_VERIFIED', 'RESULT_RECORDED', 'RESULT_UPDATED', 'TRANSCRIPT_APPROVED', 'TRANSCRIPT_REJECTED'].includes(e.event_type);
       if (effective === 'security')
-        return ['USER_ROLE_UPDATED', 'MFA_VERIFIED', 'LOGIN'].includes(e.event_type);
+        return ['USER_ROLE_UPDATED', 'ACCOUNT_CREATED', 'ACCOUNT_UPDATED', 'MFA_VERIFIED', 'MFA_CONFIGURED', 'LOGIN', 'LOGOUT'].includes(e.event_type);
       if (effective === 'access')
-        return ['VERIFICATION_LOOKUP', 'VERIFICATION_PDF_UPLOAD'].includes(e.event_type);
+        return ['VERIFICATION_LOOKUP', 'VERIFICATION_PDF_UPLOAD', 'TRANSCRIPT_DOWNLOADED'].includes(e.event_type);
       return true;
     })
     .filter((e) => {
@@ -373,6 +381,23 @@ export const AuditorDashboard: React.FC = () => {
             <div className="pt-panel pt-panel-wave stack-md">
               <div style={{ fontWeight: 700, fontSize: 15 }}>Chronological System Audit Ledger</div>
 
+              <div className="row-center" style={{ flexWrap: 'wrap', gap: 8 }}>
+                <select
+                  className="vt-select"
+                  style={{ width: 'auto' }}
+                  value={actionFilter}
+                  onChange={(e) => setActionFilter(e.target.value)}
+                  aria-label="Filter by action"
+                >
+                  <option value="ALL">All Actions</option>
+                  {Array.from(new Set(events.map((ev) => ev.event_type))).map((et) => (
+                    <option key={et} value={et}>{et}</option>
+                  ))}
+                </select>
+                <input type="date" className="vt-input" style={{ width: 'auto' }} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} aria-label="From date" />
+                <input type="date" className="vt-input" style={{ width: 'auto' }} value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label="To date" />
+              </div>
+
               <div className="pt-subtabs">
                 {[
                   { id: 'all' as const, label: `All Events (${events.length})` },
@@ -409,9 +434,9 @@ export const AuditorDashboard: React.FC = () => {
                   </thead>
                   <tbody>
                     {filteredEvents.map((e) => (
-                      <tr key={e.id}>
+                      <tr key={e.id} onClick={() => setSelectedEvent(e)} style={{ cursor: 'pointer' }}>
                         <td style={{ whiteSpace: 'nowrap' }}>{formatTimestamp(e.timestamp)}</td>
-                        <td className="mono-sm" style={{ fontWeight: 700 }}>{e.id}</td>
+                        <td className="mono-sm" style={{ fontWeight: 700 }}>#{e.sequence}</td>
                         <td style={{ fontWeight: 600 }}>{categoryLabel(e.event_type)}</td>
                         <td>{e.actor_name}</td>
                         <td>{e.details}</td>
@@ -520,11 +545,7 @@ export const AuditorDashboard: React.FC = () => {
           </div>
         </div>
       ) : activeTab === 'help' ? (
-        <div className="pt-panel">
-          <p className="body-sm">
-            Auditors hold strictly read-only permissions across all issuance, approval, revocation, and public verification logs. No academic grades or signing keys can be modified from the Audit Portal.
-          </p>
-        </div>
+        <HelpSupportPanel />
       ) : null}
       </TabStage>
 
@@ -534,6 +555,24 @@ export const AuditorDashboard: React.FC = () => {
           <strong>Independent Compliance &amp; Audit Notice:</strong> This ledger is cryptographically hash-chained and tamper-evident. Any unauthorized alteration to prior logs breaks the validation hash chain and alerts compliance.
         </span>
       </div>
+
+      <Modal
+        open={Boolean(selectedEvent)}
+        onClose={() => setSelectedEvent(null)}
+        title={`Audit Event #${selectedEvent?.sequence || ''}`}
+      >
+        {selectedEvent && (
+          <div className="stack-sm" style={{ fontSize: 13 }}>
+            <div><strong>Action:</strong> {selectedEvent.event_type} ({selectedEvent.outcome})</div>
+            <div><strong>Actor:</strong> {selectedEvent.actor_name} ({selectedEvent.actor_role})</div>
+            <div><strong>Target Record:</strong> <span className="mono">{selectedEvent.target_ref}</span></div>
+            <div><strong>Timestamp:</strong> {formatTimestamp(selectedEvent.timestamp)}</div>
+            <div><strong>IP Address:</strong> <span className="mono">{selectedEvent.ip_address || '—'}</span></div>
+            <div><strong>Details:</strong> {selectedEvent.details}</div>
+            <div><strong>Chain Hash:</strong> <code className="mono-sm" style={{ wordBreak: 'break-all' }}>{selectedEvent.chain_hash}</code></div>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={inspectOpen}

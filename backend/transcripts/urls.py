@@ -19,6 +19,7 @@ from transcripts.extra_views import (
 from transcripts.views import (
     SystemOverviewView,
     TranscriptApproveView,
+    TranscriptCancelView,
     TranscriptCreateRequestView,
     TranscriptDownloadView,
     TranscriptGenerateView,
@@ -44,6 +45,7 @@ transcripts_urlpatterns = [
     path("<uuid:transcript_id>/revoke/", TranscriptRevokeView.as_view(), name="transcript-revoke"),
     path("<uuid:transcript_id>/revoke/initiate/", TranscriptInitiateRevocationView.as_view(), name="transcript-revoke-initiate"),
     path("<uuid:transcript_id>/replace/", TranscriptReplaceView.as_view(), name="transcript-replace"),
+    path("<uuid:transcript_id>/cancel/", TranscriptCancelView.as_view(), name="transcript-cancel"),
     path("<uuid:transcript_id>/download/", TranscriptDownloadView.as_view(), name="transcript-download"),
     path("<uuid:transcript_id>/shares/", TranscriptShareCreateView.as_view(), name="transcript-share-create"),
 ]

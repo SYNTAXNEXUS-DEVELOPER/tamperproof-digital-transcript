@@ -30,7 +30,7 @@ from django.utils import timezone
 @dataclass
 class SignedArtefact:
     pdf_bytes: bytes
-    verification_id: uuid.UUID
+    verification_id: str
     sha256_hash: str
     certificate_serial: str
     certificate_subject: str
@@ -103,7 +103,7 @@ def _build_minimal_pdf(lines: list[str]) -> bytes:
     return bytes(output)
 
 
-def build_transcript_payload(transcript_request, verification_id: uuid.UUID) -> dict[str, Any]:
+def build_transcript_payload(transcript_request, verification_id: str) -> dict[str, Any]:
     """Assemble the canonical JSON payload shared with Team 3's `transcript_engine/`."""
     student = transcript_request.student
     metrics = student.compute_academic_metrics()
@@ -159,7 +159,7 @@ def build_transcript_payload(transcript_request, verification_id: uuid.UUID) -> 
     }
 
 
-def generate_draft_pdf(transcript_request, verification_id: uuid.UUID) -> bytes:
+def generate_draft_pdf(transcript_request, verification_id: str) -> bytes:
     """Generate an unsigned draft PDF via Team 3's engine (or minimal fallback)."""
     payload = build_transcript_payload(transcript_request, verification_id)
     engine = _load_team3_engine()
@@ -191,7 +191,9 @@ def generate_draft_pdf(transcript_request, verification_id: uuid.UUID) -> bytes:
 
 def generate_and_sign_transcript(transcript_request) -> SignedArtefact:
     """Generate PDF and apply cryptographic signing via Team 3's engine (or SHA-256 fallback)."""
-    verification_id = transcript_request.verification_id or uuid.uuid4()
+    from transcripts.models import TranscriptRequest
+
+    verification_id = transcript_request.verification_id or TranscriptRequest.generate_verification_id()
     payload = build_transcript_payload(transcript_request, verification_id)
     engine = _load_team3_engine()
 

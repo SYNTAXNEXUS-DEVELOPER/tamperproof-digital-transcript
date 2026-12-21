@@ -47,7 +47,7 @@ export const LoginPage: React.FC = () => {
     setError(null);
     setLoading(true);
     try {
-      const res = await login(identifier, password, rememberMe);
+      const res = await login(identifier, password, rememberMe, category);
       if (res.mfa_required && res.mfa_session_token) {
         setMfaToken(res.mfa_session_token);
         toast.info('Enter your 6-digit authenticator code to complete sign-in.', 'MFA Required');

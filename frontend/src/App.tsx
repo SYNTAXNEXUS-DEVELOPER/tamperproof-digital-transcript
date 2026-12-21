@@ -6,6 +6,7 @@ import { MotionRoot, PageTransition } from './motion';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
+import { VerifyEmailPage } from './pages/auth/VerifyEmailPage';
 import { SuperAdminDashboard } from './pages/admin/SuperAdminDashboard';
 import { AuditorDashboard } from './pages/auditor/AuditorDashboard';
 import { ExamOfficerDashboard } from './pages/exam/ExamOfficerDashboard';
@@ -37,12 +38,13 @@ const AnimatedRoutes: React.FC = () => {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
 
         {/* Role-Based Dashboards */}
         <Route
           path="/student"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT']}>
+            <ProtectedRoute allowedRoles={['STUDENT', 'GRADUATE']}>
               <StudentDashboard />
             </ProtectedRoute>
           }
@@ -50,7 +52,7 @@ const AnimatedRoutes: React.FC = () => {
         <Route
           path="/registry"
           element={
-            <ProtectedRoute allowedRoles={['REGISTRY_OFFICER']}>
+            <ProtectedRoute allowedRoles={['REGISTRY_OFFICER', 'REGISTRAR']}>
               <RegistryDashboard />
             </ProtectedRoute>
           }
@@ -66,7 +68,7 @@ const AnimatedRoutes: React.FC = () => {
         <Route
           path="/hod"
           element={
-            <ProtectedRoute allowedRoles={['HOD']}>
+            <ProtectedRoute allowedRoles={['HOD', 'APPROVER']}>
               <HodDashboard />
             </ProtectedRoute>
           }

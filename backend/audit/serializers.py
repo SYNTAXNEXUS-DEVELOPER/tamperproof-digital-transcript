@@ -19,6 +19,8 @@ class AuditEventSerializer(serializers.ModelSerializer):
             "target_ref",
             "outcome",
             "ip_address",
+            "user_agent",
+            "metadata",
             "chain_hash",
             "timestamp",
             "details",

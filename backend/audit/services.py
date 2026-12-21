@@ -30,6 +30,7 @@ def log_audit_event(
     outcome: str = AuditOutcome.SUCCESS,
     request=None,
     ip_address: Optional[str] = None,
+    metadata: Optional[dict] = None,
 ) -> AuditEvent:
     """Append a new hash-chained AuditEvent safely inside a transaction."""
     last_event = (
@@ -44,6 +45,7 @@ def log_audit_event(
     resolved_name = actor_name or (resolved_actor.full_name if resolved_actor else "External Verifier")
     resolved_role = actor_role or (resolved_actor.role if resolved_actor else "PUBLIC")
     resolved_ip = ip_address or extract_client_ip(request)
+    resolved_ua = ((request.META.get("HTTP_USER_AGENT") or "")[:255]) if request is not None else ""
 
     event = AuditEvent(
         sequence=next_sequence,
@@ -54,6 +56,8 @@ def log_audit_event(
         target_ref=str(target_ref),
         outcome=outcome,
         ip_address=resolved_ip,
+        user_agent=resolved_ua,
+        metadata=metadata or {},
         previous_hash=prev_hash,
         timestamp=timezone.now(),
         details=details,

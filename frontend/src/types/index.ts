@@ -1,20 +1,26 @@
 export type UserRole =
   | 'SUPER_ADMIN'
+  | 'REGISTRAR'
   | 'REGISTRY_OFFICER'
   | 'EXAM_OFFICER'
   | 'HOD'
+  | 'APPROVER'
   | 'STUDENT'
+  | 'GRADUATE'
   | 'AUDITOR';
 
 export type TranscriptStatus =
   | 'SUBMITTED'
+  | 'PENDING_REVIEW'
   | 'UNDER_REVIEW'
   | 'ACADEMIC_VERIFICATION'
   | 'APPROVED'
+  | 'PROCESSING'
   | 'GENERATED'
   | 'DIGITALLY_SIGNED'
   | 'ISSUED'
   | 'REJECTED'
+  | 'CANCELLED'
   | 'REVOKED';
 
 export type VerificationOutcome =
@@ -32,8 +38,14 @@ export interface User {
   department?: string;
   faculty?: string;
   staff_id?: string;
+  matric_number?: string;
+  programme?: string;
+  current_level?: number;
+  email_verified?: boolean;
+  must_change_password?: boolean;
   mfa_enabled: boolean;
   is_active: boolean;
+  created_at?: string;
   last_login?: string;
 }
 
@@ -102,6 +114,15 @@ export interface StudentResult {
   verified_at?: string;
 }
 
+export interface ApprovalRecordItem {
+  id: string;
+  reviewer_name: string;
+  reviewer_role: string;
+  decision: 'APPROVED' | 'REJECTED';
+  notes: string;
+  decided_at: string;
+}
+
 export interface TranscriptRequest {
   id: string;
   reference_code: string;
@@ -110,6 +131,7 @@ export interface TranscriptRequest {
   student_name: string;
   programme: string;
   department: string;
+  faculty?: string;
   recipient_name: string;
   recipient_organization: string;
   recipient_email: string;
@@ -122,17 +144,20 @@ export interface TranscriptRequest {
   certificate_serial?: string;
   rejection_reason?: string;
   revocation_reason?: string;
+  replacement_reason?: string;
   revocation_pending?: boolean;
   revocation_initiated_by?: string;
   supersedes_ref?: string;
   recipient_reference?: string;
   approval_note?: string;
+  approval_records?: ApprovalRecordItem[];
   submitted_at: string;
   updated_at: string;
   issued_at?: string;
   revoked_at?: string;
   cgpa?: number;
   gpa_scale?: number;
+  award_class?: string;
 }
 
 export interface VerificationResult {
@@ -296,12 +321,100 @@ export interface SecurityAlert {
 /** Academic structure record (Guide Section 5 departments / programmes). */
 export interface DepartmentProgramme {
   id: string;
+  faculty_id?: string;
   faculty: string;
+  department_id?: string;
   department: string;
   programme: string;
   degree_code: string;
   gpa_scale: number;
+  duration_years?: number;
   min_graduation_credits: number;
+  is_active?: boolean;
+  is_approved?: boolean;
+}
+
+export interface FacultyItem {
+  id: string;
+  code: string;
+  name: string;
+  is_active: boolean;
+}
+
+export interface DepartmentItem {
+  id: string;
+  code: string;
+  name: string;
+  faculty_id: string;
+  faculty_name: string;
+  is_active: boolean;
+  is_approved: boolean;
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  category: string;
+  tone: 'info' | 'success' | 'warning' | 'error';
+  target_url: string;
+  target_ref: string;
+  is_read: boolean;
+  read_at?: string | null;
+  created_at: string;
+}
+
+export interface PasswordChangeRequestItem {
+  id: string;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+  matric_number?: string | null;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'COMPLETED';
+  reviewed_by_name?: string | null;
+  review_notes?: string;
+  reviewed_at?: string | null;
+  created_at: string;
+  reset_link?: string;
+}
+
+export interface SupportMessageItem {
+  id: string;
+  sender_name: string;
+  sender_role: string;
+  message: string;
+  is_staff_reply: boolean;
+  created_at: string;
+}
+
+export interface SupportTicketItem {
+  id: string;
+  ticket_ref: string;
+  user_name: string;
+  user_email: string;
+  user_role: string;
+  category: string;
+  subject: string;
+  description: string;
+  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+  assigned_to_name?: string | null;
+  resolved_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  messages: SupportMessageItem[];
+}
+
+export interface InstitutionalSettingsItem {
+  institution_name: string;
+  allowed_email_domains: string[];
+  enforce_email_domain: boolean;
+  require_admin_password_approval: boolean;
+  matric_number_pattern: string;
+  dual_control_revocation: boolean;
+  max_failed_logins: number;
+  lockout_minutes: number;
+  updated_at: string;
 }
 
 /** Public institutional signing certificate metadata (Guide Sections 2, 4, 5 cryptographic_keys). */
@@ -320,13 +433,21 @@ export interface PublicCertificateRecord {
 
 /** Prototype evaluation & operational performance indicators (Guide Sections 13 & 18). */
 export interface EvaluationMetrics {
-  qr_lookup_latency_ms: number;
-  pdf_validation_latency_ms: number;
-  qr_generation_latency_ms: number;
-  signing_overhead_ms: number;
-  tamper_detection_rate_pct: number;
-  authentic_validation_rate_pct: number;
-  false_acceptance_rate_pct: number;
-  false_rejection_rate_pct: number;
-  throughput_rps: number;
+  total_verifications?: number;
+  valid_verifications?: number;
+  invalid_verifications?: number;
+  issued_transcripts?: number;
+  revoked_transcripts?: number;
+  total_audit_events?: number;
+  audit_chain_intact?: boolean;
+  signing_key_status?: string;
+  qr_lookup_latency_ms?: number;
+  pdf_validation_latency_ms?: number;
+  qr_generation_latency_ms?: number;
+  signing_overhead_ms?: number;
+  tamper_detection_rate_pct?: number;
+  authentic_validation_rate_pct?: number;
+  false_acceptance_rate_pct?: number;
+  false_rejection_rate_pct?: number;
+  throughput_rps?: number;
 }

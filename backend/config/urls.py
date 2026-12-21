@@ -4,7 +4,13 @@ from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
-from accounts.urls import auth_urlpatterns, users_urlpatterns
+from accounts.urls import (
+    auth_urlpatterns,
+    notifications_urlpatterns,
+    settings_urlpatterns,
+    support_urlpatterns,
+    users_urlpatterns,
+)
 from academics.urls import (
     academics_urlpatterns,
     results_urlpatterns,
@@ -34,6 +40,9 @@ urlpatterns = [
     path("api/v1/transcripts/", include(transcripts_urlpatterns)),
     path("api/v1/verify/", include(verify_urlpatterns)),
     path("api/v1/admin/", include(admin_urlpatterns)),
+    path("api/v1/admin/", include(settings_urlpatterns)),
+    path("api/v1/notifications/", include(notifications_urlpatterns)),
+    path("api/v1/support/", include(support_urlpatterns)),
     path("api/v1/signing/", include(signing_urlpatterns)),
     path("api/v1/revocations/", include(revocations_urlpatterns)),
     path("api/v1/shares/", include(shares_urlpatterns)),

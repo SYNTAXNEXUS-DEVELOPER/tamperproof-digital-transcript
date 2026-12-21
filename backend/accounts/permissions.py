@@ -2,13 +2,13 @@
 
 from rest_framework.permissions import BasePermission
 
-from accounts.models import UserRole
+from accounts.models import ADMIN_ROLES, APPROVER_ROLES, STAFF_ROLES, STUDENT_ROLES, UserRole
 
 
 class HasRole(BasePermission):
     """Base permission checking authenticated active user against allowed roles."""
 
-    allowed_roles: tuple[str, ...] = ()
+    allowed_roles: tuple[str, ...] | set[str] = ()
 
     def has_permission(self, request, view) -> bool:
         user = request.user
@@ -21,38 +21,32 @@ class HasRole(BasePermission):
 
 
 class IsSuperAdmin(HasRole):
-    allowed_roles = (UserRole.SUPER_ADMIN,)
+    allowed_roles = ADMIN_ROLES
 
 
 class IsRegistryOrAdmin(HasRole):
-    allowed_roles = (UserRole.REGISTRY_OFFICER, UserRole.SUPER_ADMIN)
+    allowed_roles = {UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR, UserRole.SUPER_ADMIN}
 
 
 class IsExamOfficerOrAdmin(HasRole):
-    allowed_roles = (UserRole.EXAM_OFFICER, UserRole.SUPER_ADMIN)
+    allowed_roles = {UserRole.EXAM_OFFICER, UserRole.SUPER_ADMIN}
 
 
 class IsHodOrAdmin(HasRole):
-    allowed_roles = (UserRole.HOD, UserRole.SUPER_ADMIN)
+    allowed_roles = APPROVER_ROLES
 
 
 class IsStudent(HasRole):
-    allowed_roles = (UserRole.STUDENT,)
+    allowed_roles = STUDENT_ROLES
 
 
 class IsAuditViewer(HasRole):
-    allowed_roles = (UserRole.AUDITOR, UserRole.SUPER_ADMIN)
+    allowed_roles = {UserRole.AUDITOR, UserRole.SUPER_ADMIN}
 
 
 class IsOverviewViewer(HasRole):
-    allowed_roles = (UserRole.SUPER_ADMIN, UserRole.AUDITOR, UserRole.REGISTRY_OFFICER)
+    allowed_roles = {UserRole.SUPER_ADMIN, UserRole.AUDITOR, UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR}
 
 
 class IsStaffMember(HasRole):
-    allowed_roles = (
-        UserRole.SUPER_ADMIN,
-        UserRole.REGISTRY_OFFICER,
-        UserRole.EXAM_OFFICER,
-        UserRole.HOD,
-        UserRole.AUDITOR,
-    )
+    allowed_roles = STAFF_ROLES

@@ -1,5 +1,6 @@
 """API views for students, academic sessions, courses, and result verification."""
 
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -12,20 +13,26 @@ from academics.models import (
     AcademicSession,
     Course,
     CourseRegistration,
+    Department,
+    Faculty,
     Programme,
     Semester,
     StudentProfile,
     StudentResult,
+    calculate_grade_and_point,
 )
 from academics.serializers import (
     AcademicSessionSerializer,
     CourseSerializer,
+    DepartmentSerializer,
+    FacultySerializer,
     ProgrammeSerializer,
     StudentProfileSerializer,
     StudentResultSerializer,
 )
-from accounts.models import UserRole
-from accounts.permissions import IsExamOfficerOrAdmin, IsStaffMember, IsStudent
+from accounts.models import Notification, STUDENT_ROLES, UserRole
+from accounts.permissions import IsExamOfficerOrAdmin, IsStaffMember, IsStudent, IsSuperAdmin
+from accounts.services import create_notification
 from audit.models import AuditEventType, AuditOutcome
 from audit.services import log_audit_event
 
@@ -82,7 +89,7 @@ class StudentDetailView(APIView):
             StudentProfile.objects.select_related("user"),
             pk=student_id,
         )
-        if request.user.role == UserRole.STUDENT and profile.user_id != request.user.id:
+        if request.user.role in STUDENT_ROLES and profile.user_id != request.user.id:
             return Response(
                 {"detail": "You do not have permission to view another student's profile."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -90,14 +97,219 @@ class StudentDetailView(APIView):
         return Response(StudentProfileSerializer(profile).data)
 
 
+class FacultyListCreateView(APIView):
+    """GET / POST /api/v1/academics/faculties/ — List or create faculties."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(FacultySerializer(Faculty.objects.all(), many=True).data)
+
+    def post(self, request):
+        if request.user.role != UserRole.SUPER_ADMIN:
+            return Response({"detail": "Only Super Administrators can manage faculties."}, status=status.HTTP_403_FORBIDDEN)
+        code = (request.data.get("code") or "").strip().upper()
+        name = (request.data.get("name") or "").strip()
+        if not code or not name:
+            return Response({"detail": "Faculty code and name are required."}, status=status.HTTP_400_BAD_REQUEST)
+        if Faculty.objects.filter(Q(code__iexact=code) | Q(name__iexact=name)).exists():
+            return Response({"detail": "A faculty with this code or name already exists."}, status=status.HTTP_400_BAD_REQUEST)
+        faculty = Faculty.objects.create(code=code, name=name, is_active=bool(request.data.get("is_active", True)))
+        log_audit_event(
+            event_type=AuditEventType.ACADEMIC_STRUCTURE_UPDATED,
+            actor=request.user,
+            target_ref=faculty.code,
+            outcome=AuditOutcome.SUCCESS,
+            request=request,
+            details=f"Created faculty {faculty.name} ({faculty.code}).",
+        )
+        return Response(FacultySerializer(faculty).data, status=status.HTTP_201_CREATED)
+
+
+class FacultyDetailView(APIView):
+    """PATCH /api/v1/academics/faculties/{id}/ — Edit or activate/deactivate faculty."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def patch(self, request, faculty_id):
+        faculty = get_object_or_404(Faculty, pk=faculty_id)
+        if "name" in request.data and request.data["name"].strip():
+            faculty.name = request.data["name"].strip()
+        if "code" in request.data and request.data["code"].strip():
+            faculty.code = request.data["code"].strip().upper()
+        if "is_active" in request.data:
+            faculty.is_active = bool(request.data["is_active"])
+        faculty.save()
+        log_audit_event(
+            event_type=AuditEventType.ACADEMIC_STRUCTURE_UPDATED,
+            actor=request.user,
+            target_ref=faculty.code,
+            outcome=AuditOutcome.SUCCESS,
+            request=request,
+            details=f"Updated faculty {faculty.name} (active={faculty.is_active}).",
+        )
+        return Response(FacultySerializer(faculty).data)
+
+
+class DepartmentListCreateView(APIView):
+    """GET / POST /api/v1/academics/departments/ — List or create departments."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        depts = Department.objects.select_related("faculty").all()
+        return Response(DepartmentSerializer(depts, many=True).data)
+
+    def post(self, request):
+        if request.user.role != UserRole.SUPER_ADMIN:
+            return Response({"detail": "Only Super Administrators can manage departments."}, status=status.HTTP_403_FORBIDDEN)
+        faculty_id = request.data.get("faculty_id")
+        code = (request.data.get("code") or "").strip().upper()
+        name = (request.data.get("name") or "").strip()
+        if not faculty_id or not code or not name:
+            return Response({"detail": "Faculty, department code, and name are required."}, status=status.HTTP_400_BAD_REQUEST)
+        faculty = get_object_or_404(Faculty, pk=faculty_id)
+        if Department.objects.filter(Q(code__iexact=code) | Q(name__iexact=name)).exists():
+            return Response({"detail": "Department code or name already exists."}, status=status.HTTP_400_BAD_REQUEST)
+        dept = Department.objects.create(
+            faculty=faculty,
+            code=code,
+            name=name,
+            is_active=bool(request.data.get("is_active", True)),
+            is_approved=bool(request.data.get("is_approved", True)),
+        )
+        log_audit_event(
+            event_type=AuditEventType.ACADEMIC_STRUCTURE_UPDATED,
+            actor=request.user,
+            target_ref=dept.code,
+            outcome=AuditOutcome.SUCCESS,
+            request=request,
+            details=f"Created department {dept.name} under {faculty.name}.",
+        )
+        return Response(DepartmentSerializer(dept).data, status=status.HTTP_201_CREATED)
+
+
+class DepartmentDetailView(APIView):
+    """PATCH /api/v1/academics/departments/{id}/ — Edit, approve, or assign faculty."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def patch(self, request, dept_id):
+        dept = get_object_or_404(Department.objects.select_related("faculty"), pk=dept_id)
+        if "faculty_id" in request.data and request.data["faculty_id"]:
+            dept.faculty = get_object_or_404(Faculty, pk=request.data["faculty_id"])
+        if "name" in request.data and request.data["name"].strip():
+            dept.name = request.data["name"].strip()
+        if "code" in request.data and request.data["code"].strip():
+            dept.code = request.data["code"].strip().upper()
+        if "is_active" in request.data:
+            dept.is_active = bool(request.data["is_active"])
+        if "is_approved" in request.data:
+            dept.is_approved = bool(request.data["is_approved"])
+        dept.save()
+        log_audit_event(
+            event_type=AuditEventType.ACADEMIC_STRUCTURE_UPDATED,
+            actor=request.user,
+            target_ref=dept.code,
+            outcome=AuditOutcome.SUCCESS,
+            request=request,
+            details=f"Updated department {dept.name} (approved={dept.is_approved}, active={dept.is_active}).",
+        )
+        return Response(DepartmentSerializer(dept).data)
+
+
 class ProgrammeListView(APIView):
-    """GET /api/v1/academics/programmes/ — List approved faculties, departments, and programmes."""
+    """GET / POST /api/v1/academics/programmes/ — List or create degree programmes."""
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         programmes = Programme.objects.select_related("department__faculty").all()
         return Response(ProgrammeSerializer(programmes, many=True).data)
+
+    def post(self, request):
+        if request.user.role != UserRole.SUPER_ADMIN:
+            return Response({"detail": "Only Super Administrators can create programmes."}, status=status.HTTP_403_FORBIDDEN)
+        dept_id = request.data.get("department_id")
+        code = (request.data.get("degree_code") or request.data.get("code") or "").strip().upper()
+        name = (request.data.get("programme") or request.data.get("name") or "").strip()
+        if not dept_id or not code or not name:
+            return Response({"detail": "Department, degree code, and programme name are required."}, status=status.HTTP_400_BAD_REQUEST)
+        dept = get_object_or_404(Department, pk=dept_id)
+        if Programme.objects.filter(Q(code__iexact=code) | Q(name__iexact=name)).exists():
+            return Response({"detail": "Programme code or name already exists."}, status=status.HTTP_400_BAD_REQUEST)
+        prog = Programme.objects.create(
+            department=dept,
+            code=code,
+            name=name,
+            gpa_scale=float(request.data.get("gpa_scale") or 5.0),
+            duration_years=int(request.data.get("duration_years") or 4),
+            min_graduation_credits=int(request.data.get("min_graduation_credits") or 134),
+            is_active=bool(request.data.get("is_active", True)),
+            is_approved=bool(request.data.get("is_approved", True)),
+        )
+        log_audit_event(
+            event_type=AuditEventType.ACADEMIC_STRUCTURE_UPDATED,
+            actor=request.user,
+            target_ref=prog.code,
+            outcome=AuditOutcome.SUCCESS,
+            request=request,
+            details=f"Created programme {prog.name} ({prog.code}) under {dept.name}.",
+        )
+        return Response(ProgrammeSerializer(prog).data, status=status.HTTP_201_CREATED)
+
+
+class ProgrammeDetailView(APIView):
+    """PATCH /api/v1/academics/programmes/{id}/ — Edit, approve, or assign department."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def patch(self, request, prog_id):
+        prog = get_object_or_404(Programme.objects.select_related("department__faculty"), pk=prog_id)
+        if "department_id" in request.data and request.data["department_id"]:
+            prog.department = get_object_or_404(Department, pk=request.data["department_id"])
+        if "programme" in request.data or "name" in request.data:
+            nm = (request.data.get("programme") or request.data.get("name") or "").strip()
+            if nm:
+                prog.name = nm
+        if "degree_code" in request.data or "code" in request.data:
+            cd = (request.data.get("degree_code") or request.data.get("code") or "").strip().upper()
+            if cd:
+                prog.code = cd
+        if "gpa_scale" in request.data:
+            prog.gpa_scale = float(request.data["gpa_scale"])
+        if "min_graduation_credits" in request.data:
+            prog.min_graduation_credits = int(request.data["min_graduation_credits"])
+        if "is_active" in request.data:
+            prog.is_active = bool(request.data["is_active"])
+        if "is_approved" in request.data:
+            prog.is_approved = bool(request.data["is_approved"])
+        prog.save()
+        log_audit_event(
+            event_type=AuditEventType.ACADEMIC_STRUCTURE_UPDATED,
+            actor=request.user,
+            target_ref=prog.code,
+            outcome=AuditOutcome.SUCCESS,
+            request=request,
+            details=f"Updated programme {prog.name} (approved={prog.is_approved}, active={prog.is_active}).",
+        )
+        return Response(ProgrammeSerializer(prog).data)
+
+
+class AcademicSessionDetailView(APIView):
+    """PATCH /api/v1/academics/sessions/{id}/ — Set current academic session."""
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, session_id):
+        if request.user.role not in (UserRole.EXAM_OFFICER, UserRole.SUPER_ADMIN):
+            return Response({"detail": "Only Examination Officers or Super Admins can update sessions."}, status=status.HTTP_403_FORBIDDEN)
+        session = get_object_or_404(AcademicSession, pk=session_id)
+        if request.data.get("is_current"):
+            AcademicSession.objects.exclude(pk=session.pk).update(is_current=False)
+            session.is_current = True
+            session.save(update_fields=["is_current"])
+        return Response(AcademicSessionSerializer(session).data)
 
 
 class AcademicSessionListView(APIView):
@@ -170,19 +382,36 @@ class StudentResultListView(APIView):
             "registration",
             "verified_by",
         )
-        if request.user.role == UserRole.STUDENT:
+        if request.user.role in STUDENT_ROLES:
             queryset = queryset.filter(student__user=request.user)
         return Response(StudentResultSerializer(queryset, many=True).data)
 
+    @transaction.atomic
     def post(self, request):
         if request.user.role not in (UserRole.EXAM_OFFICER, UserRole.SUPER_ADMIN):
             return Response({"detail": "Only Examination Officers or Super Admins can record results."}, status=status.HTTP_403_FORBIDDEN)
-        student = get_object_or_404(StudentProfile, pk=request.data.get("student_id"))
-        course = get_object_or_404(Course, pk=request.data.get("course_id"))
+
+        student_id = request.data.get("student_id")
+        course_id = request.data.get("course_id")
         session_name = (request.data.get("session_name") or "").strip()
         semester_name = (request.data.get("semester") or "First").strip()
+        if not student_id or not course_id or not session_name:
+            return Response(
+                {"detail": "Student, course, and academic session are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            score_val = int(round(float(request.data.get("score"))))
+        except (TypeError, ValueError):
+            return Response({"detail": "Score must be a valid number between 0 and 100."}, status=status.HTTP_400_BAD_REQUEST)
+        if score_val < 0 or score_val > 100:
+            return Response({"detail": "Score must be between 0 and 100."}, status=status.HTTP_400_BAD_REQUEST)
+
+        student = get_object_or_404(StudentProfile, pk=student_id)
+        course = get_object_or_404(Course, pk=course_id)
         session = get_object_or_404(AcademicSession, name=session_name)
-        semester = get_object_or_404(Semester, session=session, name=semester_name)
+        semester, _ = Semester.objects.get_or_create(session=session, name=semester_name)
 
         if StudentResult.objects.filter(student=student, course=course, semester=semester).exists():
             return Response(
@@ -190,20 +419,7 @@ class StudentResultListView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        score = float(request.data.get("score", 0))
-        if score >= 70:
-            grade, gp = "A", 5.0
-        elif score >= 60:
-            grade, gp = "B", 4.0
-        elif score >= 50:
-            grade, gp = "C", 3.0
-        elif score >= 45:
-            grade, gp = "D", 2.0
-        elif score >= 40:
-            grade, gp = "E", 1.0
-        else:
-            grade, gp = "F", 0.0
-
+        grade, gp = calculate_grade_and_point(score_val)
         reg, _ = CourseRegistration.objects.get_or_create(
             student=student,
             course=course,
@@ -215,12 +431,57 @@ class StudentResultListView(APIView):
             course=course,
             semester=semester,
             registration=reg,
-            score=score,
+            score=score_val,
             grade=grade,
             grade_point=gp,
             approved=False,
         )
+
+        log_audit_event(
+            event_type=AuditEventType.RESULT_RECORDED,
+            actor=request.user,
+            target_ref=f"{student.matric_number}:{course.course_code}",
+            outcome=AuditOutcome.SUCCESS,
+            request=request,
+            details=f"Recorded score {score_val} ({grade}) for {student.matric_number} in {course.course_code} ({session.name} {semester.name}).",
+        )
         return Response(StudentResultSerializer(result).data, status=status.HTTP_201_CREATED)
+
+
+class StudentResultUpdateView(APIView):
+    """PATCH /api/v1/results/{result_id}/edit/ — Edit an unapproved result."""
+
+    permission_classes = [IsExamOfficerOrAdmin]
+
+    @transaction.atomic
+    def patch(self, request, result_id):
+        result = get_object_or_404(StudentResult.objects.select_related("student", "course", "semester__session", "registration"), pk=result_id)
+        if result.approved and request.user.role != UserRole.SUPER_ADMIN:
+            return Response(
+                {"detail": "Verified results cannot be modified by an Examination Officer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if "score" in request.data:
+            try:
+                score_val = int(round(float(request.data["score"])))
+            except (TypeError, ValueError):
+                return Response({"detail": "Score must be between 0 and 100."}, status=status.HTTP_400_BAD_REQUEST)
+            if score_val < 0 or score_val > 100:
+                return Response({"detail": "Score must be between 0 and 100."}, status=status.HTTP_400_BAD_REQUEST)
+            result.score = score_val
+        if "is_carryover" in request.data and result.registration:
+            result.registration.is_carryover = bool(request.data["is_carryover"])
+            result.registration.save(update_fields=["is_carryover"])
+        result.save()
+        log_audit_event(
+            event_type=AuditEventType.RESULT_UPDATED,
+            actor=request.user,
+            target_ref=f"{result.student.matric_number}:{result.course.course_code}",
+            outcome=AuditOutcome.SUCCESS,
+            request=request,
+            details=f"Updated result to score {result.score} ({result.grade}).",
+        )
+        return Response(StudentResultSerializer(result).data)
 
 
 class StudentResultByStudentView(APIView):
@@ -230,7 +491,7 @@ class StudentResultByStudentView(APIView):
 
     def get(self, request, student_id):
         profile = get_object_or_404(StudentProfile, pk=student_id)
-        if request.user.role == UserRole.STUDENT and profile.user_id != request.user.id:
+        if request.user.role in STUDENT_ROLES and profile.user_id != request.user.id:
             return Response(
                 {"detail": "You do not have permission to view another student's results."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -275,5 +536,14 @@ class VerifyResultView(APIView):
                 f"{result.course.course_code} ({result.semester.session.name} {result.semester.name}): "
                 f"score {result.score}, grade {result.grade}."
             ),
+        )
+        create_notification(
+            recipient=result.student.user,
+            title=f"Course Result Verified ({result.course.course_code})",
+            message=f"Your grade for {result.course.course_code} ({result.grade}) has been verified.",
+            category=Notification.Category.RESULT,
+            tone=Notification.Tone.SUCCESS,
+            target_url="/student?tab=records",
+            target_ref=result.course.course_code,
         )
         return Response(StudentResultSerializer(result).data)

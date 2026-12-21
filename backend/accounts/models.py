@@ -1,28 +1,65 @@
-"""Custom User model with institutional RBAC roles and TOTP MFA support."""
+"""Custom User model with institutional RBAC roles, encrypted TOTP MFA, notifications, and support."""
 
+import hashlib
+import secrets
 import uuid
 
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import models
 from django.utils import timezone
 import pyotp
 
+from accounts.crypto import decrypt_secret, encrypt_secret
+
 
 class UserRole(models.TextChoices):
     SUPER_ADMIN = "SUPER_ADMIN", "Super Administrator"
+    REGISTRAR = "REGISTRAR", "Registrar"
     REGISTRY_OFFICER = "REGISTRY_OFFICER", "Registry Officer"
     EXAM_OFFICER = "EXAM_OFFICER", "Examination Officer"
     HOD = "HOD", "Head of Department"
+    APPROVER = "APPROVER", "Authorized Approver"
     STUDENT = "STUDENT", "Student"
+    GRADUATE = "GRADUATE", "Graduate"
     AUDITOR = "AUDITOR", "Auditor"
+
+
+STAFF_ROLES = {
+    UserRole.SUPER_ADMIN,
+    UserRole.REGISTRAR,
+    UserRole.REGISTRY_OFFICER,
+    UserRole.EXAM_OFFICER,
+    UserRole.HOD,
+    UserRole.APPROVER,
+    UserRole.AUDITOR,
+}
+
+STUDENT_ROLES = {
+    UserRole.STUDENT,
+    UserRole.GRADUATE,
+}
+
+APPROVER_ROLES = {
+    UserRole.HOD,
+    UserRole.APPROVER,
+    UserRole.REGISTRAR,
+    UserRole.SUPER_ADMIN,
+}
+
+ADMIN_ROLES = {
+    UserRole.SUPER_ADMIN,
+}
 
 
 class UserManager(BaseUserManager):
     def create_user(self, email: str, password: str | None = None, **extra_fields):
         if not email:
             raise ValueError("Users must have an email address.")
-        email = self.normalize_email(email).lower()
-        extra_fields.setdefault("mfa_secret", pyotp.random_base32())
+        email = self.normalize_email(email).lower().strip()
+        raw_secret = extra_fields.pop("mfa_secret", None) or pyotp.random_base32()
+        if not extra_fields.get("mfa_secret_encrypted"):
+            extra_fields["mfa_secret_encrypted"] = encrypt_secret(raw_secret)
         user = self.model(email=email, **extra_fields)
         if password:
             user.set_password(password)
@@ -36,6 +73,7 @@ class UserManager(BaseUserManager):
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
         extra_fields.setdefault("is_active", True)
+        extra_fields.setdefault("email_verified", True)
         extra_fields.setdefault("mfa_enabled", True)
         extra_fields.setdefault("full_name", "System Administrator")
 
@@ -48,7 +86,7 @@ class UserManager(BaseUserManager):
 
 
 class User(AbstractBaseUser, PermissionsMixin):
-    """Institutional user account aligned with Team 1's User contract."""
+    """Institutional user account with RBAC, email verification, and encrypted TOTP MFA."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(unique=True, db_index=True)
@@ -61,8 +99,17 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
     department = models.CharField(max_length=150, blank=True, default="")
     faculty = models.CharField(max_length=150, blank=True, default="")
+
+    email_verified = models.BooleanField(default=False)
+    must_change_password = models.BooleanField(default=False)
+    failed_login_attempts = models.PositiveSmallIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
+
     mfa_enabled = models.BooleanField(default=False)
     mfa_secret = models.CharField(max_length=64, blank=True, default="")
+    mfa_secret_encrypted = models.TextField(blank=True, default="")
+    mfa_recovery_codes = models.JSONField(default=list, blank=True)
+
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -81,18 +128,60 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def save(self, *args, **kwargs):
         self.email = self.email.lower().strip()
-        if not self.mfa_secret:
-            self.mfa_secret = pyotp.random_base32()
+        if self.mfa_secret and not self.mfa_secret_encrypted:
+            self.mfa_secret_encrypted = encrypt_secret(self.mfa_secret)
+            self.mfa_secret = ""
+        if not self.mfa_secret_encrypted:
+            self.mfa_secret_encrypted = encrypt_secret(pyotp.random_base32())
+        self.mfa_secret = ""
         super().save(*args, **kwargs)
+
+    def get_mfa_secret(self) -> str:
+        if self.mfa_secret_encrypted:
+            return decrypt_secret(self.mfa_secret_encrypted)
+        return self.mfa_secret or ""
+
+    def set_mfa_secret(self, raw_secret: str) -> None:
+        self.mfa_secret_encrypted = encrypt_secret(raw_secret)
+        self.mfa_secret = ""
+
+    def generate_recovery_codes(self, count: int = 8) -> list[str]:
+        """Generate `count` single-use recovery codes, store salted hashes, return plaintext once."""
+        alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+        plain_codes = []
+        hashed_codes = []
+        for _ in range(count):
+            part1 = "".join(secrets.choice(alphabet) for _ in range(4))
+            part2 = "".join(secrets.choice(alphabet) for _ in range(4))
+            code = f"{part1}-{part2}"
+            plain_codes.append(code)
+            hashed_codes.append(make_password(code))
+        self.mfa_recovery_codes = hashed_codes
+        return plain_codes
+
+    def verify_recovery_code(self, code: str) -> bool:
+        """Verify and consume a single-use MFA recovery code."""
+        cleaned = (code or "").strip().upper()
+        if not cleaned or not self.mfa_recovery_codes:
+            return False
+        for idx, hashed in enumerate(self.mfa_recovery_codes):
+            if check_password(cleaned, hashed):
+                remaining = list(self.mfa_recovery_codes)
+                remaining.pop(idx)
+                self.mfa_recovery_codes = remaining
+                self.save(update_fields=["mfa_recovery_codes"])
+                return True
+        return False
 
     def verify_totp(self, code: str) -> bool:
         """Validate a 6-digit TOTP authentication code."""
         cleaned = (code or "").strip()
         if len(cleaned) != 6 or not cleaned.isdigit():
             return False
-        if not self.mfa_secret:
+        secret = self.get_mfa_secret()
+        if not secret:
             return False
-        return pyotp.TOTP(self.mfa_secret).verify(cleaned, valid_window=1)
+        return pyotp.TOTP(secret).verify(cleaned, valid_window=1)
 
 
 class MFASession(models.Model):
@@ -110,3 +199,207 @@ class MFASession(models.Model):
     @property
     def is_valid(self) -> bool:
         return self.used_at is None and timezone.now() < self.expires_at
+
+
+class InstitutionalSettings(models.Model):
+    """Institution-configurable policy settings (email domains, matric rules, security)."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    institution_name = models.CharField(max_length=255, default="University of Science and Technology")
+    allowed_email_domains = models.JSONField(default=list, blank=True)
+    enforce_email_domain = models.BooleanField(default=False)
+    require_admin_password_approval = models.BooleanField(default=True)
+    matric_number_pattern = models.CharField(
+        max_length=128,
+        default=r"^[A-Za-z0-9][A-Za-z0-9/\-_]{3,31}$",
+        blank=True,
+    )
+    dual_control_revocation = models.BooleanField(default=True)
+    max_failed_logins = models.PositiveSmallIntegerField(default=5)
+    lockout_minutes = models.PositiveSmallIntegerField(default=15)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "Institutional Settings"
+
+    @classmethod
+    def get_solo(cls) -> "InstitutionalSettings":
+        obj, _ = cls.objects.get_or_create(
+            pk=1,
+            defaults={
+                "allowed_email_domains": ["university.edu.ng", "student.university.edu.ng"],
+                "enforce_email_domain": False,
+                "require_admin_password_approval": True,
+                "matric_number_pattern": r"^[A-Za-z0-9][A-Za-z0-9/\-_]{3,31}$",
+            },
+        )
+        return obj
+
+
+class EmailVerificationToken(models.Model):
+    """Time-limited, single-use institutional email verification token."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="email_verification_tokens")
+    token_hash = models.CharField(max_length=64, unique=True, db_index=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @staticmethod
+    def hash_token(raw_token: str) -> str:
+        return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+    @property
+    def is_valid(self) -> bool:
+        return self.used_at is None and timezone.now() < self.expires_at
+
+
+class PasswordResetToken(models.Model):
+    """Time-limited, single-use password reset or initial setup token."""
+
+    class Purpose(models.TextChoices):
+        RESET = "RESET", "Forgot Password Reset"
+        ADMIN_APPROVED = "ADMIN_APPROVED", "Admin-Approved Reset"
+        INITIAL_SETUP = "INITIAL_SETUP", "Initial Account Setup"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="password_reset_tokens")
+    token_hash = models.CharField(max_length=64, unique=True, db_index=True)
+    purpose = models.CharField(max_length=24, choices=Purpose.choices, default=Purpose.RESET)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @staticmethod
+    def hash_token(raw_token: str) -> str:
+        return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+    @property
+    def is_valid(self) -> bool:
+        return self.used_at is None and timezone.now() < self.expires_at
+
+
+class PasswordChangeRequest(models.Model):
+    """Student-submitted password change request subject to Super Admin review."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending Review"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+        COMPLETED = "COMPLETED", "Completed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="password_change_requests")
+    reason = models.TextField()
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING, db_index=True)
+    reviewed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_password_requests",
+    )
+    review_notes = models.TextField(blank=True, default="")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class Notification(models.Model):
+    """Backend-generated notification for authenticated users."""
+
+    class Category(models.TextChoices):
+        TRANSCRIPT = "TRANSCRIPT", "Transcript"
+        ACCOUNT = "ACCOUNT", "Account"
+        RESULT = "RESULT", "Academic Result"
+        SECURITY = "SECURITY", "Security"
+        SUPPORT = "SUPPORT", "Support"
+
+    class Tone(models.TextChoices):
+        INFO = "info", "Info"
+        SUCCESS = "success", "Success"
+        WARNING = "warning", "Warning"
+        ERROR = "error", "Error"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    recipient = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
+    title = models.CharField(max_length=200)
+    message = models.TextField()
+    category = models.CharField(max_length=24, choices=Category.choices, default=Category.TRANSCRIPT)
+    tone = models.CharField(max_length=16, choices=Tone.choices, default=Tone.INFO)
+    target_url = models.CharField(max_length=255, blank=True, default="")
+    target_ref = models.CharField(max_length=64, blank=True, default="")
+    is_read = models.BooleanField(default=False, db_index=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class SupportTicket(models.Model):
+    """Help & Support ticket persisted in database with admin/support responses."""
+
+    class Category(models.TextChoices):
+        TRANSCRIPT = "TRANSCRIPT", "Transcript Request"
+        ACCOUNT = "ACCOUNT", "Account & Login"
+        RESULTS = "RESULTS", "Academic Results"
+        VERIFICATION = "VERIFICATION", "QR & Verification"
+        TECHNICAL = "TECHNICAL", "Technical Issue"
+        OTHER = "OTHER", "Other"
+
+    class Status(models.TextChoices):
+        OPEN = "OPEN", "Open"
+        IN_PROGRESS = "IN_PROGRESS", "In Progress"
+        RESOLVED = "RESOLVED", "Resolved"
+        CLOSED = "CLOSED", "Closed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    ticket_ref = models.CharField(max_length=32, unique=True, db_index=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="support_tickets")
+    category = models.CharField(max_length=24, choices=Category.choices, default=Category.OTHER)
+    subject = models.CharField(max_length=255)
+    description = models.TextField()
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN, db_index=True)
+    assigned_to = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_support_tickets",
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @classmethod
+    def generate_ticket_ref(cls) -> str:
+        year = timezone.now().year
+        prefix = f"SUP-{year}-"
+        seq = cls.objects.filter(ticket_ref__startswith=prefix).count() + 1
+        while True:
+            candidate = f"{prefix}{seq:04d}"
+            if not cls.objects.filter(ticket_ref=candidate).exists():
+                return candidate
+            seq += 1
+
+
+class SupportMessage(models.Model):
+    """Thread reply on a SupportTicket."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    ticket = models.ForeignKey(SupportTicket, on_delete=models.CASCADE, related_name="messages")
+    sender = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="support_messages")
+    message = models.TextField()
+    is_staff_reply = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]

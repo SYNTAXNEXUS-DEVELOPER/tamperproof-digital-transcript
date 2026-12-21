@@ -49,6 +49,8 @@ class Faculty(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     code = models.CharField(max_length=24, unique=True)
     name = models.CharField(max_length=150, unique=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
 
     class Meta:
         verbose_name_plural = "Faculties"
@@ -67,6 +69,9 @@ class Department(models.Model):
     )
     code = models.CharField(max_length=24, unique=True)
     name = models.CharField(max_length=150, unique=True)
+    is_active = models.BooleanField(default=True)
+    is_approved = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
 
     class Meta:
         ordering = ["name"]
@@ -86,6 +91,10 @@ class Programme(models.Model):
     name = models.CharField(max_length=200, unique=True)
     gpa_scale = models.FloatField(default=5.0)
     duration_years = models.PositiveSmallIntegerField(default=4)
+    min_graduation_credits = models.PositiveSmallIntegerField(default=134)
+    is_active = models.BooleanField(default=True)
+    is_approved = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
 
     class Meta:
         ordering = ["name"]
@@ -199,6 +208,7 @@ class StudentProfile(models.Model):
         related_name="student_profile",
     )
     matric_number = models.CharField(max_length=64, unique=True, db_index=True)
+    matric_normalized = models.CharField(max_length=64, unique=True, db_index=True, null=True, blank=True)
     faculty = models.CharField(max_length=150)
     department = models.CharField(max_length=150, db_index=True)
     programme = models.CharField(max_length=200)
@@ -225,6 +235,11 @@ class StudentProfile(models.Model):
 
     def __str__(self) -> str:
         return f"{self.matric_number} ({self.user.full_name})"
+
+    def save(self, *args, **kwargs):
+        self.matric_number = (self.matric_number or "").strip()
+        self.matric_normalized = "".join(self.matric_number.upper().split())
+        super().save(*args, **kwargs)
 
     def compute_academic_metrics(self) -> dict:
         """Compute current-session GPA, cumulative CGPA, total credits, and standing from approved results."""
@@ -300,6 +315,7 @@ class CourseRegistration(models.Model):
         choices=RegistrationStatus.choices,
         default=RegistrationStatus.REGISTERED,
     )
+    is_carryover = models.BooleanField(default=False)
     registered_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

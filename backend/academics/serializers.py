@@ -5,6 +5,8 @@ from rest_framework import serializers
 from academics.models import (
     AcademicSession,
     Course,
+    Department,
+    Faculty,
     Programme,
     Semester,
     StudentProfile,
@@ -12,24 +14,48 @@ from academics.models import (
 )
 
 
+class FacultySerializer(serializers.ModelSerializer):
+    id = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = Faculty
+        fields = ["id", "code", "name", "is_active"]
+
+
+class DepartmentSerializer(serializers.ModelSerializer):
+    id = serializers.CharField(read_only=True)
+    faculty_id = serializers.CharField(source="faculty.id", read_only=True)
+    faculty_name = serializers.CharField(source="faculty.name", read_only=True)
+
+    class Meta:
+        model = Department
+        fields = ["id", "code", "name", "faculty_id", "faculty_name", "is_active", "is_approved"]
+
+
 class ProgrammeSerializer(serializers.ModelSerializer):
     id = serializers.CharField(read_only=True)
+    faculty_id = serializers.CharField(source="department.faculty.id", read_only=True)
     faculty = serializers.CharField(source="department.faculty.name", read_only=True)
+    department_id = serializers.CharField(source="department.id", read_only=True)
     department = serializers.CharField(source="department.name", read_only=True)
     programme = serializers.CharField(source="name", read_only=True)
     degree_code = serializers.CharField(source="code", read_only=True)
-    min_graduation_credits = serializers.IntegerField(default=134, read_only=True)
 
     class Meta:
         model = Programme
         fields = [
             "id",
+            "faculty_id",
             "faculty",
+            "department_id",
             "department",
             "programme",
             "degree_code",
             "gpa_scale",
+            "duration_years",
             "min_graduation_credits",
+            "is_active",
+            "is_approved",
         ]
 
 
@@ -77,6 +103,7 @@ class StudentProfileSerializer(serializers.ModelSerializer):
             "faculty",
             "department",
             "programme",
+            "current_level",
             "admission_year",
             "graduation_year",
             "gpa",

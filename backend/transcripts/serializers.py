@@ -2,11 +2,23 @@
 
 from rest_framework import serializers
 
-from transcripts.models import DeliveryMode, TranscriptRequest
+from transcripts.models import ApprovalRecord, DeliveryMode, TranscriptRequest
+
+
+class ApprovalRecordSerializer(serializers.ModelSerializer):
+    id = serializers.CharField(read_only=True)
+    reviewer_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ApprovalRecord
+        fields = ["id", "reviewer_name", "reviewer_role", "decision", "notes", "decided_at"]
+
+    def get_reviewer_name(self, obj: ApprovalRecord):
+        return obj.reviewer.full_name if obj.reviewer else "System"
 
 
 class TranscriptRequestSerializer(serializers.ModelSerializer):
-    """Matches Team 1's `TranscriptRequest` TypeScript interface."""
+    """Matches frontend TranscriptRequest interface with full governance & snapshot details."""
 
     id = serializers.CharField(read_only=True)
     student_id = serializers.CharField(source="student.id", read_only=True)
@@ -14,13 +26,18 @@ class TranscriptRequestSerializer(serializers.ModelSerializer):
     student_name = serializers.CharField(source="student.user.full_name", read_only=True)
     programme = serializers.CharField(source="student.programme", read_only=True)
     department = serializers.CharField(source="student.department", read_only=True)
+    faculty = serializers.CharField(source="student.faculty", read_only=True)
     verification_id = serializers.SerializerMethodField()
     sha256_hash = serializers.SerializerMethodField()
     certificate_serial = serializers.SerializerMethodField()
     rejection_reason = serializers.SerializerMethodField()
     revocation_reason = serializers.SerializerMethodField()
+    replacement_reason = serializers.SerializerMethodField()
+    supersedes_ref = serializers.SerializerMethodField()
+    approval_records = ApprovalRecordSerializer(many=True, read_only=True)
     cgpa = serializers.SerializerMethodField()
     gpa_scale = serializers.SerializerMethodField()
+    award_class = serializers.SerializerMethodField()
 
     class Meta:
         model = TranscriptRequest
@@ -32,6 +49,7 @@ class TranscriptRequestSerializer(serializers.ModelSerializer):
             "student_name",
             "programme",
             "department",
+            "faculty",
             "recipient_name",
             "recipient_organization",
             "recipient_email",
@@ -39,17 +57,21 @@ class TranscriptRequestSerializer(serializers.ModelSerializer):
             "delivery_mode",
             "status",
             "version",
+            "supersedes_ref",
+            "replacement_reason",
             "verification_id",
             "sha256_hash",
             "certificate_serial",
             "rejection_reason",
             "revocation_reason",
+            "approval_records",
             "submitted_at",
             "updated_at",
             "issued_at",
             "revoked_at",
             "cgpa",
             "gpa_scale",
+            "award_class",
         ]
 
     def get_verification_id(self, obj: TranscriptRequest):
@@ -66,6 +88,15 @@ class TranscriptRequestSerializer(serializers.ModelSerializer):
 
     def get_revocation_reason(self, obj: TranscriptRequest):
         return obj.revocation_reason or None
+
+    def get_replacement_reason(self, obj: TranscriptRequest):
+        return obj.replacement_reason or None
+
+    def get_supersedes_ref(self, obj: TranscriptRequest):
+        return obj.replaces.reference_code if obj.replaces else None
+
+    def get_award_class(self, obj: TranscriptRequest):
+        return obj.award_class_snapshot or obj.student.compute_academic_metrics()["standing"]
 
     def get_cgpa(self, obj: TranscriptRequest) -> float:
         if obj.cgpa_snapshot is not None:

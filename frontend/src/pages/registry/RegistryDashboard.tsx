@@ -19,9 +19,9 @@ import {
   transcriptService,
   verificationService,
 } from '../../api/services';
+import { HelpSupportPanel } from '../../components/HelpSupportPanel';
 import { TranscriptPreviewModal } from '../../components/TranscriptPreviewModal';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
-import { PORTAL_CONFIG } from '../../config/portal';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { PortalShell } from '../../layouts/PortalShell';
@@ -72,6 +72,8 @@ export const RegistryDashboard: React.FC = () => {
   const [revokeReason, setRevokeReason] = useState('');
   const [flagTarget, setFlagTarget] = useState<TranscriptRequest | null>(null);
   const [flagReason, setFlagReason] = useState('');
+  const [replaceTarget, setReplaceTarget] = useState<TranscriptRequest | null>(null);
+  const [replaceReason, setReplaceReason] = useState('');
 
   useEffect(() => {
     Promise.all([
@@ -218,6 +220,26 @@ export const RegistryDashboard: React.FC = () => {
       setFlagReason('');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Flagging failed.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleReplaceConfirm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!replaceTarget) return;
+    setBusyId(replaceTarget.id);
+    try {
+      const created = await transcriptService.replace(replaceTarget.id, replaceReason);
+      setRequests((prev) => [
+        created,
+        ...prev.map((r) => (r.id === replaceTarget.id && r.status === 'ISSUED' ? { ...r, status: 'REVOKED' as const } : r)),
+      ]);
+      toast.success(`Replacement version ${created.reference_code} (v${created.version}) created.`);
+      setReplaceTarget(null);
+      setReplaceReason('');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Replacement failed.');
     } finally {
       setBusyId(null);
     }
@@ -591,14 +613,12 @@ export const RegistryDashboard: React.FC = () => {
                                 Initiate Revocation
                               </button>
                             )}
-                            {r.status === 'REVOKED' && (
+                            {(r.status === 'REVOKED' || r.status === 'ISSUED') && (
                               <button
                                 type="button"
                                 className="pt-btn-bronze pt-btn-sm"
                                 disabled={busyId === r.id}
-                                onClick={() =>
-                                  runItemAction(r.id, transcriptService.replace, 'Replacement version created')
-                                }
+                                onClick={() => setReplaceTarget(r)}
                               >
                                 <RefreshCw size={13} /> Replace (New Version)
                               </button>
@@ -756,18 +776,7 @@ export const RegistryDashboard: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'help' && (
-        <div className="pt-panel stack-sm">
-          <h2 className="headline-sm">Registry Standard Operating Procedures</h2>
-          <p className="body-sm">
-            1. Verify student identity, credit completion, and Senate approval before routing to the Faculty Dean.
-            <br />
-            2. Only approved transcripts enter the PAdES cryptographic signing queue.
-            <br />
-            3. Corrections require revoking the superseded transcript with a logged reason and issuing a new version. Contact IT Security at <strong>{PORTAL_CONFIG.registryEmail}</strong> for signing node incidents.
-          </p>
-        </div>
-      )}
+      {activeTab === 'help' && <HelpSupportPanel />}
       </TabStage>
 
       <TranscriptPreviewModal
@@ -864,6 +873,31 @@ export const RegistryDashboard: React.FC = () => {
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={Boolean(replaceTarget)}
+        onClose={() => setReplaceTarget(null)}
+        title={`Create Replacement Version — ${replaceTarget?.reference_code || ''}`}
+      >
+        <form onSubmit={handleReplaceConfirm} className="stack-md">
+          <Alert tone="info">
+            This preserves {replaceTarget?.reference_code} (v{replaceTarget?.version}) in the version history and creates v{(replaceTarget?.version || 1) + 1} for review and signing.
+          </Alert>
+          <InputField
+            label="Reason for Replacement"
+            required
+            placeholder="e.g. Updated grade entry / corrected recipient details"
+            value={replaceReason}
+            onChange={(e) => setReplaceReason(e.target.value)}
+          />
+          <div className="row-between">
+            <Button type="button" variant="outline" onClick={() => setReplaceTarget(null)}>Cancel</Button>
+            <Button type="submit" variant="primary" loading={busyId === replaceTarget?.id}>
+              Create Replacement v{(replaceTarget?.version || 1) + 1}
+            </Button>
+          </div>
+        </form>
       </Modal>
 
       <Modal

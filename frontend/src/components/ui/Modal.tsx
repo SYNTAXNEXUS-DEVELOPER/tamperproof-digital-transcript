@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { backdropVariants, dialogVariants } from '../../motion';
@@ -28,7 +29,7 @@ export const Modal: React.FC<ModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
-  return (
+  const modalContent = (
     <AnimatePresence>
       {open && (
         <motion.div
@@ -48,13 +49,14 @@ export const Modal: React.FC<ModalProps> = ({
             data-rv-skip="true"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="vt-card-header">
-              <h3 className="headline-sm">{title}</h3>
+            <div className="vt-card-header vt-modal-header-sticky">
+              <h3 className="headline-sm" style={{ margin: 0 }}>{title}</h3>
               <button
                 type="button"
                 className="vt-btn vt-btn-ghost vt-btn-sm"
                 onClick={onClose}
                 aria-label="Close modal"
+                style={{ flexShrink: 0 }}
               >
                 <X size={16} />
               </button>
@@ -65,4 +67,9 @@ export const Modal: React.FC<ModalProps> = ({
       )}
     </AnimatePresence>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

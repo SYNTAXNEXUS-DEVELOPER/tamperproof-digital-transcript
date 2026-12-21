@@ -216,7 +216,7 @@ class VeriTranscriptBackendAPITestCase(APITestCase):
         self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
 
         # Valid TOTP code succeeds
-        valid_code = pyotp.TOTP(self.registry.mfa_secret).now()
+        valid_code = pyotp.TOTP(self.registry.get_mfa_secret()).now()
         ok_res = self.client.post(
             "/api/v1/auth/mfa/verify/",
             {"mfa_session_token": mfa_token, "code": valid_code},
@@ -235,6 +235,13 @@ class VeriTranscriptBackendAPITestCase(APITestCase):
         self.assertEqual(replay_res.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_password_reset_flow(self):
+        from django.core import mail
+        from accounts.models import InstitutionalSettings
+
+        cfg = InstitutionalSettings.get_solo()
+        cfg.require_admin_password_approval = False
+        cfg.save(update_fields=["require_admin_password_approval"])
+
         req_res = self.client.post(
             "/api/v1/auth/password-reset/",
             {"email": self.student_user.email},
@@ -243,8 +250,9 @@ class VeriTranscriptBackendAPITestCase(APITestCase):
         self.assertEqual(req_res.status_code, status.HTTP_200_OK)
         self.assertIn("detail", req_res.data)
 
+        body = mail.outbox[-1].body
+        token = [line.split("Token: ", 1)[1].strip() for line in body.splitlines() if line.startswith("Token: ")][0]
         uid = urlsafe_base64_encode(force_bytes(self.student_user.pk))
-        token = default_token_generator.make_token(self.student_user)
         new_pw = "NewSecurePass#2026"
         confirm_res = self.client.post(
             "/api/v1/auth/password-reset/confirm/",

@@ -41,10 +41,13 @@ export function formatGpa(value?: number | null, scale = 5.0): string {
 export function formatRoleLabel(role: UserRole): string {
   const map: Record<UserRole, string> = {
     SUPER_ADMIN: 'Super Administrator',
+    REGISTRAR: 'Registrar',
     REGISTRY_OFFICER: 'Registry Officer',
     EXAM_OFFICER: 'Examination Officer',
     HOD: 'HOD / Approver',
+    APPROVER: 'Authorized Approver',
     STUDENT: 'Student',
+    GRADUATE: 'Graduate',
     AUDITOR: 'Auditor',
   };
   return map[role] ?? role;
@@ -53,10 +56,13 @@ export function formatRoleLabel(role: UserRole): string {
 export function getRoleHomePath(role: UserRole): string {
   const map: Record<UserRole, string> = {
     SUPER_ADMIN: '/admin',
+    REGISTRAR: '/registry',
     REGISTRY_OFFICER: '/registry',
     EXAM_OFFICER: '/exam',
     HOD: '/hod',
+    APPROVER: '/hod',
     STUDENT: '/student',
+    GRADUATE: '/student',
     AUDITOR: '/auditor',
   };
   return map[role] ?? '/login';
@@ -65,13 +71,16 @@ export function getRoleHomePath(role: UserRole): string {
 export function formatTranscriptStatus(status: TranscriptStatus): string {
   const map: Record<TranscriptStatus, string> = {
     SUBMITTED: 'Submitted',
+    PENDING_REVIEW: 'Pending Review',
     UNDER_REVIEW: 'Under Review',
     ACADEMIC_VERIFICATION: 'Academic Verification',
     APPROVED: 'Approved',
+    PROCESSING: 'Processing',
     GENERATED: 'Generated',
     DIGITALLY_SIGNED: 'Digitally Signed',
     ISSUED: 'Issued',
     REJECTED: 'Rejected',
+    CANCELLED: 'Cancelled',
     REVOKED: 'Revoked',
   };
   return map[status] ?? status;

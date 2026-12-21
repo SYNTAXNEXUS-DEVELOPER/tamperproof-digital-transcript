@@ -212,16 +212,21 @@ def generate_transcript_pdf(payload: dict[str, Any]) -> bytes:
     elements.append(course_table)
     elements.append(Spacer(1, 5 * mm))
 
-    # Summary & QR Code Verification Footer
+    # Summary & High-Resolution QR Code Verification Footer
     verification_url = payload.get("verification_url", "")
-    qr_bytes = generate_qr_png_bytes(verification_url or str(payload.get("verification_id", "")))
-    qr_img = Image(BytesIO(qr_bytes), width=26 * mm, height=26 * mm)
+    qr_bytes = generate_qr_png_bytes(
+        verification_url or str(payload.get("verification_id", "")),
+        box_size=14,
+        border=4,
+    )
+    qr_img = Image(BytesIO(qr_bytes), width=38 * mm, height=38 * mm)
 
     summary_text = Paragraph(
         (
             f"<b>Academic Summary:</b> Total Credits Earned: {student.get('total_credits', 0)} &nbsp;|&nbsp; "
             f"CGPA: {float(student.get('cgpa', 0.0)):.2f}/{float(student.get('gpa_scale', 5.0)):.2f} &nbsp;|&nbsp; "
             f"Standing: {student.get('standing', 'N/A')}<br/><br/>"
+            f"<b>Verification Reference:</b> {payload.get('verification_id', 'N/A')}<br/>"
             "<b>Tamper-Evident Cryptographic Seal:</b> This document is digitally signed with an institutional "
             "PAdES X.509 certificate. Any post-issuance modification to grades, identity, or metadata invalidates "
             "the embedded digital signature.<br/>"
@@ -230,7 +235,7 @@ def generate_transcript_pdf(payload: dict[str, Any]) -> bytes:
         styles["small"],
     )
 
-    footer_table = Table([[summary_text, qr_img]], colWidths=[146 * mm, 32 * mm])
+    footer_table = Table([[summary_text, qr_img]], colWidths=[134 * mm, 44 * mm])
     footer_table.setStyle(
         TableStyle(
             [

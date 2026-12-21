@@ -1,5 +1,6 @@
 """TranscriptRequest lifecycle, issuance metadata, and versioning models."""
 
+import secrets
 import uuid
 
 from django.conf import settings
@@ -11,13 +12,16 @@ from academics.models import StudentProfile
 
 class TranscriptStatus(models.TextChoices):
     SUBMITTED = "SUBMITTED", "Submitted"
+    PENDING_REVIEW = "PENDING_REVIEW", "Pending Review"
     UNDER_REVIEW = "UNDER_REVIEW", "Under Review"
     ACADEMIC_VERIFICATION = "ACADEMIC_VERIFICATION", "Academic Verification"
     APPROVED = "APPROVED", "Approved"
+    PROCESSING = "PROCESSING", "Processing"
     GENERATED = "GENERATED", "Generated"
     DIGITALLY_SIGNED = "DIGITALLY_SIGNED", "Digitally Signed"
     ISSUED = "ISSUED", "Issued"
     REJECTED = "REJECTED", "Rejected"
+    CANCELLED = "CANCELLED", "Cancelled"
     REVOKED = "REVOKED", "Revoked"
 
 
@@ -71,7 +75,8 @@ class TranscriptRequest(models.Model):
     academic_snapshot = models.JSONField(default=dict, blank=True)
 
     # Cryptographic & Team 3 artefact metadata
-    verification_id = models.UUIDField(null=True, blank=True, unique=True, db_index=True)
+    verification_id = models.CharField(max_length=32, null=True, blank=True, unique=True, db_index=True)
+    replacement_reason = models.TextField(blank=True, default="")
     sha256_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
     certificate_serial = models.CharField(max_length=128, blank=True, default="")
     certificate_subject = models.CharField(max_length=255, blank=True, default="")
@@ -129,6 +134,18 @@ class TranscriptRequest(models.Model):
 
     def __str__(self) -> str:
         return f"{self.reference_code} v{self.version} ({self.status})"
+
+    @classmethod
+    def generate_verification_id(cls) -> str:
+        """Generate a short, opaque, human-readable verification reference (e.g. VT-7K9M-2P4X-8Q3R)."""
+        alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+        while True:
+            p1 = "".join(secrets.choice(alphabet) for _ in range(4))
+            p2 = "".join(secrets.choice(alphabet) for _ in range(4))
+            p3 = "".join(secrets.choice(alphabet) for _ in range(4))
+            candidate = f"VT-{p1}-{p2}-{p3}"
+            if not cls.objects.filter(verification_id=candidate).exists():
+                return candidate
 
     @classmethod
     def generate_reference_code(cls) -> str:

@@ -15,6 +15,7 @@ export const InputField: React.FC<InputFieldProps> = ({
   mono = false,
   id,
   className = '',
+  required,
   ...rest
 }) => {
   const inputId = id || `field-${label.toLowerCase().replace(/\s+/g, '-')}`;
@@ -22,9 +23,11 @@ export const InputField: React.FC<InputFieldProps> = ({
     <div className="vt-field">
       <label className="vt-label" htmlFor={inputId}>
         {label}
+        {required && <span style={{ color: '#b91c1c', marginLeft: 3 }} aria-hidden="true">*</span>}
       </label>
       <input
         id={inputId}
+        required={required}
         className={`vt-input ${mono ? 'mono' : ''} ${error ? 'vt-input-error' : ''} ${className}`.trim()}
         {...rest}
       />

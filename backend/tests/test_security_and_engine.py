@@ -224,7 +224,8 @@ class SecurityAndEngineTestCase(APITestCase):
 
         # Verify the newly rotated secret produces valid TOTP codes
         self.hod.refresh_from_db()
-        self.assertEqual(self.hod.mfa_secret, resp.data["mfa_secret"])
+        self.assertEqual(self.hod.mfa_secret, "")
+        self.assertEqual(self.hod.get_mfa_secret(), resp.data["mfa_secret"])
         code = pyotp.TOTP(resp.data["mfa_secret"]).now()
         self.assertTrue(self.hod.verify_totp(code))
 

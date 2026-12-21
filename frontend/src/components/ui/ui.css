@@ -319,13 +319,24 @@
 .vt-modal-backdrop {
   position: fixed;
   inset: 0;
-  background-color: rgba(15, 23, 42, 0.52);
+  background-color: rgba(15, 23, 42, 0.56);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: var(--space-4);
-  z-index: 50;
+  z-index: 1000;
   animation: vtFadeIn var(--motion-enter);
+}
+
+.vt-modal-header-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--color-surface-lowest);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .vt-modal {

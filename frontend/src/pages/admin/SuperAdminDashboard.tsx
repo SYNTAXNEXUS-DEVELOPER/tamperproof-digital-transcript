@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  Building2,
   Check,
   Download,
+  KeyRound,
   Lock,
+  Plus,
   RefreshCw,
   Search,
   Settings,
@@ -11,21 +14,29 @@ import {
 } from 'lucide-react';
 import { MotionItem, MotionStagger, ShieldSealIcon, TabStage } from '../../motion';
 import {
+  academicsService,
   adminAuditService,
+  authService,
   monitoringService,
   revocationService,
   signingService,
 } from '../../api/services';
+import { HelpSupportPanel } from '../../components/HelpSupportPanel';
+import { SecurityAccountPanel } from '../../components/SecurityAccountPanel';
 import { TranscriptQRCode } from '../../components/TranscriptQRCode';
-import { Button, InputField, Modal } from '../../components/ui';
-import { PORTAL_CONFIG } from '../../config/portal';
+import { Alert, Button, InputField, Modal } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { PortalShell } from '../../layouts/PortalShell';
 import type { PortalNavTab } from '../../layouts/PortalShell';
 import type {
   AuditEvent,
+  DepartmentItem,
+  DepartmentProgramme,
   EvaluationMetrics,
+  FacultyItem,
+  InstitutionalSettingsItem,
+  PasswordChangeRequestItem,
   RevocationRecord,
   SecurityAlert,
   SystemOverview,
@@ -34,24 +45,28 @@ import type {
 } from '../../types';
 import { formatDate, formatRoleLabel, formatTimestamp } from '../../utils/format';
 
-type AdminTab = 'dashboard' | 'users' | 'security' | 'settings' | 'audit' | 'help';
-type DirectorySubTab = 'staff' | 'admins' | 'permissions' | 'policies';
+type AdminTab = 'dashboard' | 'users' | 'academics' | 'security' | 'settings' | 'audit' | 'help';
+type DirectorySubTab = 'staff' | 'admins' | 'pwd_requests' | 'permissions';
 
 const NAV_TABS: PortalNavTab[] = [
   { id: 'dashboard', label: 'Dashboard' },
-  { id: 'users', label: 'Users & Roles' },
+  { id: 'users', label: 'Users & Passwords' },
+  { id: 'academics', label: 'Academic Structure' },
   { id: 'security', label: 'Security & Alerts' },
-  { id: 'settings', label: 'Evaluation & Config' },
+  { id: 'settings', label: 'Policies & Config' },
   { id: 'audit', label: 'Audit Logs' },
   { id: 'help', label: 'Help & Support' },
 ];
 
 const ALL_ROLES: UserRole[] = [
   'SUPER_ADMIN',
+  'REGISTRAR',
   'REGISTRY_OFFICER',
   'EXAM_OFFICER',
   'HOD',
+  'APPROVER',
   'STUDENT',
+  'GRADUATE',
   'AUDITOR',
 ];
 
@@ -61,6 +76,7 @@ export const SuperAdminDashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [subTab, setSubTab] = useState<DirectorySubTab>('staff');
   const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<string>('ALL');
 
   const [overview, setOverview] = useState<SystemOverview | null>(null);
   const [users, setUsers] = useState<User[]>([]);
@@ -68,18 +84,70 @@ export const SuperAdminDashboard: React.FC = () => {
   const [alerts, setAlerts] = useState<SecurityAlert[]>([]);
   const [metrics, setMetrics] = useState<EvaluationMetrics | null>(null);
   const [revocations, setRevocations] = useState<RevocationRecord[]>([]);
+  const [pwdRequests, setPwdRequests] = useState<PasswordChangeRequestItem[]>([]);
+  const [instSettings, setInstSettings] = useState<InstitutionalSettingsItem | null>(null);
 
-  // Modals
+  // Academic structure
+  const [faculties, setFaculties] = useState<FacultyItem[]>([]);
+  const [departments, setDepartments] = useState<DepartmentItem[]>([]);
+  const [programmes, setProgrammes] = useState<DepartmentProgramme[]>([]);
+  const [facCode, setFacCode] = useState('');
+  const [facName, setFacName] = useState('');
+  const [deptFacId, setDeptFacId] = useState('');
+  const [deptCode, setDeptCode] = useState('');
+  const [deptName, setDeptName] = useState('');
+  const [progDeptId, setProgDeptId] = useState('');
+  const [progCode, setProgCode] = useState('');
+  const [progName, setProgName] = useState('');
+
+  // Manage User Modal
   const [manageTarget, setManageTarget] = useState<User | null>(null);
-  const [selectedRole, setSelectedRole] = useState<UserRole>('REGISTRY_OFFICER');
-  const [selectedActive, setSelectedActive] = useState(true);
+  const [manageActivity, setManageActivity] = useState<AuditEvent[]>([]);
+  const [editName, setEditName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editRole, setEditRole] = useState<UserRole>('REGISTRY_OFFICER');
+  const [editDept, setEditDept] = useState('');
+  const [editFaculty, setEditFaculty] = useState('');
+  const [editStaffId, setEditStaffId] = useState('');
+  const [editMatric, setEditMatric] = useState('');
+  const [editProg, setEditProg] = useState('');
+  const [editLevel, setEditLevel] = useState('100');
+  const [editActive, setEditActive] = useState(true);
+  const [tempPwBanner, setTempPwBanner] = useState<string | null>(null);
+
+  // Create User Modal
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
-  const [newStaffId, setNewStaffId] = useState('');
+  const [newRole, setNewRole] = useState<UserRole>('STUDENT');
+  const [newFaculty, setNewFaculty] = useState('');
   const [newDept, setNewDept] = useState('');
-  const [newRole, setNewRole] = useState<UserRole>('REGISTRY_OFFICER');
+  const [newProg, setNewProg] = useState('');
+  const [newLevel, setNewLevel] = useState('100');
+  const [newStaffId, setNewStaffId] = useState('');
+  const [newMatric, setNewMatric] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [genPassword, setGenPassword] = useState(true);
+  const [newActive, setNewActive] = useState(true);
+  const [createdCreds, setCreatedCreds] = useState<{ email: string; password: string } | null>(null);
+
+  // Password Change Request Review Modal
+  const [reviewTarget, setReviewTarget] = useState<PasswordChangeRequestItem | null>(null);
+  const [reviewNotes, setReviewNotes] = useState('');
+
+  // Institutional Settings form
+  const [domainsInput, setDomainsInput] = useState('');
+  const [enforceDomains, setEnforceDomains] = useState(false);
+  const [requirePwdApproval, setRequirePwdApproval] = useState(true);
+  const [matricPattern, setMatricPattern] = useState('');
+
   const [busy, setBusy] = useState(false);
+  const [mfaSetup, setMfaSetup] = useState<{
+    email: string;
+    full_name: string;
+    mfa_secret: string;
+    otpauth_uri: string;
+  } | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -89,31 +157,98 @@ export const SuperAdminDashboard: React.FC = () => {
       monitoringService.listSecurityAlerts(),
       monitoringService.getEvaluationMetrics(),
       revocationService.listRevocations(),
+      authService.listPasswordChangeRequests(),
+      adminAuditService.getInstitutionalSettings(),
+      academicsService.listFaculties(),
+      academicsService.listDepartmentsRaw(),
+      academicsService.listDepartments(),
     ])
-      .then(([ov, usr, aud, sec, met, revs]) => {
+      .then(([ov, usr, aud, sec, met, revs, pwReqs, cfg, facs, depts, progs]) => {
         setOverview(ov);
         setUsers(usr);
         setAudit(aud);
         setAlerts(sec);
         setMetrics(met);
         setRevocations(revs);
+        setPwdRequests(pwReqs);
+        setInstSettings(cfg);
+        setDomainsInput((cfg.allowed_email_domains || []).join(', '));
+        setEnforceDomains(cfg.enforce_email_domain);
+        setRequirePwdApproval(cfg.require_admin_password_approval);
+        setMatricPattern(cfg.matric_number_pattern || '');
+        setFaculties(facs);
+        setDepartments(depts);
+        setProgrammes(progs);
+        if (facs[0]) setDeptFacId(facs[0].id);
+        if (depts[0]) setProgDeptId(depts[0].id);
       })
       .catch((err) =>
         toast.error(err instanceof Error ? err.message : 'Failed to load administrator console.')
       );
   }, [toast]);
 
-  const [mfaSetup, setMfaSetup] = useState<{
-    email: string;
-    full_name: string;
-    mfa_secret: string;
-    otpauth_uri: string;
-  } | null>(null);
-
-  const openManage = (u: User) => {
+  const openManage = async (u: User) => {
     setManageTarget(u);
-    setSelectedRole(u.role);
-    setSelectedActive(u.is_active);
+    setTempPwBanner(null);
+    setEditName(u.full_name);
+    setEditEmail(u.email);
+    setEditRole(u.role);
+    setEditDept(u.department || '');
+    setEditFaculty(u.faculty || '');
+    setEditStaffId(u.role === 'STUDENT' || u.role === 'GRADUATE' ? '' : u.staff_id || '');
+    setEditMatric(u.matric_number || '');
+    setEditProg(u.programme || '');
+    setEditLevel(String(u.current_level || 100));
+    setEditActive(u.is_active);
+    try {
+      const detail = await adminAuditService.getUserDetail(u.id);
+      setManageActivity(detail.activity || []);
+    } catch {
+      setManageActivity([]);
+    }
+  };
+
+  const handleSaveUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manageTarget) return;
+    setBusy(true);
+    try {
+      const updated = await adminAuditService.updateUser(manageTarget.id, {
+        full_name: editName.trim(),
+        email: editEmail.trim(),
+        role: editRole,
+        department: editDept.trim(),
+        faculty: editFaculty.trim(),
+        staff_id: editStaffId.trim(),
+        matric_number: editMatric.trim(),
+        programme: editProg.trim(),
+        current_level: Number(editLevel) || 100,
+        is_active: editActive,
+      });
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      toast.success(`Updated profile for ${updated.full_name}.`);
+      setManageTarget(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update account.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAdminResetPassword = async () => {
+    if (!manageTarget) return;
+    setBusy(true);
+    try {
+      const res = await adminAuditService.resetUserPassword(manageTarget.id);
+      if (res.temporary_password) {
+        setTempPwBanner(res.temporary_password);
+      }
+      toast.success(res.detail);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to reset password.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleResetMfa = async (u: User) => {
@@ -136,44 +271,37 @@ export const SuperAdminDashboard: React.FC = () => {
     }
   };
 
-  const handleSavePermissions = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!manageTarget) return;
-    setBusy(true);
-    try {
-      const updated = await adminAuditService.updateUserRole(
-        manageTarget.id,
-        selectedRole,
-        selectedActive
-      );
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-      toast.success(`Updated role and status for ${updated.full_name}.`);
-      setManageTarget(null);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update account.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
+      const isStu = newRole === 'STUDENT' || newRole === 'GRADUATE';
       const created = await adminAuditService.createUser({
-        full_name: newName,
-        email: newEmail,
+        full_name: newName.trim(),
+        email: newEmail.trim(),
         role: newRole,
-        department: newDept,
-        staff_id: newStaffId,
+        faculty: newFaculty.trim(),
+        department: newDept.trim(),
+        programme: isStu ? newProg.trim() : undefined,
+        current_level: isStu ? Number(newLevel) || 100 : undefined,
+        matric_number: isStu ? newMatric.trim() : undefined,
+        staff_id: !isStu ? newStaffId.trim() : undefined,
+        is_active: newActive,
+        generate_password: genPassword,
+        password: genPassword ? undefined : newPassword,
+        must_change_password: true,
       });
       setUsers((prev) => [created, ...prev]);
       toast.success(`Provisioned ${created.full_name} (${formatRoleLabel(created.role)}).`);
       setCreateOpen(false);
+      if (created.generated_password) {
+        setCreatedCreds({ email: created.email, password: created.generated_password });
+      }
       setNewName('');
       setNewEmail('');
       setNewStaffId('');
-      setNewDept('');
+      setNewMatric('');
+      setNewPassword('');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to create account.');
     } finally {
@@ -181,22 +309,118 @@ export const SuperAdminDashboard: React.FC = () => {
     }
   };
 
+  const handleReviewPwdRequest = async (decision: 'APPROVED' | 'REJECTED') => {
+    if (!reviewTarget) return;
+    setBusy(true);
+    try {
+      const updated = await authService.reviewPasswordChangeRequest(reviewTarget.id, decision, reviewNotes);
+      setPwdRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      setReviewTarget(null);
+      setReviewNotes('');
+      toast.success(`Password request ${decision.toLowerCase()}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to review request.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const updated = await adminAuditService.updateInstitutionalSettings({
+        allowed_email_domains: domainsInput
+          .split(',')
+          .map((d) => d.trim().toLowerCase())
+          .filter(Boolean),
+        enforce_email_domain: enforceDomains,
+        require_admin_password_approval: requirePwdApproval,
+        matric_number_pattern: matricPattern.trim(),
+      });
+      setInstSettings(updated);
+      toast.success('Institutional security & domain policies saved.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save settings.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateFaculty = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const created = await academicsService.createFaculty({ code: facCode, name: facName });
+      setFaculties((prev) => [...prev, created]);
+      setFacCode('');
+      setFacName('');
+      if (!deptFacId) setDeptFacId(created.id);
+      toast.success(`Created faculty ${created.name}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to create faculty.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateDepartment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const created = await academicsService.createDepartment({
+        faculty_id: deptFacId,
+        code: deptCode,
+        name: deptName,
+      });
+      setDepartments((prev) => [...prev, created]);
+      setDeptCode('');
+      setDeptName('');
+      if (!progDeptId) setProgDeptId(created.id);
+      toast.success(`Created department ${created.name}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to create department.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateProgramme = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const created = await academicsService.createProgramme({
+        department_id: progDeptId,
+        degree_code: progCode,
+        programme: progName,
+      });
+      setProgrammes((prev) => [...prev, created]);
+      setProgCode('');
+      setProgName('');
+      toast.success(`Created programme ${created.programme}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to create programme.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleExportRbac = () => {
     const csv = [
-      'Full Name,Staff ID,Email,Role,Department,MFA,Status',
+      'Full Name,Staff/Matric ID,Email,Role,Department,Faculty,MFA,Status,Created,Last Login',
       ...users.map(
         (u) =>
-          `"${u.full_name}","${u.staff_id || ''}","${u.email}","${u.role}","${u.department || ''}",${u.mfa_enabled},${u.is_active ? 'Active' : 'Suspended'}`
+          `"${u.full_name}","${u.matric_number || u.staff_id || ''}","${u.email}","${u.role}","${u.department || ''}","${u.faculty || ''}",${u.mfa_enabled},${u.is_active ? 'Active' : 'Suspended'},"${u.created_at || ''}","${u.last_login || ''}"`
       ),
     ].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'VeriTranscript_RBAC_Registry.csv';
+    a.download = 'VeriTranscript_Users_Registry.csv';
     a.click();
     URL.revokeObjectURL(url);
-    toast.success('RBAC user directory exported as CSV.');
+    toast.success('User directory exported as CSV.');
   };
 
   const handleScheduleRotation = async () => {
@@ -211,6 +435,7 @@ export const SuperAdminDashboard: React.FC = () => {
   const filteredUsers = users
     .filter((u) => {
       if (subTab === 'admins') return u.role === 'SUPER_ADMIN' || u.role === 'AUDITOR';
+      if (roleFilter !== 'ALL') return u.role === roleFilter;
       return true;
     })
     .filter((u) => {
@@ -219,9 +444,13 @@ export const SuperAdminDashboard: React.FC = () => {
       return (
         u.full_name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
-        (u.staff_id || '').toLowerCase().includes(q)
+        (u.staff_id || '').toLowerCase().includes(q) ||
+        (u.matric_number || '').toLowerCase().includes(q) ||
+        (u.department || '').toLowerCase().includes(q)
       );
     });
+
+  const pendingPwdCount = pwdRequests.filter((r) => r.status === 'PENDING').length;
 
   return (
     <PortalShell
@@ -229,17 +458,7 @@ export const SuperAdminDashboard: React.FC = () => {
       roleTitle="Chief System Administrator (ICT)"
       tabs={NAV_TABS}
       activeTab={activeTab}
-      onTabChange={(id) => {
-        setActiveTab(id as AdminTab);
-      }}
-      notificationCount={overview?.security_alerts_open || 0}
-      notifications={[
-        {
-          title: 'Cryptographic Signing Node Healthy',
-          body: 'Institutional certificate chain and RFC 3161 TSA operational.',
-          tone: 'green',
-        },
-      ]}
+      onTabChange={(id) => setActiveTab(id as AdminTab)}
     >
       <div className="pt-hero-split">
         <div className="stack-sm">
@@ -249,7 +468,7 @@ export const SuperAdminDashboard: React.FC = () => {
           </span>
           <h1 className="pt-serif-title">Super Administrator Dashboard</h1>
           <p className="pt-hero-desc">
-            Monitor system infrastructure, manage role-based access control, configure security policies, and supervise transcript issuance health.
+            Manage institutional accounts, academic structures, role-based access control, security policies, and transcript issuance health.
           </p>
         </div>
 
@@ -257,7 +476,7 @@ export const SuperAdminDashboard: React.FC = () => {
           <Search size={15} />
           <input
             type="text"
-            placeholder="Search Users, Settings, or Logs..."
+            placeholder="Search Users, Matric, Email..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label="Search administration directory"
@@ -265,51 +484,68 @@ export const SuperAdminDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* 4 KPI Cards */}
+      {/* 4 KPI Cards (real DB values) */}
       <MotionStagger className="pt-kpi-grid-4" gap={0.07}>
         <MotionItem className="pt-kpi-card">
           <div className="pt-kpi-label"><span>System Users</span></div>
-          <div className="pt-kpi-value">{(overview?.total_users ?? 4812).toLocaleString()}</div>
-          <div className="pt-kpi-sub">Students, Staff &amp; Approvers active</div>
+          <div className="pt-kpi-value">{(overview?.total_users ?? users.length).toLocaleString()}</div>
+          <div className="pt-kpi-sub">{users.filter((u) => u.is_active).length} active accounts</div>
           <span className="pt-chip pt-chip-green">● Online</span>
         </MotionItem>
 
         <MotionItem className="pt-kpi-card">
-          <div className="pt-kpi-label"><span>System Health</span></div>
-          <div className="pt-kpi-value">{overview?.uptime_pct ?? 99.98}%</div>
-          <div className="pt-kpi-sub">All services operational</div>
-          <span className="pt-chip pt-chip-green">
-            <Check size={11} /> Healthy
-          </span>
+          <div className="pt-kpi-label"><span>Transcript Requests</span></div>
+          <div className="pt-kpi-value">{overview?.pending_requests ?? 0}</div>
+          <div className="pt-kpi-sub">{overview?.issued_transcripts ?? 0} issued • {overview?.revoked_transcripts ?? 0} revoked</div>
+          <span className="pt-chip pt-chip-tan">Workflow</span>
         </MotionItem>
 
         <MotionItem className="pt-kpi-card">
-          <div className="pt-kpi-label"><span>HSM Cryptographic Node</span></div>
+          <div className="pt-kpi-label"><span>Signing Node</span></div>
           <div className="pt-kpi-value">{overview?.key_storage_status === 'OFFLINE' ? 'Offline' : 'Online'}</div>
-          <div className="pt-kpi-sub">{overview?.key_storage_label || 'FIPS 140-2 Level 3 Key Storage'}</div>
-          <span className="pt-chip pt-chip-tan">
+          <div className="pt-kpi-sub">Key status: {overview?.signing_key_status ?? 'ACTIVE'}</div>
+          <span className="pt-chip pt-chip-green">
             <Check size={11} /> Secured
           </span>
         </MotionItem>
 
         <MotionItem className="pt-kpi-card">
           <div className="pt-kpi-label"><span>Security Incidents</span></div>
-          <div className="pt-kpi-value">{overview?.security_alerts_open ?? 0} Threats</div>
-          <div className="pt-kpi-sub">Real-time intrusion &amp; audit checks</div>
+          <div className="pt-kpi-value">{overview?.security_alerts_open ?? 0}</div>
+          <div className="pt-kpi-sub">{pendingPwdCount} password request(s) pending</div>
           <span className="pt-chip pt-chip-green">
-            <Check size={11} /> Normal
+            <Check size={11} /> Monitored
           </span>
         </MotionItem>
       </MotionStagger>
 
       <TabStage activeKey={activeTab === 'users' ? 'dashboard' : activeTab} order={NAV_TABS.map((t) => t.id)}>
-      {(activeTab === 'dashboard' || activeTab === 'users') && (
-        <div className="pt-split-main">
-          {/* Left: Access & User Directory */}
-          <div>
-            <div className="pt-section-label">Access &amp; User Directory</div>
+        {(activeTab === 'dashboard' || activeTab === 'users') && (
+          <div className="stack-lg">
             <div className="pt-panel pt-panel-wave stack-md">
-              <div style={{ fontWeight: 700, fontSize: 15 }}>System Access &amp; Role Management</div>
+              <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ fontWeight: 700, fontSize: 15 }}>User Directory &amp; Password Governance</div>
+                <div className="row-center" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <select
+                    className="vt-select"
+                    style={{ width: 'auto' }}
+                    value={roleFilter}
+                    onChange={(e) => setRoleFilter(e.target.value)}
+                    aria-label="Filter by role"
+                  >
+                    <option value="ALL">All Roles</option>
+                    {ALL_ROLES.map((r) => (
+                      <option key={r} value={r}>{formatRoleLabel(r)}</option>
+                    ))}
+                  </select>
+                  <button type="button" className="pt-btn-bronze pt-btn-sm" onClick={() => setCreateOpen(true)}>
+                    <UserPlus size={14} /> Create User
+                  </button>
+                  <button type="button" className="pt-btn-cream pt-btn-sm" onClick={handleExportRbac}>
+                    <Download size={14} /> Export CSV
+                  </button>
+                </div>
+              </div>
 
               <div className="pt-subtabs">
                 <button
@@ -317,66 +553,110 @@ export const SuperAdminDashboard: React.FC = () => {
                   className={`pt-subtab ${subTab === 'staff' ? 'pt-subtab-active' : ''}`}
                   onClick={() => setSubTab('staff')}
                 >
-                  Active Staff &amp; Users ({users.length})
+                  All Users ({users.length})
                 </button>
                 <button
                   type="button"
                   className={`pt-subtab ${subTab === 'admins' ? 'pt-subtab-active' : ''}`}
                   onClick={() => setSubTab('admins')}
                 >
-                  Administrators &amp; Auditors
+                  Admins &amp; Auditors
+                </button>
+                <button
+                  type="button"
+                  className={`pt-subtab ${subTab === 'pwd_requests' ? 'pt-subtab-active' : ''}`}
+                  onClick={() => setSubTab('pwd_requests')}
+                >
+                  Password Requests ({pendingPwdCount})
                 </button>
                 <button
                   type="button"
                   className={`pt-subtab ${subTab === 'permissions' ? 'pt-subtab-active' : ''}`}
                   onClick={() => setSubTab('permissions')}
                 >
-                  Role Permissions
-                </button>
-                <button
-                  type="button"
-                  className={`pt-subtab ${subTab === 'policies' ? 'pt-subtab-active' : ''}`}
-                  onClick={() => setSubTab('policies')}
-                >
-                  Access Policies
+                  Role Matrix
                 </button>
               </div>
 
-              {subTab === 'permissions' ? (
-                <div className="stack-sm" style={{ fontSize: 12.5 }}>
-                  <div><strong>Super Administrator:</strong> User governance, security policy, key rotation dual-control.</div>
-                  <div><strong>Registry Officer:</strong> Request intake, academic cross-check, signing dispatch, revocation initiation.</div>
-                  <div><strong>Examination Officer:</strong> Session/course management and grade result verification.</div>
-                  <div><strong>HOD / Faculty Dean:</strong> Transcript draft review and PAdES signing authorization.</div>
-                  <div><strong>Auditor:</strong> Read-only cryptographic audit ledger and chain verification.</div>
+              {subTab === 'pwd_requests' ? (
+                <div className="pt-table-wrap">
+                  <table className="pt-table">
+                    <thead>
+                      <tr>
+                        <th>Student / User</th>
+                        <th>Submitted</th>
+                        <th>Reason</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pwdRequests.length === 0 ? (
+                        <tr><td colSpan={5} style={{ textAlign: 'center' }}>No password change requests.</td></tr>
+                      ) : (
+                        pwdRequests.map((r) => (
+                          <tr key={r.id}>
+                            <td>
+                              <div style={{ fontWeight: 700 }}>{r.user_name}</div>
+                              <div className="mono-sm">{r.matric_number || r.user_email}</div>
+                            </td>
+                            <td>{formatTimestamp(r.created_at)}</td>
+                            <td>{r.reason}</td>
+                            <td><span className="pt-chip pt-chip-tan">{r.status}</span></td>
+                            <td>
+                              {r.status === 'PENDING' ? (
+                                <button
+                                  type="button"
+                                  className="pt-btn-bronze pt-btn-sm"
+                                  onClick={() => setReviewTarget(r)}
+                                >
+                                  Review
+                                </button>
+                              ) : (
+                                <span className="body-sm">{r.review_notes || 'Reviewed'}</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
                 </div>
-              ) : subTab === 'policies' ? (
+              ) : subTab === 'permissions' ? (
                 <div className="stack-sm" style={{ fontSize: 12.5 }}>
-                  <div>• Privileged accounts require Multi-Factor Authentication (MFA) on every sign-in.</div>
-                  <div>• Dual authorization enforced for transcript revocation and key rotation.</div>
-                  <div>• Public verification responses apply privacy data-minimisation.</div>
+                  <div><strong>Super Administrator:</strong> User governance, academic structure, security policy, dual-control co-approval.</div>
+                  <div><strong>Registrar / Registry Officer:</strong> Request intake, academic cross-check, signing dispatch, revocation initiation.</div>
+                  <div><strong>Examination Officer:</strong> Session/course management and grade result entry &amp; verification.</div>
+                  <div><strong>HOD / Authorized Approver:</strong> Transcript draft review, review history inspection, and signing authorization.</div>
+                  <div><strong>Student / Graduate:</strong> Transcript requests, status tracking, PDF download, 2FA &amp; email verification.</div>
+                  <div><strong>Auditor:</strong> Read-only cryptographic audit ledger, filtering, export, and hash-chain verification.</div>
                 </div>
               ) : (
                 <div className="pt-table-wrap">
                   <table className="pt-table">
                     <thead>
                       <tr>
-                        <th>User Name</th>
-                        <th>Staff ID / Matric</th>
+                        <th>User</th>
+                        <th>ID / Matric</th>
                         <th>Role</th>
-                        <th>Department / Unit</th>
-                        <th>Last Active</th>
+                        <th>Department</th>
+                        <th>Created</th>
+                        <th>Last Login</th>
                         <th>Status</th>
                         <th>Action</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredUsers.map((u, idx) => (
+                      {filteredUsers.map((u) => (
                         <tr key={u.id}>
-                          <td style={{ fontWeight: 700 }}>{u.full_name}</td>
-                          <td className="mono-sm">{u.staff_id || '—'}</td>
+                          <td>
+                            <div style={{ fontWeight: 700 }}>{u.full_name}</div>
+                            <div className="body-sm">{u.email}</div>
+                          </td>
+                          <td className="mono-sm">{u.matric_number || u.staff_id || '—'}</td>
                           <td>{formatRoleLabel(u.role)}</td>
                           <td>{u.department || 'Central'}</td>
+                          <td>{formatDate(u.created_at)}</td>
                           <td>{formatDate(u.last_login)}</td>
                           <td>
                             {u.is_active ? (
@@ -388,10 +668,10 @@ export const SuperAdminDashboard: React.FC = () => {
                           <td>
                             <button
                               type="button"
-                              className={idx === 0 ? 'pt-btn-bronze pt-btn-sm' : 'pt-btn-cream pt-btn-sm'}
+                              className="pt-btn-cream pt-btn-sm"
                               onClick={() => openManage(u)}
                             >
-                              {idx === 0 ? 'Manage Permissions' : 'Manage'}
+                              Manage
                             </button>
                           </td>
                         </tr>
@@ -400,461 +680,518 @@ export const SuperAdminDashboard: React.FC = () => {
                   </table>
                 </div>
               )}
-
-              <div className="row-center" style={{ gap: 10, paddingTop: 6 }}>
-                <button type="button" className="pt-btn-bronze" onClick={() => setCreateOpen(true)}>
-                  <UserPlus size={15} />
-                  <span>Create New User Account</span>
-                </button>
-                <button type="button" className="pt-btn-cream" onClick={handleExportRbac}>
-                  <Download size={15} />
-                  <span>Export RBAC Registry</span>
-                </button>
-              </div>
             </div>
           </div>
+        )}
 
-          {/* Right: Security & Global Policies */}
-          <div>
-            <div className="pt-section-label">Security &amp; Global Policies</div>
+        {activeTab === 'academics' && (
+          <div className="stack-lg">
             <div className="pt-panel stack-md">
-              <div className="pt-kv-list">
-                <div style={{ fontWeight: 700, fontSize: 14.5 }}>Cryptographic &amp; Key Security</div>
-                <div className="pt-kv-item">
-                  <span className="pt-kv-key">Institutional Certificate</span>
-                  <span className="pt-kv-val">Valid (Expires Nov 2028)</span>
-                </div>
-                <div className="pt-kv-item">
-                  <span className="pt-kv-key">Automated Key Rotation</span>
-                  <span className="pt-kv-val">Next rotation in 112 days</span>
-                </div>
-                <div className="pt-kv-item">
-                  <span className="pt-kv-key">Signing Protocol</span>
-                  <span className="pt-kv-val">PAdES Baseline with RFC 3161 Timestamping</span>
-                </div>
-                <div className="pt-kv-item">
-                  <span className="pt-kv-key">Encryption Standard</span>
-                  <span className="pt-kv-val">TLS 1.3 / RSA-3072 / SHA-256</span>
-                </div>
+              <div className="row-center">
+                <Building2 size={18} color="#7c4a24" />
+                <h2 className="headline-sm" style={{ margin: 0 }}>Faculties ({faculties.length})</h2>
               </div>
-
-              <div style={{ paddingTop: 10, borderTop: '1px solid #efe6da' }} className="pt-kv-list">
-                <div style={{ fontWeight: 700, fontSize: 14.5 }}>Global System Configurations</div>
-                <div className="pt-kv-item">
-                  <span className="pt-kv-key">Transcript Processing Fee</span>
-                  <span className="pt-kv-val">{PORTAL_CONFIG.digitalFeeLabel}</span>
-                </div>
-                <div className="pt-kv-item">
-                  <span className="pt-kv-key">Rate Limiting</span>
-                  <span className="pt-kv-val">100 requests / minute per IP</span>
-                </div>
-                <div className="pt-kv-item">
-                  <span className="pt-kv-key">Data Integrity Check</span>
-                  <span className="pt-kv-val">✓ Hash-linked audit chain verified</span>
-                </div>
-              </div>
-
-              <div className="stack-sm" style={{ paddingTop: 6 }}>
-                <div style={{ fontWeight: 700, fontSize: 13 }}>Administrative Quick Actions</div>
-                <button
-                  type="button"
-                  className="pt-btn-cream"
-                  style={{ width: '100%' }}
-                  onClick={() => setSubTab('permissions')}
-                >
-                  <Settings size={14} />
-                  <span>Configure RBAC Matrix</span>
-                </button>
-                <button
-                  type="button"
-                  className="pt-btn-cream"
-                  style={{ width: '100%' }}
-                  onClick={handleScheduleRotation}
-                >
-                  <RefreshCw size={14} />
-                  <span>Schedule Key Rotation</span>
-                </button>
-                <button
-                  type="button"
-                  className="pt-btn-cream"
-                  style={{ width: '100%' }}
-                  onClick={() =>
-                    toast.success('Diagnostics completed: Database, PAdES Signer, and Audit Ledger healthy.')
-                  }
-                >
-                  <Activity size={14} />
-                  <span>Generate System Diagnostics</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'security' && (
-        <div className="stack-lg">
-          <div className="pt-panel pt-panel-wave stack-md">
-            <h2 className="headline-sm">Security Monitoring, Login Alerts &amp; Threat Telemetry</h2>
-            <div className="pt-table-wrap">
-              <table className="pt-table">
-                <thead>
-                  <tr>
-                    <th>Severity</th>
-                    <th>Category</th>
-                    <th>Alert</th>
-                    <th>Details</th>
-                    <th>Source IP</th>
-                    <th>Timestamp</th>
-                    <th>State</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {alerts.map((al) => (
-                    <tr key={al.id}>
-                      <td>
-                        <span
-                          className={`pt-chip ${
-                            al.severity === 'HIGH'
-                              ? 'pt-chip-red'
-                              : al.severity === 'MEDIUM'
-                                ? 'pt-chip-amber'
-                                : 'pt-chip-tan'
-                          }`}
-                        >
-                          {al.severity}
-                        </span>
-                      </td>
-                      <td className="mono-sm">{al.category}</td>
-                      <td style={{ fontWeight: 700 }}>{al.title}</td>
-                      <td>{al.details}</td>
-                      <td className="mono-sm">{al.ip_address || '—'}</td>
-                      <td>{formatTimestamp(al.timestamp)}</td>
-                      <td>
-                        <span className="pt-chip pt-chip-green">Mitigated</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div className="pt-panel stack-md">
-            <h2 className="headline-sm">Dual-Control Revocation Co-Approvals</h2>
-            <div className="pt-table-wrap">
-              <table className="pt-table">
-                <thead>
-                  <tr>
-                    <th>Transcript</th>
-                    <th>Student</th>
-                    <th>Reason</th>
-                    <th>Initiated By</th>
-                    <th>Action / Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {revocations.map((rev) => (
-                    <tr key={rev.id}>
-                      <td className="mono" style={{ fontWeight: 700 }}>{rev.transcript_ref}</td>
-                      <td>{rev.student_name}</td>
-                      <td>{rev.reason}</td>
-                      <td>{rev.initiated_by}</td>
-                      <td>
-                        {rev.status === 'PENDING_SECOND_APPROVAL' ? (
-                          <button
+              <form onSubmit={handleCreateFaculty} className="row-center" style={{ flexWrap: 'wrap', gap: 10 }}>
+                <InputField label="Faculty Code" required value={facCode} onChange={(e) => setFacCode(e.target.value)} placeholder="e.g. FCE" />
+                <InputField label="Faculty Name" required value={facName} onChange={(e) => setFacName(e.target.value)} placeholder="e.g. Computing & Engineering" />
+                <Button type="submit" variant="primary" size="sm" loading={busy} style={{ marginTop: 18 }}>
+                  <Plus size={14} /> Add Faculty
+                </Button>
+              </form>
+              <div className="pt-table-wrap">
+                <table className="pt-table">
+                  <thead><tr><th>Code</th><th>Name</th><th>Status</th><th>Action</th></tr></thead>
+                  <tbody>
+                    {faculties.map((f) => (
+                      <tr key={f.id}>
+                        <td className="mono">{f.code}</td>
+                        <td>{f.name}</td>
+                        <td><span className={`pt-chip ${f.is_active ? 'pt-chip-green' : 'pt-chip-red'}`}>{f.is_active ? 'Active' : 'Inactive'}</span></td>
+                        <td>
+                          <Button
                             type="button"
-                            className="pt-btn-bronze pt-btn-sm"
-                            disabled={busy}
+                            size="sm"
+                            variant="outline"
                             onClick={async () => {
-                              setBusy(true);
-                              try {
-                                const updated = await revocationService.approveRevocation(
-                                  rev.id,
-                                  user?.full_name || 'Super Administrator'
-                                );
-                                setRevocations((prev) =>
-                                  prev.map((r) => (r.id === updated.id ? updated : r))
-                                );
-                                toast.success(`Finalized dual-control revocation of ${updated.transcript_ref}.`);
-                              } catch (err) {
-                                toast.error(err instanceof Error ? err.message : 'Revocation co-approval failed.');
-                              } finally {
-                                setBusy(false);
-                              }
+                              const upd = await academicsService.updateFaculty(f.id, { is_active: !f.is_active });
+                              setFaculties((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
                             }}
                           >
-                            Co-Approve Revocation
-                          </button>
-                        ) : (
-                          <span className="pt-chip pt-chip-red">Revoked</span>
-                        )}
-                      </td>
+                            {f.is_active ? 'Deactivate' : 'Activate'}
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="pt-panel stack-md">
+              <h2 className="headline-sm" style={{ margin: 0 }}>Departments ({departments.length})</h2>
+              <form onSubmit={handleCreateDepartment} className="row-center" style={{ flexWrap: 'wrap', gap: 10 }}>
+                <div className="vt-field">
+                  <label className="vt-label">Faculty <span style={{ color: '#b91c1c' }}>*</span></label>
+                  <select className="vt-select" required value={deptFacId} onChange={(e) => setDeptFacId(e.target.value)}>
+                    <option value="">Select Faculty</option>
+                    {faculties.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                  </select>
+                </div>
+                <InputField label="Dept Code" required value={deptCode} onChange={(e) => setDeptCode(e.target.value)} placeholder="e.g. CSC" />
+                <InputField label="Dept Name" required value={deptName} onChange={(e) => setDeptName(e.target.value)} placeholder="e.g. Computer Science" />
+                <Button type="submit" variant="primary" size="sm" loading={busy} style={{ marginTop: 18 }}>
+                  <Plus size={14} /> Add Department
+                </Button>
+              </form>
+              <div className="pt-table-wrap">
+                <table className="pt-table">
+                  <thead><tr><th>Code</th><th>Department</th><th>Faculty</th><th>Status</th><th>Action</th></tr></thead>
+                  <tbody>
+                    {departments.map((d) => (
+                      <tr key={d.id}>
+                        <td className="mono">{d.code}</td>
+                        <td>{d.name}</td>
+                        <td>{d.faculty_name}</td>
+                        <td><span className={`pt-chip ${d.is_active ? 'pt-chip-green' : 'pt-chip-red'}`}>{d.is_active ? 'Active' : 'Inactive'}</span></td>
+                        <td>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={async () => {
+                              const upd = await academicsService.updateDepartment(d.id, { is_active: !d.is_active });
+                              setDepartments((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+                            }}
+                          >
+                            {d.is_active ? 'Deactivate' : 'Activate'}
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="pt-panel stack-md">
+              <h2 className="headline-sm" style={{ margin: 0 }}>Degree Programmes ({programmes.length})</h2>
+              <form onSubmit={handleCreateProgramme} className="row-center" style={{ flexWrap: 'wrap', gap: 10 }}>
+                <div className="vt-field">
+                  <label className="vt-label">Department <span style={{ color: '#b91c1c' }}>*</span></label>
+                  <select className="vt-select" required value={progDeptId} onChange={(e) => setProgDeptId(e.target.value)}>
+                    <option value="">Select Department</option>
+                    {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>
+                </div>
+                <InputField label="Degree Code" required value={progCode} onChange={(e) => setProgCode(e.target.value)} placeholder="e.g. BSC-CSC" />
+                <InputField label="Programme Name" required value={progName} onChange={(e) => setProgName(e.target.value)} placeholder="e.g. B.Sc. Computer Science" />
+                <Button type="submit" variant="primary" size="sm" loading={busy} style={{ marginTop: 18 }}>
+                  <Plus size={14} /> Add Programme
+                </Button>
+              </form>
+              <div className="pt-table-wrap">
+                <table className="pt-table">
+                  <thead><tr><th>Code</th><th>Programme</th><th>Department</th><th>Faculty</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {programmes.map((p) => (
+                      <tr key={p.id}>
+                        <td className="mono">{p.degree_code}</td>
+                        <td>{p.programme}</td>
+                        <td>{p.department}</td>
+                        <td>{p.faculty}</td>
+                        <td><span className="pt-chip pt-chip-green">{p.is_active !== false ? 'Active' : 'Inactive'}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'security' && (
+          <div className="stack-lg">
+            <div className="pt-panel pt-panel-wave stack-md">
+              <div className="row-between">
+                <h2 className="headline-sm" style={{ margin: 0 }}>Security Monitoring, Login Alerts &amp; Threat Telemetry</h2>
+                <button type="button" className="pt-btn-cream pt-btn-sm" onClick={handleScheduleRotation}>
+                  <RefreshCw size={14} /> Schedule Key Rotation
+                </button>
+              </div>
+              <div className="pt-table-wrap">
+                <table className="pt-table">
+                  <thead>
+                    <tr>
+                      <th>Severity</th>
+                      <th>Category</th>
+                      <th>Alert</th>
+                      <th>Details</th>
+                      <th>Source IP</th>
+                      <th>Timestamp</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {alerts.length === 0 ? (
+                      <tr><td colSpan={6} style={{ textAlign: 'center' }}>No security alerts recorded.</td></tr>
+                    ) : (
+                      alerts.map((al) => (
+                        <tr key={al.id}>
+                          <td>
+                            <span className={`pt-chip ${al.severity === 'HIGH' ? 'pt-chip-red' : 'pt-chip-amber'}`}>
+                              {al.severity}
+                            </span>
+                          </td>
+                          <td className="mono-sm">{al.category}</td>
+                          <td style={{ fontWeight: 700 }}>{al.title}</td>
+                          <td>{al.details}</td>
+                          <td className="mono-sm">{al.ip_address || '—'}</td>
+                          <td>{formatTimestamp(al.timestamp)}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="pt-panel stack-md">
+              <h2 className="headline-sm">Dual-Control Revocation Co-Approvals</h2>
+              <div className="pt-table-wrap">
+                <table className="pt-table">
+                  <thead>
+                    <tr>
+                      <th>Transcript</th>
+                      <th>Student</th>
+                      <th>Reason</th>
+                      <th>Initiated By</th>
+                      <th>Action / Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {revocations.length === 0 ? (
+                      <tr><td colSpan={5} style={{ textAlign: 'center' }}>No revocation records.</td></tr>
+                    ) : (
+                      revocations.map((rev) => (
+                        <tr key={rev.id}>
+                          <td className="mono" style={{ fontWeight: 700 }}>{rev.transcript_ref}</td>
+                          <td>{rev.student_name}</td>
+                          <td>{rev.reason}</td>
+                          <td>{rev.initiated_by}</td>
+                          <td>
+                            {rev.status === 'PENDING_SECOND_APPROVAL' ? (
+                              <button
+                                type="button"
+                                className="pt-btn-bronze pt-btn-sm"
+                                disabled={busy}
+                                onClick={async () => {
+                                  setBusy(true);
+                                  try {
+                                    const updated = await revocationService.approveRevocation(
+                                      rev.id,
+                                      user?.full_name || 'Super Administrator'
+                                    );
+                                    setRevocations((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+                                    toast.success(`Finalized dual-control revocation of ${updated.transcript_ref}.`);
+                                  } catch (err) {
+                                    toast.error(err instanceof Error ? err.message : 'Revocation co-approval failed.');
+                                  } finally {
+                                    setBusy(false);
+                                  }
+                                }}
+                              >
+                                Co-Approve Revocation
+                              </button>
+                            ) : (
+                              <span className="pt-chip pt-chip-red">Revoked</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <SecurityAccountPanel />
+          </div>
+        )}
+
+        {activeTab === 'settings' && (
+          <div className="stack-lg">
+            <div className="pt-panel stack-md">
+              <div className="row-center">
+                <Settings size={18} color="#7c4a24" />
+                <h2 className="headline-sm" style={{ margin: 0 }}>Institutional Security, Email Domain &amp; Matriculation Policy</h2>
+              </div>
+              <form onSubmit={handleSaveSettings} className="stack-md">
+                <InputField
+                  label="Allowed Institutional Email Domains (comma-separated)"
+                  value={domainsInput}
+                  onChange={(e) => setDomainsInput(e.target.value)}
+                  placeholder="university.edu.ng, student.university.edu.ng"
+                />
+                <InputField
+                  label="Matriculation Number Validation Regex"
+                  mono
+                  value={matricPattern}
+                  onChange={(e) => setMatricPattern(e.target.value)}
+                />
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                  <input type="checkbox" checked={enforceDomains} onChange={(e) => setEnforceDomains(e.target.checked)} />
+                  <span>Enforce institutional email domains (reject personal Gmail/Yahoo accounts)</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                  <input type="checkbox" checked={requirePwdApproval} onChange={(e) => setRequirePwdApproval(e.target.checked)} />
+                  <span>Require Super Admin approval for student password recovery requests</span>
+                </label>
+                <div>
+                  <Button type="submit" variant="primary" loading={busy}>Save Institutional Policies</Button>
+                </div>
+              </form>
+            </div>
+
+            <div className="pt-panel pt-panel-wave stack-md">
+              <div className="row-center">
+                <Activity size={18} color="#7c4a24" />
+                <h2 className="headline-sm" style={{ margin: 0 }}>Live System Evaluation Metrics</h2>
+              </div>
+              <div className="pt-table-wrap">
+                <table className="pt-table">
+                  <thead>
+                    <tr><th>Metric</th><th>Current Database Value</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>Total Verification Checks</td><td className="tabular-nums">{metrics?.total_verifications ?? 0}</td></tr>
+                    <tr><td>Valid Verification Outcomes</td><td className="tabular-nums">{metrics?.valid_verifications ?? 0}</td></tr>
+                    <tr><td>Invalid / Tamper Rejected</td><td className="tabular-nums">{metrics?.invalid_verifications ?? 0}</td></tr>
+                    <tr><td>Issued Signed Transcripts</td><td className="tabular-nums">{metrics?.issued_transcripts ?? 0}</td></tr>
+                    <tr><td>Total Audit Ledger Events</td><td className="tabular-nums">{metrics?.total_audit_events ?? 0}</td></tr>
+                    <tr><td>Audit Hash Chain Integrity</td><td>{metrics?.audit_chain_intact ? 'INTACT' : 'CHECK REQUIRED'}</td></tr>
+                    <tr><td>Signing Key Status</td><td>{metrics?.signing_key_status ?? instSettings?.institution_name ?? 'ACTIVE'}</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'audit' && (
+          <div className="pt-panel stack-md">
+            <h2 className="headline-sm">Recent Privileged &amp; Security Events</h2>
+            <div className="pt-table-wrap">
+              <table className="pt-table">
+                <thead>
+                  <tr>
+                    <th>Seq</th>
+                    <th>Timestamp</th>
+                    <th>Type</th>
+                    <th>Actor</th>
+                    <th>Target</th>
+                    <th>Outcome</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {audit.map((a) => (
+                    <tr key={a.id}>
+                      <td className="mono-sm">#{a.sequence}</td>
+                      <td>{formatTimestamp(a.timestamp)}</td>
+                      <td className="mono-sm">{a.event_type}</td>
+                      <td>{a.actor_name}</td>
+                      <td className="mono-sm">{a.target_ref}</td>
+                      <td><span className="pt-chip pt-chip-tan">{a.outcome}</span></td>
+                      <td>{a.details}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {activeTab === 'settings' && (
-        <div className="stack-lg">
-          {/* Guide Page 15: Pending, Approved, Issued and Revoked transcript counts */}
-          <div className="pt-kpi-grid-4">
-            <div className="pt-kpi-card">
-              <div className="pt-kpi-label"><span>Pending Requests</span></div>
-              <div className="pt-kpi-value">{overview?.pending_requests ?? 28}</div>
-              <div className="pt-kpi-sub">In verification workflow</div>
-            </div>
-            <div className="pt-kpi-card">
-              <div className="pt-kpi-label"><span>Approved Transcripts</span></div>
-              <div className="pt-kpi-value">{overview?.approved_transcripts ?? 116}</div>
-              <div className="pt-kpi-sub">Authorized by Faculty Deans</div>
-            </div>
-            <div className="pt-kpi-card">
-              <div className="pt-kpi-label"><span>Issued Transcripts</span></div>
-              <div className="pt-kpi-value">{(overview?.issued_transcripts ?? 1842).toLocaleString()}</div>
-              <div className="pt-kpi-sub">PAdES digitally signed</div>
-            </div>
-            <div className="pt-kpi-card">
-              <div className="pt-kpi-label"><span>Revoked Transcripts</span></div>
-              <div className="pt-kpi-value">{overview?.revoked_transcripts ?? 2}</div>
-              <div className="pt-kpi-sub">Withdrawn with dual control</div>
-            </div>
-          </div>
-
-          {/* Guide Sections 13 & 18: Performance Indicators & Evaluation Framework */}
-          <div className="pt-panel pt-panel-wave stack-md">
-            <h2 className="headline-sm">System Performance &amp; Cryptographic Evaluation Benchmarks</h2>
-            <div className="pt-table-wrap">
-              <table className="pt-table">
-                <thead>
-                  <tr>
-                    <th>Evaluation Metric</th>
-                    <th>Development Guide Target</th>
-                    <th>Measured Value</th>
-                    <th>Compliance</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>QR Identifier Lookup Latency</td>
-                    <td>≤ 3,000 ms</td>
-                    <td className="tabular-nums" style={{ fontWeight: 700 }}>{metrics?.qr_lookup_latency_ms ?? 185} ms</td>
-                    <td><span className="pt-chip pt-chip-green">Pass</span></td>
-                  </tr>
-                  <tr>
-                    <td>PDF PAdES Signature Validation Latency</td>
-                    <td>≤ 2,000 ms</td>
-                    <td className="tabular-nums" style={{ fontWeight: 700 }}>{metrics?.pdf_validation_latency_ms ?? 640} ms</td>
-                    <td><span className="pt-chip pt-chip-green">Pass</span></td>
-                  </tr>
-                  <tr>
-                    <td>QR Image Generation Time</td>
-                    <td>≤ 1,000 ms</td>
-                    <td className="tabular-nums" style={{ fontWeight: 700 }}>{metrics?.qr_generation_latency_ms ?? 92} ms</td>
-                    <td><span className="pt-chip pt-chip-green">Pass</span></td>
-                  </tr>
-                  <tr>
-                    <td>PAdES Signing Overhead</td>
-                    <td>Monitored per document</td>
-                    <td className="tabular-nums" style={{ fontWeight: 700 }}>{metrics?.signing_overhead_ms ?? 410} ms</td>
-                    <td><span className="pt-chip pt-chip-green">Optimal</span></td>
-                  </tr>
-                  <tr>
-                    <td>Tampered PDF Detection Rate</td>
-                    <td>100% of defined test suite</td>
-                    <td className="tabular-nums" style={{ fontWeight: 700 }}>{metrics?.tamper_detection_rate_pct ?? 100}%</td>
-                    <td><span className="pt-chip pt-chip-green">100% Detected</span></td>
-                  </tr>
-                  <tr>
-                    <td>False Acceptance / False Rejection Rate</td>
-                    <td>0% FAR / 0% FRR</td>
-                    <td className="tabular-nums" style={{ fontWeight: 700 }}>
-                      {metrics?.false_acceptance_rate_pct ?? 0}% / {metrics?.false_rejection_rate_pct ?? 0}%
-                    </td>
-                    <td><span className="pt-chip pt-chip-green">Verified</span></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'audit' && (
-        <div className="pt-panel stack-md">
-          <h2 className="headline-sm">Recent Privileged &amp; Security Events</h2>
-          <div className="pt-table-wrap">
-            <table className="pt-table">
-              <thead>
-                <tr>
-                  <th>Event ID</th>
-                  <th>Timestamp</th>
-                  <th>Type</th>
-                  <th>Actor</th>
-                  <th>Target</th>
-                  <th>Details</th>
-                </tr>
-              </thead>
-              <tbody>
-                {audit.map((a) => (
-                  <tr key={a.id}>
-                    <td className="mono-sm">{a.id}</td>
-                    <td>{formatTimestamp(a.timestamp)}</td>
-                    <td className="mono-sm">{a.event_type}</td>
-                    <td>{a.actor_name}</td>
-                    <td className="mono-sm">{a.target_ref}</td>
-                    <td>{a.details}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'help' && (
-        <div className="pt-panel">
-          <p className="body-sm">
-            Super Administrator actions follow strict least-privilege governance. Production private signing keys reside exclusively in the isolated signing module / HSM and cannot be exported through this interface.
-          </p>
-        </div>
-      )}
+        {activeTab === 'help' && <HelpSupportPanel />}
       </TabStage>
 
-      <div className="pt-notice-bar">
-        <Lock size={18} style={{ color: '#b08448', flexShrink: 0 }} />
-        <span>
-          <strong>Administrative Security Protocol:</strong> All administrative overrides, role modifications, and system configuration changes are permanently recorded in the immutable tamper-evident audit ledger.
-        </span>
-      </div>
-
-      {/* Manage User Role Modal */}
+      {/* Manage User Profile & Permissions Modal */}
       <Modal
         open={Boolean(manageTarget)}
         onClose={() => setManageTarget(null)}
-        title={`Manage Permissions — ${manageTarget?.full_name || ''}`}
+        title={`Manage User — ${manageTarget?.full_name || ''}`}
+        size="lg"
       >
-        <form onSubmit={handleSavePermissions} className="stack-md">
-          <div className="vt-field">
-            <label className="vt-label" htmlFor="edit-role">Assigned Institutional Role</label>
-            <select
-              id="edit-role"
-              className="vt-select"
-              value={selectedRole}
-              onChange={(e) => setSelectedRole(e.target.value as UserRole)}
-            >
-              {ALL_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {formatRoleLabel(r)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-            <input
-              type="checkbox"
-              checked={selectedActive}
-              onChange={(e) => setSelectedActive(e.target.checked)}
-            />
-            <span>Account Active (uncheck to suspend access)</span>
-          </label>
-          <div style={{ paddingTop: 6, borderTop: '1px solid #eadbc8', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => manageTarget && handleResetMfa(manageTarget)}
-            >
-              <Lock size={14} /> Reset MFA &amp; Generate QR
-            </Button>
-            <div className="row-center" style={{ gap: 8 }}>
-              <Button type="button" variant="outline" onClick={() => setManageTarget(null)}>
-                Cancel
-              </Button>
-              <Button type="submit" variant="primary" loading={busy}>
-                Save Permissions
-              </Button>
+        {manageTarget && (
+          <form onSubmit={handleSaveUser} className="stack-md">
+            {tempPwBanner && (
+              <Alert tone="warning" title="Generated Temporary Password (Copy Now)">
+                <code className="mono-sm">{tempPwBanner}</code> — User will be prompted to change it on next login.
+              </Alert>
+            )}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              <InputField label="Full Name" required value={editName} onChange={(e) => setEditName(e.target.value)} />
+              <InputField label="Institutional Email" type="email" required value={editEmail} onChange={(e) => setEditEmail(e.target.value)} />
+              <div className="vt-field">
+                <label className="vt-label" htmlFor="edit-role">Role <span style={{ color: '#b91c1c' }}>*</span></label>
+                <select id="edit-role" className="vt-select" value={editRole} onChange={(e) => setEditRole(e.target.value as UserRole)}>
+                  {ALL_ROLES.map((r) => <option key={r} value={r}>{formatRoleLabel(r)}</option>)}
+                </select>
+              </div>
+              <InputField label="Faculty" value={editFaculty} onChange={(e) => setEditFaculty(e.target.value)} />
+              <InputField label="Department" value={editDept} onChange={(e) => setEditDept(e.target.value)} />
+              {editRole === 'STUDENT' || editRole === 'GRADUATE' ? (
+                <>
+                  <InputField label="Matriculation Number" mono value={editMatric} onChange={(e) => setEditMatric(e.target.value)} />
+                  <InputField label="Academic Programme" value={editProg} onChange={(e) => setEditProg(e.target.value)} />
+                  <InputField label="Academic Level" type="number" value={editLevel} onChange={(e) => setEditLevel(e.target.value)} />
+                </>
+              ) : (
+                <InputField label="Staff ID" mono value={editStaffId} onChange={(e) => setEditStaffId(e.target.value)} />
+              )}
             </div>
-          </div>
-        </form>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+              <input type="checkbox" checked={editActive} onChange={(e) => setEditActive(e.target.checked)} />
+              <span>Account Active (uncheck to suspend access)</span>
+            </label>
+
+            {manageActivity.length > 0 && (
+              <div className="stack-sm" style={{ maxHeight: 140, overflowY: 'auto', borderTop: '1px solid #eadbc8', paddingTop: 8 }}>
+                <div style={{ fontWeight: 700, fontSize: 12 }}>Recent Account Activity</div>
+                {manageActivity.slice(0, 5).map((ev) => (
+                  <div key={ev.id} className="body-sm" style={{ fontSize: 11.5 }}>
+                    • {formatTimestamp(ev.timestamp)} — {ev.event_type} ({ev.outcome}): {ev.details}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="row-between" style={{ flexWrap: 'wrap', gap: 8, borderTop: '1px solid #eadbc8', paddingTop: 10 }}>
+              <div className="row-center" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <Button type="button" variant="outline" size="sm" disabled={busy} onClick={handleAdminResetPassword}>
+                  <KeyRound size={14} /> Reset Password
+                </Button>
+                <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => handleResetMfa(manageTarget)}>
+                  <Lock size={14} /> Reset MFA QR
+                </Button>
+              </div>
+              <div className="row-center" style={{ gap: 8 }}>
+                <Button type="button" variant="outline" onClick={() => setManageTarget(null)}>Cancel</Button>
+                <Button type="submit" variant="primary" loading={busy}>Save Changes</Button>
+              </div>
+            </div>
+          </form>
+        )}
       </Modal>
 
       {/* Authenticator MFA Reset / QR Setup Modal */}
-      <Modal
-        open={Boolean(mfaSetup)}
-        onClose={() => setMfaSetup(null)}
-        title="Authenticator MFA Setup"
-      >
+      <Modal open={Boolean(mfaSetup)} onClose={() => setMfaSetup(null)} title="Authenticator MFA Setup">
         {mfaSetup && (
           <div className="stack-md">
-            <p className="body-sm" style={{ color: '#4b3f36' }}>
-              Share this one-time authenticator setup with <strong>{mfaSetup.full_name}</strong> ({mfaSetup.email}).
-              Scanning the QR code in Google Authenticator, Microsoft Authenticator, or Authy will generate 6-digit login codes.
+            <p className="body-sm">
+              Share this authenticator setup with <strong>{mfaSetup.full_name}</strong> ({mfaSetup.email}).
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 16, background: '#faf6f0', borderRadius: 12, border: '1px solid #e5d5c3' }}>
-              <TranscriptQRCode
-                value={mfaSetup.otpauth_uri}
-                size={172}
-                label={`MFA QR Code for ${mfaSetup.email}`}
-              />
-              <div style={{ fontSize: 11.5, fontWeight: 700, marginTop: 10, color: '#3b2412' }}>
-                Manual Setup Key
-              </div>
-              <div className="mono-sm" style={{ color: '#65574c', marginTop: 4, userSelect: 'all' }}>
-                {mfaSetup.mfa_secret}
-              </div>
+              <TranscriptQRCode value={mfaSetup.otpauth_uri} size={172} label={`MFA QR Code for ${mfaSetup.email}`} />
+              <div className="mono-sm" style={{ marginTop: 10, userSelect: 'all' }}>{mfaSetup.mfa_secret}</div>
             </div>
-            <div className="row-between">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard?.writeText(mfaSetup.mfa_secret);
-                    toast.success('MFA setup key copied to clipboard.');
-                  } catch {
-                    toast.error('Unable to copy MFA setup key.');
-                  }
-                }}
-              >
-                Copy Setup Key
-              </Button>
-              <Button type="button" variant="primary" onClick={() => setMfaSetup(null)}>
-                Done
-              </Button>
+            <div style={{ textAlign: 'right' }}>
+              <Button type="button" variant="primary" onClick={() => setMfaSetup(null)}>Done</Button>
             </div>
           </div>
         )}
       </Modal>
 
       {/* Create User Modal */}
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create New Institutional Account">
+      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create New Institutional Account" size="lg">
         <form onSubmit={handleCreateUser} className="stack-md">
-          <InputField label="Full Name" required value={newName} onChange={(e) => setNewName(e.target.value)} />
-          <InputField label="Institutional Email" type="email" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
-          <InputField label="Staff ID / Matriculation No." mono required value={newStaffId} onChange={(e) => setNewStaffId(e.target.value)} />
-          <InputField label="Department / Unit" required value={newDept} onChange={(e) => setNewDept(e.target.value)} />
-          <div className="vt-field">
-            <label className="vt-label" htmlFor="new-role">Role</label>
-            <select
-              id="new-role"
-              className="vt-select"
-              value={newRole}
-              onChange={(e) => setNewRole(e.target.value as UserRole)}
-            >
-              {ALL_ROLES.map((r) => (
-                <option key={r} value={r}>{formatRoleLabel(r)}</option>
-              ))}
-            </select>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+            <InputField label="Full Name" required value={newName} onChange={(e) => setNewName(e.target.value)} />
+            <InputField label="Institutional Email" type="email" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
+            <div className="vt-field">
+              <label className="vt-label" htmlFor="new-role">Assigned Institutional Role <span style={{ color: '#b91c1c' }}>*</span></label>
+              <select id="new-role" className="vt-select" value={newRole} onChange={(e) => setNewRole(e.target.value as UserRole)}>
+                {ALL_ROLES.map((r) => <option key={r} value={r}>{formatRoleLabel(r)}</option>)}
+              </select>
+            </div>
+            <InputField label="Faculty" value={newFaculty} onChange={(e) => setNewFaculty(e.target.value)} />
+            <InputField label="Department" required value={newDept} onChange={(e) => setNewDept(e.target.value)} />
+            {newRole === 'STUDENT' || newRole === 'GRADUATE' ? (
+              <>
+                <InputField label="Matriculation Number" mono required value={newMatric} onChange={(e) => setNewMatric(e.target.value)} />
+                <InputField label="Academic Programme" value={newProg} onChange={(e) => setNewProg(e.target.value)} />
+                <InputField label="Academic Level" type="number" value={newLevel} onChange={(e) => setNewLevel(e.target.value)} />
+              </>
+            ) : (
+              <InputField label="Staff Identification Number" mono value={newStaffId} onChange={(e) => setNewStaffId(e.target.value)} />
+            )}
           </div>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+            <input type="checkbox" checked={genPassword} onChange={(e) => setGenPassword(e.target.checked)} />
+            <span>Auto-generate secure initial password (user must change on first login)</span>
+          </label>
+          {!genPassword && (
+            <InputField
+              label="Initial Password"
+              type="password"
+              required
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Minimum 8 characters"
+            />
+          )}
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+            <input type="checkbox" checked={newActive} onChange={(e) => setNewActive(e.target.checked)} />
+            <span>Account Active</span>
+          </label>
+
           <div className="row-between">
             <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
             <Button type="submit" variant="primary" loading={busy}>Provision Account</Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Generated Credentials Modal */}
+      <Modal open={Boolean(createdCreds)} onClose={() => setCreatedCreds(null)} title="Account Provisioned — Initial Credentials">
+        {createdCreds && (
+          <div className="stack-md">
+            <Alert tone="warning">
+              Copy and share this temporary password securely. It will not be shown again, and the user will be required to change it on first login.
+            </Alert>
+            <div><strong>Email:</strong> <span className="mono">{createdCreds.email}</span></div>
+            <div><strong>Temporary Password:</strong> <code className="mono">{createdCreds.password}</code></div>
+            <div style={{ textAlign: 'right' }}>
+              <Button type="button" variant="primary" onClick={() => setCreatedCreds(null)}>Done</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Password Change Request Review Modal */}
+      <Modal open={Boolean(reviewTarget)} onClose={() => setReviewTarget(null)} title="Review Password Change Request">
+        {reviewTarget && (
+          <div className="stack-md">
+            <div className="body-sm">
+              <strong>User:</strong> {reviewTarget.user_name} ({reviewTarget.user_email})<br />
+              <strong>Reason:</strong> {reviewTarget.reason}
+            </div>
+            <InputField
+              label="Review Notes"
+              value={reviewNotes}
+              onChange={(e) => setReviewNotes(e.target.value)}
+              placeholder="Optional approval or rejection notes"
+            />
+            <div className="row-between">
+              <Button type="button" variant="danger" loading={busy} onClick={() => handleReviewPwdRequest('REJECTED')}>
+                Reject
+              </Button>
+              <Button type="button" variant="primary" loading={busy} onClick={() => handleReviewPwdRequest('APPROVED')}>
+                Approve &amp; Send Reset Link
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </PortalShell>
   );
