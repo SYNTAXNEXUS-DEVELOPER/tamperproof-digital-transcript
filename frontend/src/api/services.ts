@@ -1209,6 +1209,9 @@ export const supportService = {
   async listTickets(): Promise<SupportTicketItem[]> {
     return apiRequest('/support/tickets/');
   },
+  async getTicket(ticketId: string): Promise<SupportTicketItem> {
+    return apiRequest(`/support/tickets/${ticketId}/`);
+  },
   async createTicket(payload: { category: string; subject: string; description: string }): Promise<SupportTicketItem> {
     return apiRequest('/support/tickets/', { method: 'POST', body: payload });
   },
