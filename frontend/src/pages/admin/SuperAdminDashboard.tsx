@@ -1257,12 +1257,12 @@ export const SuperAdminDashboard: React.FC = () => {
                         </div>
                         <div className="pt-kv-item">
                           <span className="pt-kv-key">Purpose &amp; Submitted</span>
-                          <span className="pt-kv-val">{selectedRequest.purpose} • {formatTimestamp(selectedRequest.created_at)}</span>
+                          <span className="pt-kv-val">{selectedRequest.purpose} • {formatTimestamp(selectedRequest.submitted_at)}</span>
                         </div>
-                        {selectedRequest.cgpa_snapshot && (
+                        {selectedRequest.cgpa !== undefined && (
                           <div className="pt-kv-item">
                             <span className="pt-kv-key">Academic Standing</span>
-                            <span className="pt-kv-val">CGPA {formatGpa(selectedRequest.cgpa_snapshot)} ({selectedRequest.award_class_snapshot || 'Verified'})</span>
+                            <span className="pt-kv-val">CGPA {formatGpa(selectedRequest.cgpa)} ({selectedRequest.award_class || 'Verified'})</span>
                           </div>
                         )}
                       </div>
