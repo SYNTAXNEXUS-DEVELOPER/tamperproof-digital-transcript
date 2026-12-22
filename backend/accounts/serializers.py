@@ -24,6 +24,8 @@ class UserSerializer(serializers.ModelSerializer):
     matric_number = serializers.SerializerMethodField()
     programme = serializers.SerializerMethodField()
     current_level = serializers.SerializerMethodField()
+    account_status = serializers.SerializerMethodField()
+    suspended_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -42,6 +44,12 @@ class UserSerializer(serializers.ModelSerializer):
             "must_change_password",
             "mfa_enabled",
             "is_active",
+            "account_status",
+            "failed_login_attempts",
+            "locked_until",
+            "suspension_reason",
+            "suspended_at",
+            "suspended_by_name",
             "created_at",
             "last_login",
         ]
@@ -74,6 +82,18 @@ class UserSerializer(serializers.ModelSerializer):
         stu = getattr(obj, "student_profile", None)
         return stu.current_level if stu else None
 
+    def get_account_status(self, obj: User) -> str:
+        from django.utils import timezone
+
+        if not obj.is_active:
+            return "SUSPENDED"
+        if obj.locked_until and timezone.now() < obj.locked_until:
+            return "LOCKED"
+        return "ACTIVE"
+
+    def get_suspended_by_name(self, obj: User):
+        return obj.suspended_by.full_name if obj.suspended_by else None
+
 
 class UserCreateSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=255)
@@ -89,7 +109,8 @@ class UserCreateSerializer(serializers.Serializer):
     is_active = serializers.BooleanField(required=False, default=True)
     password = serializers.CharField(required=False, allow_blank=True, write_only=True, trim_whitespace=False)
     generate_password = serializers.BooleanField(required=False, default=False)
-    must_change_password = serializers.BooleanField(required=False, default=True)
+    must_change_password = serializers.BooleanField(required=False, default=False)
+    mfa_enabled = serializers.BooleanField(required=False, default=False)
 
 
 class UserProfileUpdateSerializer(serializers.Serializer):

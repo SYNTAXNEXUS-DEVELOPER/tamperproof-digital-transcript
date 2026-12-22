@@ -137,15 +137,12 @@ class TranscriptRequest(models.Model):
 
     @classmethod
     def generate_verification_id(cls) -> str:
-        """Generate a short, opaque, human-readable verification reference (e.g. VT-7K9M-2P4X-8Q3R)."""
+        """Generate a short, opaque, human-readable 12-char verification code (e.g. TX7K9M2P4Q8R)."""
         alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
         while True:
-            p1 = "".join(secrets.choice(alphabet) for _ in range(4))
-            p2 = "".join(secrets.choice(alphabet) for _ in range(4))
-            p3 = "".join(secrets.choice(alphabet) for _ in range(4))
-            candidate = f"VT-{p1}-{p2}-{p3}"
-            if not cls.objects.filter(verification_id=candidate).exists():
-                return candidate
+            code = "TX" + "".join(secrets.choice(alphabet) for _ in range(10))
+            if not cls.objects.filter(verification_id=code).exists():
+                return code
 
     @classmethod
     def generate_reference_code(cls) -> str:

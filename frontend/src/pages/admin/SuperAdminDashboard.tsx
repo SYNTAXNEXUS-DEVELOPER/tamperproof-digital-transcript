@@ -116,6 +116,8 @@ export const SuperAdminDashboard: React.FC = () => {
   const [tempPwBanner, setTempPwBanner] = useState<string | null>(null);
 
   // Create User Modal
+  const [suspendTarget, setSuspendTarget] = useState<User | null>(null);
+  const [suspendReason, setSuspendReason] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -289,7 +291,7 @@ export const SuperAdminDashboard: React.FC = () => {
         is_active: newActive,
         generate_password: genPassword,
         password: genPassword ? undefined : newPassword,
-        must_change_password: true,
+        must_change_password: false,
       });
       setUsers((prev) => [created, ...prev]);
       toast.success(`Provisioned ${created.full_name} (${formatRoleLabel(created.role)}).`);
@@ -304,6 +306,38 @@ export const SuperAdminDashboard: React.FC = () => {
       setNewPassword('');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to create account.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReactivateUser = async (u: User) => {
+    setBusy(true);
+    try {
+      const updated = await adminAuditService.reactivateUser(u.id);
+      setUsers((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      if (manageTarget?.id === updated.id) setManageTarget(updated);
+      toast.success(`Account ${updated.full_name} reactivated and login lockouts cleared.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to reactivate account.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSuspendUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!suspendTarget) return;
+    setBusy(true);
+    try {
+      const updated = await adminAuditService.suspendUser(suspendTarget.id, suspendReason);
+      setUsers((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      if (manageTarget?.id === updated.id) setManageTarget(updated);
+      toast.success(`Account ${updated.full_name} suspended.`);
+      setSuspendTarget(null);
+      setSuspendReason('');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to suspend account.');
     } finally {
       setBusy(false);
     }
@@ -659,20 +693,34 @@ export const SuperAdminDashboard: React.FC = () => {
                           <td>{formatDate(u.created_at)}</td>
                           <td>{formatDate(u.last_login)}</td>
                           <td>
-                            {u.is_active ? (
-                              <span style={{ color: '#166534', fontWeight: 700 }}>● Active</span>
+                            {u.account_status === 'SUSPENDED' || !u.is_active ? (
+                              <span className="pt-chip pt-chip-red">● Suspended</span>
+                            ) : u.account_status === 'LOCKED' ? (
+                              <span className="pt-chip pt-chip-amber">● Locked ({u.failed_login_attempts || 0} fails)</span>
                             ) : (
-                              <span style={{ color: '#991b1b', fontWeight: 700 }}>● Suspended</span>
+                              <span className="pt-chip pt-chip-green">● Active</span>
                             )}
                           </td>
                           <td>
-                            <button
-                              type="button"
-                              className="pt-btn-cream pt-btn-sm"
-                              onClick={() => openManage(u)}
-                            >
-                              Manage
-                            </button>
+                            <div className="row-center" style={{ gap: 6, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="pt-btn-cream pt-btn-sm"
+                                onClick={() => openManage(u)}
+                              >
+                                Manage
+                              </button>
+                              {(u.account_status === 'SUSPENDED' || !u.is_active || u.account_status === 'LOCKED') && (
+                                <button
+                                  type="button"
+                                  className="pt-btn-bronze pt-btn-sm"
+                                  disabled={busy}
+                                  onClick={() => handleReactivateUser(u)}
+                                >
+                                  {u.account_status === 'LOCKED' ? 'Lift Lockout' : 'Reactivate'}
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1024,7 +1072,20 @@ export const SuperAdminDashboard: React.FC = () => {
           <form onSubmit={handleSaveUser} className="stack-md">
             {tempPwBanner && (
               <Alert tone="warning" title="Generated Temporary Password (Copy Now)">
-                <code className="mono-sm">{tempPwBanner}</code> — User will be prompted to change it on next login.
+                <code className="mono-sm">{tempPwBanner}</code> — User can log in immediately with this password.
+              </Alert>
+            )}
+            {(manageTarget.account_status === 'SUSPENDED' || !manageTarget.is_active) && (
+              <Alert tone="error" title="Account Administratively Suspended">
+                <div><strong>Reason:</strong> {manageTarget.suspension_reason || 'Suspended by administrator.'}</div>
+                {manageTarget.suspended_at && (
+                  <div><strong>Suspended At:</strong> {formatTimestamp(manageTarget.suspended_at)} {manageTarget.suspended_by_name ? `by ${manageTarget.suspended_by_name}` : ''}</div>
+                )}
+              </Alert>
+            )}
+            {manageTarget.account_status === 'LOCKED' && (
+              <Alert tone="warning" title="Temporary Login Lockout Active">
+                <div>Failed login attempts: {manageTarget.failed_login_attempts || 0}. Locked until {formatTimestamp(manageTarget.locked_until)}.</div>
               </Alert>
             )}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
@@ -1073,6 +1134,15 @@ export const SuperAdminDashboard: React.FC = () => {
                 <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => handleResetMfa(manageTarget)}>
                   <Lock size={14} /> Reset MFA QR
                 </Button>
+                {(manageTarget.account_status === 'SUSPENDED' || !manageTarget.is_active || manageTarget.account_status === 'LOCKED') ? (
+                  <Button type="button" variant="primary" size="sm" disabled={busy} onClick={() => handleReactivateUser(manageTarget)}>
+                    {manageTarget.account_status === 'LOCKED' ? 'Lift Lockout' : 'Reactivate Account'}
+                  </Button>
+                ) : (
+                  <Button type="button" variant="danger" size="sm" disabled={busy} onClick={() => setSuspendTarget(manageTarget)}>
+                    Suspend Account
+                  </Button>
+                )}
               </div>
               <div className="row-center" style={{ gap: 8 }}>
                 <Button type="button" variant="outline" onClick={() => setManageTarget(null)}>Cancel</Button>
@@ -1128,7 +1198,7 @@ export const SuperAdminDashboard: React.FC = () => {
 
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
             <input type="checkbox" checked={genPassword} onChange={(e) => setGenPassword(e.target.checked)} />
-            <span>Auto-generate secure initial password (user must change on first login)</span>
+            <span>Auto-generate secure initial password (usable immediately on first login)</span>
           </label>
           {!genPassword && (
             <InputField
@@ -1156,16 +1226,54 @@ export const SuperAdminDashboard: React.FC = () => {
       <Modal open={Boolean(createdCreds)} onClose={() => setCreatedCreds(null)} title="Account Provisioned — Initial Credentials">
         {createdCreds && (
           <div className="stack-md">
-            <Alert tone="warning">
-              Copy and share this temporary password securely. It will not be shown again, and the user will be required to change it on first login.
+            <Alert tone="success">
+              Account is active and ready for immediate login using email, matriculation number, or staff ID with the initial password below.
             </Alert>
             <div><strong>Email:</strong> <span className="mono">{createdCreds.email}</span></div>
-            <div><strong>Temporary Password:</strong> <code className="mono">{createdCreds.password}</code></div>
+            <div className="row-center" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <strong>Initial Password:</strong>
+              <code className="mono" style={{ padding: '4px 8px', background: '#faf4ea', borderRadius: 6 }}>{createdCreds.password}</code>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard?.writeText(createdCreds.password);
+                    toast.success('Initial password copied.');
+                  } catch {
+                    toast.error('Unable to copy password.');
+                  }
+                }}
+              >
+                Copy Password
+              </Button>
+            </div>
             <div style={{ textAlign: 'right' }}>
               <Button type="button" variant="primary" onClick={() => setCreatedCreds(null)}>Done</Button>
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Suspend Account Modal */}
+      <Modal open={Boolean(suspendTarget)} onClose={() => setSuspendTarget(null)} title={`Suspend Account — ${suspendTarget?.full_name || ''}`}>
+        <form onSubmit={handleSuspendUser} className="stack-md">
+          <Alert tone="warning">
+            Suspending this account will immediately block sign-in until an administrator reactivates it.
+          </Alert>
+          <InputField
+            label="Reason for Suspension"
+            required
+            placeholder="e.g. Policy review or unauthorized access investigation"
+            value={suspendReason}
+            onChange={(e) => setSuspendReason(e.target.value)}
+          />
+          <div className="row-between">
+            <Button type="button" variant="outline" onClick={() => setSuspendTarget(null)}>Cancel</Button>
+            <Button type="submit" variant="danger" loading={busy}>Confirm Suspension</Button>
+          </div>
+        </form>
       </Modal>
 
       {/* Password Change Request Review Modal */}

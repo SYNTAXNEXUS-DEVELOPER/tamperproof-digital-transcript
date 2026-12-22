@@ -45,6 +45,12 @@ export interface User {
   must_change_password?: boolean;
   mfa_enabled: boolean;
   is_active: boolean;
+  account_status?: 'ACTIVE' | 'LOCKED' | 'SUSPENDED';
+  failed_login_attempts?: number;
+  locked_until?: string | null;
+  suspension_reason?: string;
+  suspended_at?: string | null;
+  suspended_by_name?: string | null;
   created_at?: string;
   last_login?: string;
 }

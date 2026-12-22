@@ -96,6 +96,51 @@ class ComprehensiveAuditE2ETests(APITestCase):
         )
         self.assertEqual(locked_res.status_code, status.HTTP_403_FORBIDDEN)
 
+        # Super Admin identifies LOCKED status and lifts lockout
+        self._auth_as(self.admin)
+        users_list = self.client.get("/api/v1/users/").data
+        reg_row = [u for u in users_list if u["email"] == self.registry.email][0]
+        self.assertEqual(reg_row["account_status"], "LOCKED")
+
+        react_res = self.client.post(f"/api/v1/users/{self.registry.id}/reactivate/")
+        self.assertEqual(react_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(react_res.data["account_status"], "ACTIVE")
+
+        # Staff can log in again after lockout lifted
+        self.client.force_authenticate(user=None)
+        ok_after_unlock = self.client.post(
+            "/api/v1/auth/login/",
+            {"identifier": self.registry.email, "password": "StaffPassword#2026", "login_category": "staff"},
+            format="json",
+        )
+        self.assertEqual(ok_after_unlock.status_code, status.HTTP_200_OK)
+
+        # Super Admin manually suspends & reactivates with audit trail
+        self._auth_as(self.admin)
+        susp_res = self.client.post(
+            f"/api/v1/users/{self.registry.id}/suspend/",
+            {"reason": "Security audit review"},
+            format="json",
+        )
+        self.assertEqual(susp_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(susp_res.data["account_status"], "SUSPENDED")
+        self.assertEqual(susp_res.data["suspension_reason"], "Security audit review")
+
+        self.client.force_authenticate(user=None)
+        blocked = self.client.post(
+            "/api/v1/auth/login/",
+            {"identifier": self.registry.email, "password": "StaffPassword#2026", "login_category": "staff"},
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, status.HTTP_403_FORBIDDEN)
+
+        self._auth_as(self.admin)
+        unsusp = self.client.post(f"/api/v1/users/{self.registry.id}/reactivate/")
+        self.assertEqual(unsusp.status_code, status.HTTP_200_OK)
+        self.assertEqual(unsusp.data["account_status"], "ACTIVE")
+        self.assertTrue(AuditEvent.objects.filter(event_type="ACCOUNT_SUSPENDED").exists())
+        self.assertTrue(AuditEvent.objects.filter(event_type="ACCOUNT_REACTIVATED").exists())
+
     def test_user_provisioning_flexible_matric_and_profile_edit(self):
         self._auth_as(self.admin)
 
@@ -152,21 +197,65 @@ class ComprehensiveAuditE2ETests(APITestCase):
         )
         self.assertEqual(dup_res.status_code, status.HTTP_400_BAD_REQUEST)
 
-        # Student logs in with generated password, is flagged must_change_password, and updates password
+        # Student logs in immediately with generated password using matric number AND email (no forced reset)
         temp_pw = stu_res.data["generated_password"]
         login_res = self.client.post(
             "/api/v1/auth/login/",
-            {"identifier": "25L1SE0000", "password": temp_pw, "login_category": "student"},
+            {"identifier": " 25L1SE0000 ", "password": temp_pw, "login_category": "student"},
             format="json",
         )
         self.assertEqual(login_res.status_code, status.HTTP_200_OK)
-        self.assertTrue(login_res.data["user"]["must_change_password"])
+        self.assertFalse(login_res.data["user"]["must_change_password"])
+        self.assertIn("access", login_res.data["tokens"])
+
+        login_email_res = self.client.post(
+            "/api/v1/auth/login/",
+            {"identifier": "A.YUSUF@STUDENT.UNIVERSITY.EDU.NG", "password": temp_pw, "login_category": "student"},
+            format="json",
+        )
+        self.assertEqual(login_email_res.status_code, status.HTTP_200_OK)
+        self.assertIn("access", login_email_res.data["tokens"])
+
+        # Staff account created with generated password logs in immediately using Staff ID AND email
+        self._auth_as(self.admin)
+        stf_res = self.client.post(
+            "/api/v1/users/",
+            {
+                "full_name": "New Exam Staff",
+                "email": "new.exam@university.edu.ng",
+                "role": "EXAM_OFFICER",
+                "staff_id": "STF-NEW-101",
+                "department": "Software Engineering",
+                "generate_password": True,
+            },
+            format="json",
+        )
+        self.assertEqual(stf_res.status_code, status.HTTP_201_CREATED)
+        stf_pw = stf_res.data["generated_password"]
+
+        self.client.force_authenticate(user=None)
+        stf_id_login = self.client.post(
+            "/api/v1/auth/login/",
+            {"identifier": "stf-new-101", "password": stf_pw, "login_category": "staff"},
+            format="json",
+        )
+        self.assertEqual(stf_id_login.status_code, status.HTTP_200_OK)
+        self.assertFalse(stf_id_login.data["mfa_required"])
+        self.assertIn("access", stf_id_login.data["tokens"])
+
+        stf_email_login = self.client.post(
+            "/api/v1/auth/login/",
+            {"identifier": "new.exam@university.edu.ng", "password": stf_pw, "login_category": "staff"},
+            format="json",
+        )
+        self.assertEqual(stf_email_login.status_code, status.HTTP_200_OK)
+        self.assertIn("access", stf_email_login.data["tokens"])
 
         stu_user = User.objects.get(email="a.yusuf@student.university.edu.ng")
         self._auth_as(stu_user)
         chg_res = self.client.post(
             "/api/v1/auth/change-password/",
-            {"new_password": "MyNewStrongPassword#99"},
+            {"current_password": temp_pw, "new_password": "MyNewStrongPassword#99"},
             format="json",
         )
         self.assertEqual(chg_res.status_code, status.HTTP_200_OK)
@@ -390,8 +479,8 @@ class ComprehensiveAuditE2ETests(APITestCase):
         self.assertEqual(sign_res.status_code, status.HTTP_200_OK)
         self.assertEqual(sign_res.data["status"], "ISSUED")
         ver_id = sign_res.data["verification_id"]
-        self.assertTrue(ver_id.startswith("VT-"))
-        self.assertLessEqual(len(ver_id), 20)
+        self.assertTrue(ver_id.startswith("TX"))
+        self.assertEqual(len(ver_id), 12)
 
         # QR PNG generation produces high-res valid PNG
         qr_bytes = generate_qr_png_bytes(f"http://localhost:5173/transcript/{ver_id}")

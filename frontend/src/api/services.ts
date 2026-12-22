@@ -885,6 +885,19 @@ export const adminAuditService = {
     });
   },
 
+  async suspendUser(userId: string, reason: string): Promise<User> {
+    return apiRequest<User>(`/users/${userId}/suspend/`, {
+      method: 'POST',
+      body: { reason },
+    });
+  },
+
+  async reactivateUser(userId: string): Promise<User> {
+    return apiRequest<User>(`/users/${userId}/reactivate/`, {
+      method: 'POST',
+    });
+  },
+
   async getInstitutionalSettings(): Promise<InstitutionalSettingsItem> {
     return apiRequest<InstitutionalSettingsItem>('/admin/settings/');
   },

@@ -400,7 +400,7 @@ export const VerificationPortalPage: React.FC = () => {
                         <input
                           type="text"
                           className="vp-code-input mono"
-                          placeholder="Enter Verification Code..."
+                          placeholder="Enter verification code"
                           value={verificationId}
                           onChange={(e) => setVerificationId(e.target.value)}
                           aria-label="Enter Verification Code"
@@ -434,7 +434,7 @@ export const VerificationPortalPage: React.FC = () => {
                           type="text"
                           className="vp-code-input mono"
                           required
-                          placeholder="e.g. 8f72a91c-466e-4374-1c3a-487b2b661793"
+                          placeholder="Enter verification code (e.g. TX7K9M2P4Q8R)"
                           value={verificationId}
                           onChange={(e) => setVerificationId(e.target.value)}
                           aria-label="Verification Code"

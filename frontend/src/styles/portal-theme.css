@@ -660,13 +660,22 @@
 
 @media (max-width: 639px) {
   .pt-header-wrap {
-    padding: 12px var(--space-3) 0;
+    padding: 10px 10px 0;
   }
   .pt-main {
-    padding: 20px var(--space-4) 44px;
+    padding: 16px 12px 40px;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  .pt-panel,
+  .pt-kpi-card,
+  .pt-table-wrap {
+    min-width: 0;
+    max-width: 100%;
   }
   .pt-serif-title {
-    font-size: 30px;
+    font-size: clamp(22px, 6.2vw, 28px);
+    line-height: 1.2;
   }
   .pt-hero-split {
     flex-direction: column;
@@ -676,8 +685,20 @@
     min-width: 0;
     width: 100%;
   }
-  .pt-kpi-grid-3 {
+  .pt-kpi-grid-3,
+  .pt-kpi-grid-4 {
     grid-template-columns: 1fr;
+  }
+  .pt-subtabs {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .pt-kv-item {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .pt-kv-val {
+    word-break: break-word;
   }
   .pt-cert-meta-grid {
     grid-template-columns: 1fr;

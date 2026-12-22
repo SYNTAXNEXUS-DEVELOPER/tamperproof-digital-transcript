@@ -32,17 +32,29 @@ export const StudentRequestForm: React.FC<StudentRequestFormProps> = ({
   const [deliveryMode, setDeliveryMode] = useState<'DIGITAL' | 'OFFICIAL_PORTAL'>('DIGITAL');
   const [authChecked, setAuthChecked] = useState(true);
   const [accurateChecked, setAccurateChecked] = useState(true);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!authChecked || !accurateChecked) return;
+    const nextErrors: Record<string, string> = {};
+    if (!purpose.trim()) nextErrors.purpose = 'Purpose of request is required.';
+    if (!recipientOrg.trim()) nextErrors.recipientOrg = 'Recipient institution or organization name is required.';
+    if (!recipientEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail.trim())) {
+      nextErrors.recipientEmail = 'Enter a valid recipient contact email address.';
+    }
+    if (!authChecked || !accurateChecked) {
+      nextErrors.declaration = 'Both declarations must be confirmed before submission.';
+    }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
     await onSubmit({
       recipient_name: 'Admissions / Verification Desk',
-      recipient_organization: recipientOrg,
-      recipient_email: recipientEmail,
+      recipient_organization: recipientOrg.trim(),
+      recipient_email: recipientEmail.trim(),
       purpose,
       delivery_mode: deliveryMode,
-      recipient_reference: referenceNo || undefined,
+      recipient_reference: referenceNo.trim() || undefined,
       declaration_accepted: true,
     });
   };
@@ -114,9 +126,12 @@ export const StudentRequestForm: React.FC<StudentRequestFormProps> = ({
           </div>
 
           <div className="vt-field">
-            <label className="vt-label" htmlFor="req-purpose">Purpose of Request</label>
+            <label className="vt-label" htmlFor="req-purpose">
+              Purpose of Request <span style={{ color: '#dc2626' }} aria-hidden="true">*</span>
+            </label>
             <select
               id="req-purpose"
+              required
               className="vt-select"
               value={purpose}
               onChange={(e) => setPurpose(e.target.value)}
@@ -126,6 +141,7 @@ export const StudentRequestForm: React.FC<StudentRequestFormProps> = ({
               <option value="Scholarship Application">Scholarship Application</option>
               <option value="Credential Evaluation (WES / International)">Credential Evaluation (WES / International)</option>
             </select>
+            {errors.purpose && <span className="vt-field-error">{errors.purpose}</span>}
           </div>
 
           <div className="vt-field">
@@ -136,37 +152,51 @@ export const StudentRequestForm: React.FC<StudentRequestFormProps> = ({
           </div>
 
           <div className="vt-field">
-            <label className="vt-label" htmlFor="req-org">Recipient Institution / Organization Name</label>
+            <label className="vt-label" htmlFor="req-org">
+              Recipient Institution / Organization Name <span style={{ color: '#dc2626' }} aria-hidden="true">*</span>
+            </label>
             <input
               id="req-org"
               type="text"
               required
-              className="vt-input"
+              className={`vt-input ${errors.recipientOrg ? 'vt-input-error' : ''}`}
               placeholder="e.g. University of Edinburgh (Postgraduate Admissions)"
               value={recipientOrg}
-              onChange={(e) => setRecipientOrg(e.target.value)}
+              onChange={(e) => {
+                setRecipientOrg(e.target.value);
+                if (errors.recipientOrg) setErrors((prev) => ({ ...prev, recipientOrg: '' }));
+              }}
             />
+            {errors.recipientOrg && <span className="vt-field-error">{errors.recipientOrg}</span>}
           </div>
 
           <div className="vt-field">
-            <label className="vt-label" htmlFor="req-email">Recipient Contact / Admissions Email</label>
+            <label className="vt-label" htmlFor="req-email">
+              Recipient Contact / Admissions Email <span style={{ color: '#dc2626' }} aria-hidden="true">*</span>
+            </label>
             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
               <Mail size={15} style={{ position: 'absolute', left: 12, color: '#7d6b5d' }} />
               <input
                 id="req-email"
                 type="email"
                 required
-                className="vt-input"
+                className={`vt-input ${errors.recipientEmail ? 'vt-input-error' : ''}`}
                 style={{ paddingLeft: 36 }}
                 placeholder="admissions.postgrad@ed.ac.uk"
                 value={recipientEmail}
-                onChange={(e) => setRecipientEmail(e.target.value)}
+                onChange={(e) => {
+                  setRecipientEmail(e.target.value);
+                  if (errors.recipientEmail) setErrors((prev) => ({ ...prev, recipientEmail: '' }));
+                }}
               />
             </div>
+            {errors.recipientEmail && <span className="vt-field-error">{errors.recipientEmail}</span>}
           </div>
 
           <div className="vt-field">
-            <label className="vt-label" htmlFor="req-ref">Reference / Application Number (Optional)</label>
+            <label className="vt-label" htmlFor="req-ref">
+              Reference / Application Number <span style={{ color: '#7c6a5a', fontWeight: 500, fontSize: '0.88em' }}>(Optional)</span>
+            </label>
             <input
               id="req-ref"
               type="text"
@@ -178,9 +208,12 @@ export const StudentRequestForm: React.FC<StudentRequestFormProps> = ({
           </div>
 
           <div className="vt-field">
-            <label className="vt-label" htmlFor="req-method">Delivery Method</label>
+            <label className="vt-label" htmlFor="req-method">
+              Delivery Method <span style={{ color: '#dc2626' }} aria-hidden="true">*</span>
+            </label>
             <select
               id="req-method"
+              required
               className="vt-select"
               value={deliveryMode}
               onChange={(e) => setDeliveryMode(e.target.value as 'DIGITAL' | 'OFFICIAL_PORTAL')}

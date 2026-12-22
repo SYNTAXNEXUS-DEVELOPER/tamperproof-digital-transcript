@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Printer, ShieldCheck } from 'lucide-react';
+import { Copy, Download, Printer, ShieldCheck } from 'lucide-react';
 import { triggerBlobDownload } from '../api/client';
 import { transcriptService } from '../api/services';
 import { useToast } from '../context/ToastContext';
@@ -220,10 +220,30 @@ export const TranscriptPreviewModal: React.FC<TranscriptPreviewModalProps> = ({
                 <span className="label-md" style={{ color: 'var(--color-tertiary)' }}>
                   PAdES Cryptographic Signature &amp; Verification
                 </span>
-                <span className="mono-sm" style={{ color: 'var(--color-on-surface-variant)' }}>
+                <span className="mono-sm" style={{ color: 'var(--color-on-surface-variant)', display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   {transcript.verification_id
-                    ? `Verification Ref: ${transcript.verification_id}`
-                    : 'Verification reference assigned upon signing and issuance'}
+                    ? (
+                      <>
+                        <span>Verification Code: <strong>{transcript.verification_id}</strong></span>
+                        <button
+                          type="button"
+                          className="vt-btn vt-btn-ghost vt-btn-sm"
+                          style={{ padding: '2px 6px', minHeight: 'auto' }}
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard?.writeText(transcript.verification_id || '');
+                              toast.success('Verification code copied.');
+                            } catch {
+                              toast.error('Unable to copy code.');
+                            }
+                          }}
+                          title="Copy verification code"
+                        >
+                          <Copy size={12} /> Copy
+                        </button>
+                      </>
+                    )
+                    : 'Verification code assigned upon signing and issuance'}
                 </span>
                 {transcript.sha256_hash && (
                   <span className="mono-sm" style={{ color: 'var(--color-on-surface-variant)', wordBreak: 'break-all' }}>

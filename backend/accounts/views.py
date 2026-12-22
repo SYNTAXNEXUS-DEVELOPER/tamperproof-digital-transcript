@@ -116,7 +116,11 @@ class LoginView(APIView):
             if stu:
                 email = stu.user.email
             else:
-                stf = StaffProfile.objects.select_related("user").filter(staff_id__iexact=raw_identifier).first()
+                stf = (
+                    StaffProfile.objects.select_related("user")
+                    .filter(Q(staff_id__iexact=raw_identifier) | Q(staff_id__iexact=norm_id))
+                    .first()
+                )
                 if stf:
                     email = stf.user.email
 
@@ -907,10 +911,10 @@ class UserListView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        raw_password = (data.get("password") or "").strip()
+        raw_password = data.get("password") or ""
         generated_password = None
-        if data.get("generate_password") or not raw_password:
-            generated_password = generate_secure_password(14)
+        if data.get("generate_password") or not raw_password.strip():
+            generated_password = generate_secure_password(12)
             raw_password = generated_password
 
         user = User.objects.create_user(
@@ -920,10 +924,10 @@ class UserListView(APIView):
             role=role,
             department=data.get("department", "").strip(),
             faculty=data.get("faculty", "").strip(),
-            mfa_enabled=not is_student,
+            mfa_enabled=bool(data.get("mfa_enabled", False)),
             is_active=data.get("is_active", True),
             is_staff=(role == UserRole.SUPER_ADMIN),
-            must_change_password=data.get("must_change_password", True),
+            must_change_password=bool(data.get("must_change_password", False)),
         )
 
         if is_student:
@@ -1016,6 +1020,13 @@ class UserDetailUpdateView(APIView):
             if field in data:
                 setattr(target_user, field, data[field])
 
+        if data.get("is_active") is True:
+            target_user.failed_login_attempts = 0
+            target_user.locked_until = None
+            target_user.suspension_reason = ""
+            target_user.suspended_at = None
+            target_user.suspended_by = None
+
         target_user.is_staff = target_user.role == UserRole.SUPER_ADMIN
         target_user.save()
 
@@ -1078,10 +1089,10 @@ class UserResetPasswordAdminView(APIView):
     def post(self, request, user_id):
         target_user = get_object_or_404(User, pk=user_id)
         custom_pw = (request.data.get("password") or "").strip()
-        new_pw = custom_pw or generate_secure_password(14)
+        new_pw = custom_pw or generate_secure_password(12)
 
         target_user.set_password(new_pw)
-        target_user.must_change_password = True
+        target_user.must_change_password = False
         target_user.failed_login_attempts = 0
         target_user.locked_until = None
         target_user.save(update_fields=["password", "must_change_password", "failed_login_attempts", "locked_until"])
@@ -1092,16 +1103,95 @@ class UserResetPasswordAdminView(APIView):
             target_ref=target_user.email,
             outcome=AuditOutcome.SUCCESS,
             request=request,
-            details=f"Super Administrator reset password for {target_user.email} (must change on next login).",
+            details=f"Super Administrator reset password for {target_user.email}.",
         )
         return Response(
             {
                 "user_id": str(target_user.id),
                 "temporary_password": new_pw if not custom_pw else None,
-                "must_change_password": True,
+                "must_change_password": False,
                 "detail": f"Password reset for {target_user.full_name}.",
             }
         )
+
+
+class UserSuspendView(APIView):
+    """POST /api/v1/users/{id}/suspend/ — Super Admin manually suspends an account with reason."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def post(self, request, user_id):
+        target_user = get_object_or_404(User, pk=user_id)
+        if target_user.pk == request.user.pk:
+            return Response(
+                {"detail": "You cannot suspend your own Super Administrator account."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        reason = (request.data.get("reason") or "").strip()
+        if not reason:
+            return Response(
+                {"detail": "A suspension reason is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        now = timezone.now()
+        target_user.is_active = False
+        target_user.suspension_reason = reason
+        target_user.suspended_at = now
+        target_user.suspended_by = request.user
+        target_user.save(update_fields=["is_active", "suspension_reason", "suspended_at", "suspended_by"])
+
+        log_audit_event(
+            event_type=AuditEventType.ACCOUNT_SUSPENDED,
+            actor=request.user,
+            target_ref=target_user.email,
+            outcome=AuditOutcome.WARNING,
+            request=request,
+            details=f"Account manually suspended by {request.user.full_name}. Reason: {reason}",
+        )
+        return Response(UserSerializer(target_user).data)
+
+
+class UserReactivateView(APIView):
+    """POST /api/v1/users/{id}/reactivate/ — Lift administrative suspension and/or login lockout."""
+
+    permission_classes = [IsSuperAdmin]
+
+    def post(self, request, user_id):
+        target_user = get_object_or_404(User, pk=user_id)
+        was_suspended = not target_user.is_active
+        was_locked = bool(target_user.locked_until and timezone.now() < target_user.locked_until)
+
+        target_user.is_active = True
+        target_user.failed_login_attempts = 0
+        target_user.locked_until = None
+        target_user.suspension_reason = ""
+        target_user.suspended_at = None
+        target_user.suspended_by = None
+        target_user.save(
+            update_fields=[
+                "is_active",
+                "failed_login_attempts",
+                "locked_until",
+                "suspension_reason",
+                "suspended_at",
+                "suspended_by",
+            ]
+        )
+
+        ev_type = AuditEventType.ACCOUNT_REACTIVATED if was_suspended else AuditEventType.ACCOUNT_UNLOCKED
+        action_desc = "Lifted administrative suspension" if was_suspended else "Cleared temporary login lockout"
+        if was_suspended and was_locked:
+            action_desc = "Lifted administrative suspension and cleared temporary login lockout"
+
+        log_audit_event(
+            event_type=ev_type,
+            actor=request.user,
+            target_ref=target_user.email,
+            outcome=AuditOutcome.SUCCESS,
+            request=request,
+            details=f"{action_desc} for {target_user.email} by {request.user.full_name}.",
+        )
+        return Response(UserSerializer(target_user).data)
 
 
 class UserResetMfaView(APIView):

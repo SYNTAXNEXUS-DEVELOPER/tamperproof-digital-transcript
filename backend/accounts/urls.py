@@ -26,8 +26,10 @@ from accounts.views import (
     SupportTicketReplyView,
     UserDetailUpdateView,
     UserListView,
+    UserReactivateView,
     UserResetMfaView,
     UserResetPasswordAdminView,
+    UserSuspendView,
 )
 
 auth_urlpatterns = [
@@ -58,6 +60,8 @@ users_urlpatterns = [
     path("<uuid:user_id>/", UserDetailUpdateView.as_view(), name="user-detail-update"),
     path("<uuid:user_id>/reset-mfa/", UserResetMfaView.as_view(), name="user-reset-mfa"),
     path("<uuid:user_id>/reset-password/", UserResetPasswordAdminView.as_view(), name="user-reset-password"),
+    path("<uuid:user_id>/suspend/", UserSuspendView.as_view(), name="user-suspend"),
+    path("<uuid:user_id>/reactivate/", UserReactivateView.as_view(), name="user-reactivate"),
 ]
 
 notifications_urlpatterns = [
