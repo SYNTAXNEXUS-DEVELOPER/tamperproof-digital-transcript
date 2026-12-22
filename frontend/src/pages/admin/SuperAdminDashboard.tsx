@@ -1316,7 +1316,7 @@ export const SuperAdminDashboard: React.FC = () => {
                               onClick={async () => {
                                 setTrxBusyId(selectedRequest.id);
                                 try {
-                                  const upd = await transcriptService.approveRequest(
+                                  const upd = await transcriptService.approve(
                                     selectedRequest.id,
                                     'Reviewed and approved by Super Administrator.'
                                   );
@@ -1358,7 +1358,7 @@ export const SuperAdminDashboard: React.FC = () => {
                             onClick={async () => {
                               setTrxBusyId(selectedRequest.id);
                               try {
-                                const upd = await transcriptService.generateDraft(selectedRequest.id);
+                                const upd = await transcriptService.generate(selectedRequest.id);
                                 setTranscriptRequests((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
                                 setSelectedRequest(upd);
                                 void adminAuditService.getOverview().then(setOverview);
@@ -1685,7 +1685,7 @@ export const SuperAdminDashboard: React.FC = () => {
             if (!rejectTarget) return;
             setTrxBusyId(rejectTarget.id);
             try {
-              const upd = await transcriptService.rejectRequest(rejectTarget.id, rejectReason.trim() || 'Returned by administrator.');
+              const upd = await transcriptService.reject(rejectTarget.id, rejectReason.trim() || 'Returned by administrator.');
               setTranscriptRequests((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
               if (selectedRequest?.id === upd.id) setSelectedRequest(upd);
               void adminAuditService.getOverview().then(setOverview);
