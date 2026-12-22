@@ -48,6 +48,7 @@ import type {
   PasswordChangeRequestItem,
   RevocationRecord,
   SecurityAlert,
+  StudentResult,
   SystemOverview,
   TranscriptRequest,
   User,
@@ -100,6 +101,7 @@ export const SuperAdminDashboard: React.FC = () => {
   const [selectedRequest, setSelectedRequest] = useState<TranscriptRequest | null>(null);
   const [trxStatusFilter, setTrxStatusFilter] = useState<string>('ALL');
   const [trxPreview, setTrxPreview] = useState<TranscriptRequest | null>(null);
+  const [trxResults, setTrxResults] = useState<StudentResult[]>([]);
   const [rejectTarget, setRejectTarget] = useState<TranscriptRequest | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [trxBusyId, setTrxBusyId] = useState<string | null>(null);
@@ -1266,7 +1268,15 @@ export const SuperAdminDashboard: React.FC = () => {
                       </div>
 
                       <div className="row-center" style={{ gap: 8, flexWrap: 'wrap' }}>
-                        <Button type="button" size="sm" variant="outline" onClick={() => setTrxPreview(selectedRequest)}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setTrxPreview(selectedRequest);
+                            void academicsService.listResults(selectedRequest.student_id).then(setTrxResults).catch(() => setTrxResults([]));
+                          }}
+                        >
                           <Eye size={13} /> Preview
                         </Button>
 
@@ -1398,10 +1408,8 @@ export const SuperAdminDashboard: React.FC = () => {
                             variant="outline"
                             onClick={async () => {
                               try {
-                                await triggerBlobDownload(
-                                  `/transcripts/${selectedRequest.id}/download/`,
-                                  `${selectedRequest.reference_code}-signed.pdf`
-                                );
+                                const blob = await transcriptService.downloadPdf(selectedRequest.id);
+                                triggerBlobDownload(blob, `${selectedRequest.reference_code}-signed.pdf`);
                               } catch (err) {
                                 toast.error(err instanceof Error ? err.message : 'Download failed.');
                               }
@@ -1707,7 +1715,12 @@ export const SuperAdminDashboard: React.FC = () => {
         </form>
       </Modal>
 
-      <TranscriptPreviewModal open={Boolean(trxPreview)} onClose={() => setTrxPreview(null)} transcript={trxPreview} />
+      <TranscriptPreviewModal
+        open={Boolean(trxPreview)}
+        onClose={() => setTrxPreview(null)}
+        transcript={trxPreview}
+        results={trxResults}
+      />
     </PortalShell>
   );
 };
