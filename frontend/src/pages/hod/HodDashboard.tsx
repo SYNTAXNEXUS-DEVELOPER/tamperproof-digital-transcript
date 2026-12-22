@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -51,7 +52,26 @@ const CHECKLIST_ITEMS = [
 export const HodDashboard: React.FC = () => {
   const { user } = useAuth();
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState<HodTab>('queue');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab') as HodTab | null;
+  const [activeTab, setActiveTab] = useState<HodTab>(
+    urlTab && NAV_TABS.some((t) => t.id === urlTab) ? urlTab : 'queue'
+  );
+
+  useEffect(() => {
+    if (urlTab && NAV_TABS.some((t) => t.id === urlTab)) {
+      setActiveTab(urlTab);
+    }
+  }, [urlTab]);
+
+  const handleTabChange = (tabId: string) => {
+    const next = tabId as HodTab;
+    setActiveTab(next);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', next);
+    if (next !== 'help') nextParams.delete('ticket');
+    setSearchParams(nextParams, { replace: true });
+  };
   const [requests, setRequests] = useState<TranscriptRequest[]>([]);
   const [results, setResults] = useState<StudentResult[]>([]);
   const [students, setStudents] = useState<StudentProfile[]>([]);
@@ -151,9 +171,7 @@ export const HodDashboard: React.FC = () => {
       roleTitle="Faculty Dean & Chief Exam Officer"
       tabs={NAV_TABS}
       activeTab={activeTab}
-      onTabChange={(id) => {
-        setActiveTab(id as HodTab);
-      }}
+      onTabChange={handleTabChange}
       notificationCount={pendingList.length}
       notifications={[
         {

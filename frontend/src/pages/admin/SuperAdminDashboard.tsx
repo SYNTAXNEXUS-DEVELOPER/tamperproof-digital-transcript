@@ -1,18 +1,25 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Activity,
   Building2,
   Check,
+  CheckCircle2,
   Download,
+  Eye,
+  FileText,
   KeyRound,
   Lock,
   Plus,
   RefreshCw,
   Search,
+  Send,
   Settings,
   UserPlus,
+  XCircle,
 } from 'lucide-react';
 import { MotionItem, MotionStagger, ShieldSealIcon, TabStage } from '../../motion';
+import { triggerBlobDownload } from '../../api/client';
 import {
   academicsService,
   adminAuditService,
@@ -20,9 +27,11 @@ import {
   monitoringService,
   revocationService,
   signingService,
+  transcriptService,
 } from '../../api/services';
 import { HelpSupportPanel } from '../../components/HelpSupportPanel';
 import { SecurityAccountPanel } from '../../components/SecurityAccountPanel';
+import { TranscriptPreviewModal } from '../../components/TranscriptPreviewModal';
 import { TranscriptQRCode } from '../../components/TranscriptQRCode';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
@@ -40,17 +49,19 @@ import type {
   RevocationRecord,
   SecurityAlert,
   SystemOverview,
+  TranscriptRequest,
   User,
   UserRole,
 } from '../../types';
-import { formatDate, formatRoleLabel, formatTimestamp } from '../../utils/format';
+import { formatDate, formatGpa, formatRoleLabel, formatTimestamp } from '../../utils/format';
 
-type AdminTab = 'dashboard' | 'users' | 'academics' | 'security' | 'settings' | 'audit' | 'help';
+type AdminTab = 'dashboard' | 'users' | 'transcripts' | 'academics' | 'security' | 'settings' | 'audit' | 'help';
 type DirectorySubTab = 'staff' | 'admins' | 'pwd_requests' | 'permissions';
 
 const NAV_TABS: PortalNavTab[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'users', label: 'Users & Passwords' },
+  { id: 'transcripts', label: 'Transcript Requests' },
   { id: 'academics', label: 'Academic Structure' },
   { id: 'security', label: 'Security & Alerts' },
   { id: 'settings', label: 'Policies & Config' },
@@ -73,13 +84,25 @@ const ALL_ROLES: UserRole[] = [
 export const SuperAdminDashboard: React.FC = () => {
   const { user } = useAuth();
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab') as AdminTab | null;
+  const urlRef = searchParams.get('ref') || '';
+  const [activeTab, setActiveTab] = useState<AdminTab>(
+    urlTab && NAV_TABS.some((t) => t.id === urlTab) ? urlTab : 'dashboard'
+  );
   const [subTab, setSubTab] = useState<DirectorySubTab>('staff');
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
 
   const [overview, setOverview] = useState<SystemOverview | null>(null);
   const [users, setUsers] = useState<User[]>([]);
+  const [transcriptRequests, setTranscriptRequests] = useState<TranscriptRequest[]>([]);
+  const [selectedRequest, setSelectedRequest] = useState<TranscriptRequest | null>(null);
+  const [trxStatusFilter, setTrxStatusFilter] = useState<string>('ALL');
+  const [trxPreview, setTrxPreview] = useState<TranscriptRequest | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<TranscriptRequest | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [trxBusyId, setTrxBusyId] = useState<string | null>(null);
   const [audit, setAudit] = useState<AuditEvent[]>([]);
   const [alerts, setAlerts] = useState<SecurityAlert[]>([]);
   const [metrics, setMetrics] = useState<EvaluationMetrics | null>(null);
@@ -131,7 +154,7 @@ export const SuperAdminDashboard: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [genPassword, setGenPassword] = useState(true);
   const [newActive, setNewActive] = useState(true);
-  const [createdCreds, setCreatedCreds] = useState<{ email: string; password: string } | null>(null);
+  const [createdCreds, setCreatedCreds] = useState<{ email: string; matric_number?: string; password: string } | null>(null);
 
   // Password Change Request Review Modal
   const [reviewTarget, setReviewTarget] = useState<PasswordChangeRequestItem | null>(null);
@@ -151,7 +174,7 @@ export const SuperAdminDashboard: React.FC = () => {
     otpauth_uri: string;
   } | null>(null);
 
-  useEffect(() => {
+  const loadAll = useCallback(() => {
     Promise.all([
       adminAuditService.getOverview(),
       adminAuditService.listUsers(),
@@ -164,8 +187,9 @@ export const SuperAdminDashboard: React.FC = () => {
       academicsService.listFaculties(),
       academicsService.listDepartmentsRaw(),
       academicsService.listDepartments(),
+      transcriptService.listRequests(),
     ])
-      .then(([ov, usr, aud, sec, met, revs, pwReqs, cfg, facs, depts, progs]) => {
+      .then(([ov, usr, aud, sec, met, revs, pwReqs, cfg, facs, depts, progs, trxList]) => {
         setOverview(ov);
         setUsers(usr);
         setAudit(aud);
@@ -181,13 +205,51 @@ export const SuperAdminDashboard: React.FC = () => {
         setFaculties(facs);
         setDepartments(depts);
         setProgrammes(progs);
-        if (facs[0]) setDeptFacId(facs[0].id);
-        if (depts[0]) setProgDeptId(depts[0].id);
+        setTranscriptRequests(trxList);
+        if (facs[0]) setDeptFacId((prev) => prev || facs[0].id);
+        if (depts[0]) setProgDeptId((prev) => prev || depts[0].id);
       })
       .catch((err) =>
         toast.error(err instanceof Error ? err.message : 'Failed to load administrator console.')
       );
   }, [toast]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  useEffect(() => {
+    if (urlTab && NAV_TABS.some((t) => t.id === urlTab)) {
+      setActiveTab(urlTab);
+    }
+  }, [urlTab]);
+
+  useEffect(() => {
+    if (activeTab === 'transcripts') {
+      transcriptService
+        .listRequests()
+        .then((list) => {
+          setTranscriptRequests(list);
+          if (urlRef) {
+            const match = list.find((r) => r.reference_code.toLowerCase() === urlRef.toLowerCase() || r.id === urlRef);
+            if (match) setSelectedRequest(match);
+          } else if (!selectedRequest && list[0]) {
+            setSelectedRequest(list[0]);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [activeTab, urlRef]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleTabChange = (tabId: string) => {
+    const next = tabId as AdminTab;
+    setActiveTab(next);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', next);
+    if (next !== 'transcripts') nextParams.delete('ref');
+    if (next !== 'help') nextParams.delete('ticket');
+    setSearchParams(nextParams, { replace: true });
+  };
 
   const openManage = async (u: User) => {
     setManageTarget(u);
@@ -291,13 +353,17 @@ export const SuperAdminDashboard: React.FC = () => {
         is_active: newActive,
         generate_password: genPassword,
         password: genPassword ? undefined : newPassword,
-        must_change_password: false,
+        must_change_password: isStu || genPassword,
       });
       setUsers((prev) => [created, ...prev]);
       toast.success(`Provisioned ${created.full_name} (${formatRoleLabel(created.role)}).`);
       setCreateOpen(false);
       if (created.generated_password) {
-        setCreatedCreds({ email: created.email, password: created.generated_password });
+        setCreatedCreds({
+          email: created.email,
+          matric_number: created.matric_number || undefined,
+          password: created.generated_password,
+        });
       }
       setNewName('');
       setNewEmail('');
@@ -492,7 +558,7 @@ export const SuperAdminDashboard: React.FC = () => {
       roleTitle="Chief System Administrator (ICT)"
       tabs={NAV_TABS}
       activeTab={activeTab}
-      onTabChange={(id) => setActiveTab(id as AdminTab)}
+      onTabChange={handleTabChange}
     >
       <div className="pt-hero-split">
         <div className="stack-sm">
@@ -527,11 +593,15 @@ export const SuperAdminDashboard: React.FC = () => {
           <span className="pt-chip pt-chip-green">● Online</span>
         </MotionItem>
 
-        <MotionItem className="pt-kpi-card">
+        <MotionItem
+          className="pt-kpi-card"
+          onClick={() => handleTabChange('transcripts')}
+          style={{ cursor: 'pointer' }}
+        >
           <div className="pt-kpi-label"><span>Transcript Requests</span></div>
           <div className="pt-kpi-value">{overview?.pending_requests ?? 0}</div>
           <div className="pt-kpi-sub">{overview?.issued_transcripts ?? 0} issued • {overview?.revoked_transcripts ?? 0} revoked</div>
-          <span className="pt-chip pt-chip-tan">Workflow</span>
+          <span className="pt-chip pt-chip-tan">Manage Requests →</span>
         </MotionItem>
 
         <MotionItem className="pt-kpi-card">
@@ -1058,6 +1128,297 @@ export const SuperAdminDashboard: React.FC = () => {
           </div>
         )}
 
+        {activeTab === 'transcripts' && (
+          <div className="stack-lg">
+            <div className="pt-panel stack-md">
+              <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+                <div className="row-center" style={{ gap: 8 }}>
+                  <FileText size={18} color="#7c4a24" />
+                  <h2 className="headline-sm" style={{ margin: 0 }}>
+                    Transcript Requests Management ({transcriptRequests.length})
+                  </h2>
+                </div>
+                <div className="row-center" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <select
+                    className="vt-select"
+                    style={{ width: 'auto' }}
+                    value={trxStatusFilter}
+                    onChange={(e) => setTrxStatusFilter(e.target.value)}
+                    aria-label="Filter transcript requests by status"
+                  >
+                    <option value="ALL">All Statuses</option>
+                    <option value="SUBMITTED">Submitted</option>
+                    <option value="UNDER_REVIEW">Under Review</option>
+                    <option value="ACADEMIC_VERIFICATION">Academic Verification</option>
+                    <option value="APPROVED">Approved</option>
+                    <option value="GENERATED">Generated</option>
+                    <option value="ISSUED">Issued</option>
+                    <option value="REJECTED">Rejected</option>
+                    <option value="REVOKED">Revoked</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="pt-btn-cream pt-btn-sm"
+                    onClick={() => {
+                      void transcriptService.listRequests().then(setTranscriptRequests);
+                      void adminAuditService.getOverview().then(setOverview);
+                    }}
+                  >
+                    <RefreshCw size={13} /> Refresh
+                  </button>
+                </div>
+              </div>
+
+              {transcriptRequests.length === 0 ? (
+                <p className="body-sm">No transcript requests have been submitted yet.</p>
+              ) : (
+                <div className="pt-split-even">
+                  <div className="pt-table-wrap">
+                    <table className="pt-table">
+                      <thead>
+                        <tr>
+                          <th>Reference</th>
+                          <th>Student</th>
+                          <th>Recipient</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {transcriptRequests
+                          .filter((r) => trxStatusFilter === 'ALL' || r.status === trxStatusFilter)
+                          .filter((r) => {
+                            const q = searchQuery.trim().toLowerCase();
+                            if (!q) return true;
+                            return (
+                              r.reference_code.toLowerCase().includes(q) ||
+                              r.student_name.toLowerCase().includes(q) ||
+                              r.matric_number.toLowerCase().includes(q) ||
+                              r.recipient_organization.toLowerCase().includes(q)
+                            );
+                          })
+                          .map((r) => (
+                            <tr
+                              key={r.id}
+                              onClick={() => setSelectedRequest(r)}
+                              style={{
+                                cursor: 'pointer',
+                                backgroundColor: selectedRequest?.id === r.id ? '#fbf4e8' : undefined,
+                              }}
+                            >
+                              <td className="mono-sm" style={{ fontWeight: 700 }}>{r.reference_code}</td>
+                              <td>
+                                <div style={{ fontWeight: 600 }}>{r.student_name}</div>
+                                <div className="body-sm" style={{ fontSize: 11 }}>{r.matric_number}</div>
+                              </td>
+                              <td>
+                                <div>{r.recipient_organization}</div>
+                                <div className="body-sm" style={{ fontSize: 11 }}>{r.purpose}</div>
+                              </td>
+                              <td>
+                                <span
+                                  className={`pt-chip ${
+                                    r.status === 'ISSUED'
+                                      ? 'pt-chip-green'
+                                      : r.status === 'REJECTED' || r.status === 'REVOKED'
+                                        ? 'pt-chip-red'
+                                        : 'pt-chip-amber'
+                                  }`}
+                                >
+                                  {r.status}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {selectedRequest && (
+                    <div className="stack-md" style={{ padding: 16, border: '1px solid #eadfce', borderRadius: 12, background: '#fffcf8' }}>
+                      <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+                        <div>
+                          <div className="mono-sm" style={{ fontWeight: 700, color: '#7c4a24' }}>{selectedRequest.reference_code}</div>
+                          <h3 className="headline-sm" style={{ margin: '2px 0 0' }}>{selectedRequest.student_name}</h3>
+                          <div className="body-sm">{selectedRequest.matric_number} • {selectedRequest.programme}</div>
+                        </div>
+                        <span className="pt-chip pt-chip-tan">{selectedRequest.status}</span>
+                      </div>
+
+                      <div className="pt-kv-list">
+                        <div className="pt-kv-item">
+                          <span className="pt-kv-key">Recipient</span>
+                          <span className="pt-kv-val">{selectedRequest.recipient_name} — {selectedRequest.recipient_organization}</span>
+                        </div>
+                        <div className="pt-kv-item">
+                          <span className="pt-kv-key">Recipient Email &amp; Delivery</span>
+                          <span className="pt-kv-val">{selectedRequest.recipient_email} ({selectedRequest.delivery_mode})</span>
+                        </div>
+                        <div className="pt-kv-item">
+                          <span className="pt-kv-key">Purpose &amp; Submitted</span>
+                          <span className="pt-kv-val">{selectedRequest.purpose} • {formatTimestamp(selectedRequest.created_at)}</span>
+                        </div>
+                        {selectedRequest.cgpa_snapshot && (
+                          <div className="pt-kv-item">
+                            <span className="pt-kv-key">Academic Standing</span>
+                            <span className="pt-kv-val">CGPA {formatGpa(selectedRequest.cgpa_snapshot)} ({selectedRequest.award_class_snapshot || 'Verified'})</span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="row-center" style={{ gap: 8, flexWrap: 'wrap' }}>
+                        <Button type="button" size="sm" variant="outline" onClick={() => setTrxPreview(selectedRequest)}>
+                          <Eye size={13} /> Preview
+                        </Button>
+
+                        {selectedRequest.status === 'SUBMITTED' && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            loading={trxBusyId === selectedRequest.id}
+                            onClick={async () => {
+                              setTrxBusyId(selectedRequest.id);
+                              try {
+                                const upd = await transcriptService.startReview(selectedRequest.id);
+                                setTranscriptRequests((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+                                setSelectedRequest(upd);
+                                void adminAuditService.getOverview().then(setOverview);
+                                window.dispatchEvent(new Event('vt:refresh-notifications'));
+                                toast.success(`${upd.reference_code} moved to Under Review.`);
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : 'Unable to start review.');
+                              } finally {
+                                setTrxBusyId(null);
+                              }
+                            }}
+                          >
+                            Start Review
+                          </Button>
+                        )}
+
+                        {['SUBMITTED', 'UNDER_REVIEW', 'ACADEMIC_VERIFICATION'].includes(selectedRequest.status) && (
+                          <>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="primary"
+                              loading={trxBusyId === selectedRequest.id}
+                              onClick={async () => {
+                                setTrxBusyId(selectedRequest.id);
+                                try {
+                                  const upd = await transcriptService.approveRequest(
+                                    selectedRequest.id,
+                                    'Reviewed and approved by Super Administrator.'
+                                  );
+                                  setTranscriptRequests((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+                                  setSelectedRequest(upd);
+                                  void adminAuditService.getOverview().then(setOverview);
+                                  window.dispatchEvent(new Event('vt:refresh-notifications'));
+                                  toast.success(`Approved ${upd.reference_code}.`);
+                                } catch (err) {
+                                  toast.error(err instanceof Error ? err.message : 'Unable to approve request.');
+                                } finally {
+                                  setTrxBusyId(null);
+                                }
+                              }}
+                            >
+                              <CheckCircle2 size={13} /> Approve
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="danger"
+                              disabled={trxBusyId === selectedRequest.id}
+                              onClick={() => {
+                                setRejectTarget(selectedRequest);
+                                setRejectReason('');
+                              }}
+                            >
+                              <XCircle size={13} /> Reject
+                            </Button>
+                          </>
+                        )}
+
+                        {selectedRequest.status === 'APPROVED' && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            loading={trxBusyId === selectedRequest.id}
+                            onClick={async () => {
+                              setTrxBusyId(selectedRequest.id);
+                              try {
+                                const upd = await transcriptService.generateDraft(selectedRequest.id);
+                                setTranscriptRequests((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+                                setSelectedRequest(upd);
+                                void adminAuditService.getOverview().then(setOverview);
+                                window.dispatchEvent(new Event('vt:refresh-notifications'));
+                                toast.success(`Draft PDF generated for ${upd.reference_code}.`);
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : 'Unable to generate PDF.');
+                              } finally {
+                                setTrxBusyId(null);
+                              }
+                            }}
+                          >
+                            Generate Draft PDF
+                          </Button>
+                        )}
+
+                        {(selectedRequest.status === 'APPROVED' || selectedRequest.status === 'GENERATED') && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            loading={trxBusyId === selectedRequest.id}
+                            onClick={async () => {
+                              setTrxBusyId(selectedRequest.id);
+                              try {
+                                const upd = await transcriptService.signAndIssue(selectedRequest.id);
+                                setTranscriptRequests((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+                                setSelectedRequest(upd);
+                                void adminAuditService.getOverview().then(setOverview);
+                                window.dispatchEvent(new Event('vt:refresh-notifications'));
+                                toast.success(`Signed and issued ${upd.reference_code}.`);
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : 'Unable to sign & issue.');
+                              } finally {
+                                setTrxBusyId(null);
+                              }
+                            }}
+                          >
+                            <Send size={13} /> Sign &amp; Issue
+                          </Button>
+                        )}
+
+                        {selectedRequest.status === 'ISSUED' && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={async () => {
+                              try {
+                                await triggerBlobDownload(
+                                  `/transcripts/${selectedRequest.id}/download/`,
+                                  `${selectedRequest.reference_code}-signed.pdf`
+                                );
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : 'Download failed.');
+                              }
+                            }}
+                          >
+                            <Download size={13} /> Download PDF
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {activeTab === 'help' && <HelpSupportPanel />}
       </TabStage>
 
@@ -1230,6 +1591,9 @@ export const SuperAdminDashboard: React.FC = () => {
               Account is active and ready for immediate login using email, matriculation number, or staff ID with the initial password below.
             </Alert>
             <div><strong>Email:</strong> <span className="mono">{createdCreds.email}</span></div>
+            {createdCreds.matric_number && (
+              <div><strong>Matriculation Number:</strong> <span className="mono">{createdCreds.matric_number}</span></div>
+            )}
             <div className="row-center" style={{ gap: 8, flexWrap: 'wrap' }}>
               <strong>Initial Password:</strong>
               <code className="mono" style={{ padding: '4px 8px', background: '#faf4ea', borderRadius: 6 }}>{createdCreds.password}</code>
@@ -1301,6 +1665,49 @@ export const SuperAdminDashboard: React.FC = () => {
           </div>
         )}
       </Modal>
+      {/* Reject Transcript Request Modal */}
+      <Modal
+        open={Boolean(rejectTarget)}
+        onClose={() => setRejectTarget(null)}
+        title={`Reject Transcript Request — ${rejectTarget?.reference_code || ''}`}
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rejectTarget) return;
+            setTrxBusyId(rejectTarget.id);
+            try {
+              const upd = await transcriptService.rejectRequest(rejectTarget.id, rejectReason.trim() || 'Returned by administrator.');
+              setTranscriptRequests((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+              if (selectedRequest?.id === upd.id) setSelectedRequest(upd);
+              void adminAuditService.getOverview().then(setOverview);
+              window.dispatchEvent(new Event('vt:refresh-notifications'));
+              toast.success(`Rejected ${upd.reference_code}.`);
+              setRejectTarget(null);
+              setRejectReason('');
+            } catch (err) {
+              toast.error(err instanceof Error ? err.message : 'Unable to reject request.');
+            } finally {
+              setTrxBusyId(null);
+            }
+          }}
+          className="stack-md"
+        >
+          <InputField
+            label="Reason for Rejection"
+            required
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            placeholder="Explain why this request is returned or rejected"
+          />
+          <div className="row-between">
+            <Button type="button" variant="outline" onClick={() => setRejectTarget(null)}>Cancel</Button>
+            <Button type="submit" variant="danger" loading={Boolean(trxBusyId)}>Confirm Rejection</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <TranscriptPreviewModal open={Boolean(trxPreview)} onClose={() => setTrxPreview(null)} transcript={trxPreview} />
     </PortalShell>
   );
 };

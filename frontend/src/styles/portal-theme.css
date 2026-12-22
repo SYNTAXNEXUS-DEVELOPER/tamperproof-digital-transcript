@@ -6,7 +6,7 @@
   flex-direction: column;
   background-color: #faf6f0;
   position: relative;
-  overflow-x: hidden;
+  overflow-x: clip;
   color: #23150b;
 }
 
@@ -660,18 +660,63 @@
 
 @media (max-width: 639px) {
   .pt-header-wrap {
-    padding: 10px 10px 0;
+    padding: 8px 10px 0;
+  }
+  .pt-header-inner {
+    padding: 8px 10px;
+    gap: 8px;
+    min-width: 0;
+  }
+  .pt-header-inner .vt-landing-brand {
+    min-width: 0;
+    flex: 1;
+  }
+  .pt-header-inner .vt-landing-brand-title {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 175px;
+    display: block;
+  }
+  .pt-user-cluster {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .pt-profile-pill {
+    padding: 3px;
   }
   .pt-main {
-    padding: 16px 12px 40px;
+    padding: 14px 12px 36px;
+    gap: 16px;
     max-width: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
   .pt-panel,
   .pt-kpi-card,
   .pt-table-wrap {
     min-width: 0;
     max-width: 100%;
+  }
+  .pt-panel {
+    padding: 14px 12px;
+    border-radius: 14px;
+  }
+  .pt-kpi-card {
+    padding: 14px;
+  }
+  .pt-split-main > *,
+  .pt-split-even > * {
+    min-width: 0;
+  }
+  .pt-table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+  .pt-btn-bronze,
+  .pt-btn-cream,
+  .pt-btn-red-outline {
+    white-space: normal;
+    text-align: center;
   }
   .pt-serif-title {
     font-size: clamp(22px, 6.2vw, 28px);
@@ -699,6 +744,9 @@
   }
   .pt-kv-val {
     word-break: break-word;
+  }
+  .pt-cert-frame {
+    padding: 16px 12px;
   }
   .pt-cert-meta-grid {
     grid-template-columns: 1fr;

@@ -25,22 +25,33 @@ PERSONAL_EMAIL_DOMAINS = {
 }
 
 
-def generate_secure_password(length: int = 14) -> str:
-    """Generate a cryptographically random password meeting institutional complexity rules."""
+def generate_secure_password(length: int = 10) -> str:
+    """Generate a readable, unique temporary password (e.g. VT-4829-Km) easy to communicate."""
     upper = "ABCDEFGHJKLMNPQRSTUVWXYZ"
     lower = "abcdefghijkmnopqrstuvwxyz"
     digits = "23456789"
-    symbols = "!@#$%^&*-_"
-    pool = upper + lower + digits + symbols
-    chars = [
-        secrets.choice(upper),
-        secrets.choice(lower),
-        secrets.choice(digits),
-        secrets.choice(symbols),
-        *[secrets.choice(pool) for _ in range(max(8, length) - 4)],
-    ]
-    secrets.SystemRandom().shuffle(chars)
-    return "".join(chars)
+    num_part = "".join(secrets.choice(digits) for _ in range(4))
+    alpha_part = f"{secrets.choice(upper)}{secrets.choice(lower)}{secrets.choice(upper)}"
+    if length > 10:
+        extra = "".join(secrets.choice(upper + lower + digits) for _ in range(length - 10))
+        return f"VT-{num_part}-{alpha_part}{extra}"
+    return f"VT-{num_part}-{alpha_part}"
+
+
+def get_role_portal_path(role: str) -> str:
+    """Return the frontend dashboard path for a given institutional role."""
+    mapping = {
+        "SUPER_ADMIN": "/admin",
+        "REGISTRY_OFFICER": "/registry",
+        "REGISTRAR": "/registry",
+        "HOD": "/hod",
+        "APPROVER": "/hod",
+        "EXAM_OFFICER": "/exam",
+        "AUDITOR": "/auditor",
+        "STUDENT": "/student",
+        "GRADUATE": "/student",
+    }
+    return mapping.get((role or "").upper(), "/student")
 
 
 def is_personal_email(email: str) -> bool:
@@ -134,6 +145,7 @@ def notify_roles(
     category: str = Notification.Category.TRANSCRIPT,
     tone: str = Notification.Tone.INFO,
     target_url: str = "",
+    target_query_by_role: Optional[dict[str, str]] = None,
     target_ref: str = "",
     department: str = "",
 ) -> list[Notification]:
@@ -142,6 +154,10 @@ def notify_roles(
         qs = qs.filter(department__iexact=department)
     created = []
     for u in qs:
+        resolved_url = target_url
+        if target_query_by_role:
+            query = target_query_by_role.get(u.role, target_query_by_role.get("DEFAULT", ""))
+            resolved_url = f"{get_role_portal_path(u.role)}{query}"
         created.append(
             create_notification(
                 recipient=u,
@@ -149,8 +165,22 @@ def notify_roles(
                 message=message,
                 category=category,
                 tone=tone,
-                target_url=target_url,
+                target_url=resolved_url,
                 target_ref=target_ref,
             )
         )
     return created
+
+
+def mark_notifications_read_for_ref(user: User, category: str, target_ref: str) -> int:
+    """Mark unread notifications matching category + target_ref as read for a user."""
+    if not target_ref or not user or not user.is_authenticated:
+        return 0
+    from django.utils import timezone
+
+    return Notification.objects.filter(
+        recipient=user,
+        category=category,
+        target_ref=target_ref,
+        is_read=False,
+    ).update(is_read=True, read_at=timezone.now())

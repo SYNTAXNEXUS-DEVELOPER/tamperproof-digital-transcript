@@ -77,7 +77,14 @@ export const PortalShell: React.FC<PortalShellProps> = ({
     const timer = window.setInterval(() => {
       void loadNotifications();
     }, 30000);
-    return () => window.clearInterval(timer);
+    const onRefresh = () => {
+      void loadNotifications();
+    };
+    window.addEventListener('vt:refresh-notifications', onRefresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('vt:refresh-notifications', onRefresh);
+    };
   }, [loadNotifications]);
 
   useEffect(() => {
@@ -112,6 +119,7 @@ export const PortalShell: React.FC<PortalShellProps> = ({
     if (item.target_url) {
       navigate(item.target_url);
     }
+    window.dispatchEvent(new Event('vt:refresh-notifications'));
   };
 
   const handleMarkAllRead = async () => {

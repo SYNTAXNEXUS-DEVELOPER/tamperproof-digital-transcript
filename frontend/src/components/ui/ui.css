@@ -369,3 +369,27 @@
   font-variant-numeric: tabular-nums;
   color: var(--color-primary);
 }
+
+@media (max-width: 639px) {
+  .vt-modal-backdrop {
+    padding: 10px;
+  }
+  .vt-modal {
+    max-height: 88dvh;
+    border-radius: 16px;
+  }
+  .vt-card-pad,
+  .vt-card-header,
+  .vt-card-body {
+    padding: 14px;
+  }
+  .vt-btn {
+    white-space: normal;
+    text-align: center;
+  }
+  .vt-input,
+  .vt-select,
+  .vt-textarea {
+    font-size: 16px;
+  }
+}

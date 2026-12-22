@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Check,
   CheckSquare,
@@ -52,7 +53,26 @@ const NAV_TABS: PortalNavTab[] = [
 export const RegistryDashboard: React.FC = () => {
   const { user } = useAuth();
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState<RegistryTab>('dashboard');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab') as RegistryTab | null;
+  const [activeTab, setActiveTab] = useState<RegistryTab>(
+    urlTab && NAV_TABS.some((t) => t.id === urlTab) ? urlTab : 'dashboard'
+  );
+
+  useEffect(() => {
+    if (urlTab && NAV_TABS.some((t) => t.id === urlTab)) {
+      setActiveTab(urlTab);
+    }
+  }, [urlTab]);
+
+  const handleTabChange = (tabId: string) => {
+    const next = tabId as RegistryTab;
+    setActiveTab(next);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', next);
+    if (next !== 'help') nextParams.delete('ticket');
+    setSearchParams(nextParams, { replace: true });
+  };
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [studentQuery, setStudentQuery] = useState('');
@@ -251,9 +271,7 @@ export const RegistryDashboard: React.FC = () => {
       roleTitle="Senior Registry Officer (Records)"
       tabs={NAV_TABS}
       activeTab={activeTab}
-      onTabChange={(id) => {
-        setActiveTab(id as RegistryTab);
-      }}
+      onTabChange={handleTabChange}
       notificationCount={incomingList.length + readyToSignList.length}
       notifications={[
         {

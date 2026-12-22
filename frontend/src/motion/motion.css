@@ -1197,6 +1197,40 @@ html .vt-modal-backdrop {
 }
 
 /* ------------------------------------------------------------------ */
+/* Mobile & Touch Stability (Android Chrome / narrow viewports)       */
+/* ------------------------------------------------------------------ */
+
+@media (hover: none) and (pointer: coarse) {
+  :is(.vt-btn, .pt-btn-bronze, .pt-btn-cream, .pt-btn-red-outline, .vp-cta-primary, .vp-cta-outline,
+    .vp-bronze-btn, .vp-scan-qr-outline-btn, .sp-request-cta, .vrv-btn-primary, .vrv-btn-outline,
+    .vrv-btn-danger-outline, .vt-landing-login-btn) {
+    transform: none !important;
+  }
+}
+
+@media (max-width: 639px) {
+  [data-rv='left'][data-rv-state='pending'],
+  [data-rv='right'][data-rv-state='pending'],
+  [data-rv='heading'][data-rv-state='pending'] {
+    translate: 0 10px;
+  }
+  .mx-popover {
+    position: fixed;
+    top: 66px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-width: none;
+    transform-origin: top center;
+  }
+  .mx-nav-scroll {
+    padding-top: 84px;
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Reduced motion — respect the user's OS preference everywhere         */
 /* ------------------------------------------------------------------ */
 

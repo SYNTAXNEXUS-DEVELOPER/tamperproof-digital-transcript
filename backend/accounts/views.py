@@ -55,6 +55,8 @@ from accounts.serializers import (
 from accounts.services import (
     create_notification,
     generate_secure_password,
+    get_role_portal_path,
+    mark_notifications_read_for_ref,
     notify_roles,
     send_institutional_email,
     validate_institutional_email,
@@ -914,8 +916,12 @@ class UserListView(APIView):
         raw_password = data.get("password") or ""
         generated_password = None
         if data.get("generate_password") or not raw_password.strip():
-            generated_password = generate_secure_password(12)
+            generated_password = generate_secure_password(10)
             raw_password = generated_password
+
+        must_change = data.get("must_change_password")
+        if must_change is None:
+            must_change = bool(generated_password or is_student)
 
         user = User.objects.create_user(
             email=email,
@@ -927,7 +933,7 @@ class UserListView(APIView):
             mfa_enabled=bool(data.get("mfa_enabled", False)),
             is_active=data.get("is_active", True),
             is_staff=(role == UserRole.SUPER_ADMIN),
-            must_change_password=bool(data.get("must_change_password", False)),
+            must_change_password=bool(must_change),
         )
 
         if is_student:
@@ -1337,6 +1343,7 @@ class SupportTicketListCreateView(APIView):
             message=f"{request.user.full_name}: {ticket.subject}",
             category=Notification.Category.SUPPORT,
             tone=Notification.Tone.INFO,
+            target_query_by_role={"DEFAULT": f"?tab=help&ticket={ticket.ticket_ref}"},
             target_ref=ticket.ticket_ref,
         )
         log_audit_event(
@@ -1366,6 +1373,7 @@ class SupportTicketDetailView(APIView):
             UserRole.REGISTRAR,
         }:
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
+        mark_notifications_read_for_ref(request.user, Notification.Category.SUPPORT, ticket.ticket_ref)
         return Response(SupportTicketSerializer(ticket).data)
 
     def patch(self, request, ticket_id):
@@ -1381,12 +1389,14 @@ class SupportTicketDetailView(APIView):
             ticket.resolved_at = timezone.now()
         ticket.save()
 
+        mark_notifications_read_for_ref(request.user, Notification.Category.SUPPORT, ticket.ticket_ref)
         create_notification(
             recipient=ticket.user,
             title=f"Support Ticket {ticket.ticket_ref} Updated",
             message=f"Ticket status changed to {ticket.get_status_display()}.",
             category=Notification.Category.SUPPORT,
             tone=Notification.Tone.SUCCESS if new_status == SupportTicket.Status.RESOLVED else Notification.Tone.INFO,
+            target_url=f"{get_role_portal_path(ticket.user.role)}?tab=help&ticket={ticket.ticket_ref}",
             target_ref=ticket.ticket_ref,
         )
         log_audit_event(
@@ -1421,18 +1431,31 @@ class SupportTicketReplyView(APIView):
             message=message_text,
             is_staff_reply=is_staff,
         )
-        if is_staff and ticket.status == SupportTicket.Status.OPEN:
-            ticket.status = SupportTicket.Status.IN_PROGRESS
-            ticket.assigned_to = request.user
-            ticket.save(update_fields=["status", "assigned_to", "updated_at"])
+        if is_staff:
+            mark_notifications_read_for_ref(request.user, Notification.Category.SUPPORT, ticket.ticket_ref)
+            if ticket.status == SupportTicket.Status.OPEN:
+                ticket.status = SupportTicket.Status.IN_PROGRESS
+                ticket.assigned_to = request.user
+                ticket.save(update_fields=["status", "assigned_to", "updated_at"])
 
-        if is_staff and ticket.user_id != request.user.id:
-            create_notification(
-                recipient=ticket.user,
-                title=f"New Reply on Ticket {ticket.ticket_ref}",
-                message=message_text[:160],
+            if ticket.user_id != request.user.id:
+                create_notification(
+                    recipient=ticket.user,
+                    title=f"New Reply on Ticket {ticket.ticket_ref}",
+                    message=message_text[:160],
+                    category=Notification.Category.SUPPORT,
+                    tone=Notification.Tone.INFO,
+                    target_url=f"{get_role_portal_path(ticket.user.role)}?tab=help&ticket={ticket.ticket_ref}",
+                    target_ref=ticket.ticket_ref,
+                )
+        else:
+            notify_roles(
+                {UserRole.SUPER_ADMIN, UserRole.REGISTRY_OFFICER},
+                title=f"Student Reply on Ticket {ticket.ticket_ref}",
+                message=f"{request.user.full_name}: {message_text[:140]}",
                 category=Notification.Category.SUPPORT,
                 tone=Notification.Tone.INFO,
+                target_query_by_role={"DEFAULT": f"?tab=help&ticket={ticket.ticket_ref}"},
                 target_ref=ticket.ticket_ref,
             )
 

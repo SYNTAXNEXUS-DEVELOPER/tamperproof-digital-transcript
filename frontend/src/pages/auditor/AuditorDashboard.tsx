@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Check,
   CheckCircle2,
@@ -42,7 +43,26 @@ const NAV_TABS: PortalNavTab[] = [
 
 export const AuditorDashboard: React.FC = () => {
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState<AuditorTab>('ledger');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab') as AuditorTab | null;
+  const [activeTab, setActiveTab] = useState<AuditorTab>(
+    urlTab && NAV_TABS.some((t) => t.id === urlTab) ? urlTab : 'ledger'
+  );
+
+  useEffect(() => {
+    if (urlTab && NAV_TABS.some((t) => t.id === urlTab)) {
+      setActiveTab(urlTab);
+    }
+  }, [urlTab]);
+
+  const handleTabChange = (tabId: string) => {
+    const next = tabId as AuditorTab;
+    setActiveTab(next);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', next);
+    if (next !== 'help') nextParams.delete('ticket');
+    setSearchParams(nextParams, { replace: true });
+  };
   const [subTab, setSubTab] = useState<LedgerSubTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -167,9 +187,7 @@ export const AuditorDashboard: React.FC = () => {
       roleTitle="Chief Compliance Auditor"
       tabs={NAV_TABS}
       activeTab={activeTab}
-      onTabChange={(id) => {
-        setActiveTab(id as AuditorTab);
-      }}
+      onTabChange={handleTabChange}
       notificationCount={0}
       notifications={[
         {

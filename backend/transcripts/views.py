@@ -23,7 +23,7 @@ from accounts.permissions import (
     IsRegistryOrAdmin,
     IsStudent,
 )
-from accounts.services import create_notification, notify_roles
+from accounts.services import create_notification, mark_notifications_read_for_ref, notify_roles
 from audit.models import AuditEvent, AuditEventType, AuditOutcome
 from audit.services import extract_client_ip, log_audit_event
 from transcripts.engine_adapter import (
@@ -154,7 +154,10 @@ class TranscriptCreateRequestView(APIView):
             message=f"{profile.user.full_name} ({profile.matric_number}) requested a transcript for {transcript_req.recipient_organization}.",
             category=Notification.Category.TRANSCRIPT,
             tone=Notification.Tone.INFO,
-            target_url="/registry",
+            target_query_by_role={
+                UserRole.SUPER_ADMIN: f"?tab=transcripts&ref={transcript_req.reference_code}",
+                "DEFAULT": f"?tab=dashboard&ref={transcript_req.reference_code}",
+            },
             target_ref=transcript_req.reference_code,
         )
 
@@ -215,6 +218,7 @@ class TranscriptApproveView(APIView):
             request=request,
             details=note,
         )
+        mark_notifications_read_for_ref(request.user, Notification.Category.TRANSCRIPT, transcript.reference_code)
         create_notification(
             recipient=transcript.student.user,
             title=f"Transcript {transcript.reference_code} Approved",
@@ -230,7 +234,7 @@ class TranscriptApproveView(APIView):
             message=f"Approved by {request.user.full_name} for {transcript.student.user.full_name}.",
             category=Notification.Category.TRANSCRIPT,
             tone=Notification.Tone.SUCCESS,
-            target_url="/registry",
+            target_query_by_role={"DEFAULT": f"?tab=signing&ref={transcript.reference_code}"},
             target_ref=transcript.reference_code,
         )
 
@@ -296,6 +300,7 @@ class TranscriptRejectView(APIView):
             request=request,
             details=f"Transcript request rejected: {reason}",
         )
+        mark_notifications_read_for_ref(request.user, Notification.Category.TRANSCRIPT, transcript.reference_code)
         create_notification(
             recipient=transcript.student.user,
             title=f"Transcript {transcript.reference_code} Returned / Rejected",
@@ -416,6 +421,7 @@ class TranscriptSignAndIssueView(APIView):
                 f"verification_id={transcript.verification_id}."
             ),
         )
+        mark_notifications_read_for_ref(request.user, Notification.Category.TRANSCRIPT, transcript.reference_code)
         create_notification(
             recipient=transcript.student.user,
             title=f"Official Transcript {transcript.reference_code} Issued",

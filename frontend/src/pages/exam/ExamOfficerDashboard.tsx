@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Check, CheckCircle2, Clock, Edit3, Lock, Plus } from 'lucide-react';
 import { AnalyticsChartIcon, MotionItem, MotionStagger, TabStage } from '../../motion';
 import { academicsService, studentService } from '../../api/services';
@@ -29,7 +30,26 @@ const NAV_TABS: PortalNavTab[] = [
 
 export const ExamOfficerDashboard: React.FC = () => {
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState<ExamTab>('results');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab') as ExamTab | null;
+  const [activeTab, setActiveTab] = useState<ExamTab>(
+    urlTab && NAV_TABS.some((t) => t.id === urlTab) ? urlTab : 'results'
+  );
+
+  useEffect(() => {
+    if (urlTab && NAV_TABS.some((t) => t.id === urlTab)) {
+      setActiveTab(urlTab);
+    }
+  }, [urlTab]);
+
+  const handleTabChange = (tabId: string) => {
+    const next = tabId as ExamTab;
+    setActiveTab(next);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', next);
+    if (next !== 'help') nextParams.delete('ticket');
+    setSearchParams(nextParams, { replace: true });
+  };
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [results, setResults] = useState<StudentResult[]>([]);
@@ -196,9 +216,7 @@ export const ExamOfficerDashboard: React.FC = () => {
       roleTitle="Departmental Examination Officer"
       tabs={NAV_TABS}
       activeTab={activeTab}
-      onTabChange={(id) => {
-        setActiveTab(id as ExamTab);
-      }}
+      onTabChange={handleTabChange}
       notificationCount={pendingResults.length}
       notifications={[
         {

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   Check,
@@ -61,7 +62,26 @@ const NAV_TABS: PortalNavTab[] = [
 export const StudentDashboard: React.FC = () => {
   const { user } = useAuth();
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState<StudentTab>('dashboard');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab') as StudentTab | null;
+  const [activeTab, setActiveTab] = useState<StudentTab>(
+    urlTab && NAV_TABS.some((t) => t.id === urlTab && !t.href) ? urlTab : 'dashboard'
+  );
+
+  useEffect(() => {
+    if (urlTab && NAV_TABS.some((t) => t.id === urlTab && !t.href)) {
+      setActiveTab(urlTab);
+    }
+  }, [urlTab]);
+
+  const handleTabChange = (tabId: string) => {
+    const next = tabId as StudentTab;
+    setActiveTab(next);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', next);
+    if (next !== 'help') nextParams.delete('ticket');
+    setSearchParams(nextParams, { replace: true });
+  };
 
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [results, setResults] = useState<StudentResult[]>([]);
@@ -180,9 +200,7 @@ export const StudentDashboard: React.FC = () => {
       roleTitle={profile?.matric_number || 'STUDENT'}
       tabs={NAV_TABS}
       activeTab={activeTab === 'viewer' ? 'applications' : activeTab}
-      onTabChange={(id) => {
-        setActiveTab(id as StudentTab);
-      }}
+      onTabChange={handleTabChange}
       notificationCount={issuedTranscripts.length + (currentActive ? 1 : 0)}
       notifications={[
         ...(issuedTranscripts[0]

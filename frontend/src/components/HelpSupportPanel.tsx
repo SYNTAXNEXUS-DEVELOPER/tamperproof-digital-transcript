@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { HelpCircle, MessageSquarePlus, Send } from 'lucide-react';
 import { supportService } from '../api/services';
 import { useAuth } from '../context/AuthContext';
@@ -25,6 +26,8 @@ const FAQS = [
 export const HelpSupportPanel: React.FC = () => {
   const { user } = useAuth();
   const toast = useToast();
+  const [searchParams] = useSearchParams();
+  const requestedTicket = searchParams.get('ticket') || '';
   const isSupportAdmin = ['SUPER_ADMIN', 'REGISTRY_OFFICER', 'REGISTRAR'].includes(user?.role || '');
 
   const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
@@ -34,16 +37,41 @@ export const HelpSupportPanel: React.FC = () => {
   const [description, setDescription] = useState('');
   const [replyText, setReplyText] = useState('');
   const [busy, setBusy] = useState(false);
+  const detailRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     supportService
       .listTickets()
       .then((list) => {
         setTickets(list);
+        if (requestedTicket) {
+          const match = list.find(
+            (t) => t.ticket_ref.toLowerCase() === requestedTicket.toLowerCase() || t.id === requestedTicket
+          );
+          if (match) {
+            setSelected(match);
+            void supportService.getTicket(match.id).then((fresh) => {
+              setSelected(fresh);
+              window.dispatchEvent(new Event('vt:refresh-notifications'));
+            }).catch(() => {});
+            window.setTimeout(() => {
+              detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }, 150);
+            return;
+          }
+        }
         if (list[0]) setSelected(list[0]);
       })
       .catch(() => {});
-  }, []);
+  }, [requestedTicket]);
+
+  const handleSelectTicket = (t: SupportTicketItem) => {
+    setSelected(t);
+    void supportService.getTicket(t.id).then((fresh) => {
+      setSelected(fresh);
+      window.dispatchEvent(new Event('vt:refresh-notifications'));
+    }).catch(() => {});
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,6 +100,7 @@ export const HelpSupportPanel: React.FC = () => {
       setSelected(updated);
       setReplyText('');
       toast.success('Reply sent.');
+      window.dispatchEvent(new Event('vt:refresh-notifications'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Unable to send reply.');
     } finally {
@@ -86,6 +115,7 @@ export const HelpSupportPanel: React.FC = () => {
       setTickets((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
       setSelected(updated);
       toast.success(`Ticket ${updated.ticket_ref} marked as ${status}.`);
+      window.dispatchEvent(new Event('vt:refresh-notifications'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Unable to update ticket status.');
     } finally {
@@ -184,7 +214,7 @@ export const HelpSupportPanel: React.FC = () => {
                   {tickets.map((t) => (
                     <tr
                       key={t.id}
-                      onClick={() => setSelected(t)}
+                      onClick={() => handleSelectTicket(t)}
                       style={{ cursor: 'pointer', backgroundColor: selected?.id === t.id ? '#fbf4e8' : undefined }}
                     >
                       <td className="mono-sm" style={{ fontWeight: 700 }}>{t.ticket_ref}</td>
@@ -200,7 +230,7 @@ export const HelpSupportPanel: React.FC = () => {
             </div>
 
             {selected && (
-              <div className="stack-md" style={{ padding: 14, border: '1px solid #eadfce', borderRadius: 10, background: '#fffcf8' }}>
+              <div ref={detailRef} className="stack-md" style={{ padding: 14, border: '1px solid #eadfce', borderRadius: 10, background: '#fffcf8' }}>
                 <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
                   <div>
                     <div className="mono-sm" style={{ fontWeight: 700 }}>{selected.ticket_ref}</div>

@@ -16,7 +16,7 @@ from accounts.permissions import (
     IsStaffMember,
     IsStudent,
 )
-from accounts.services import create_notification, notify_roles
+from accounts.services import create_notification, mark_notifications_read_for_ref, notify_roles
 from audit.models import AuditEvent, AuditEventType, AuditOutcome
 from audit.services import log_audit_event, verify_audit_chain
 from transcripts.engine_adapter import get_signing_key_status
@@ -41,6 +41,7 @@ class TranscriptStartReviewView(APIView):
         trx = get_object_or_404(TranscriptRequest.objects.select_related("student__user"), pk=transcript_id)
         trx.status = TranscriptStatus.UNDER_REVIEW
         trx.save(update_fields=["status", "updated_at"])
+        mark_notifications_read_for_ref(request.user, Notification.Category.TRANSCRIPT, trx.reference_code)
         create_notification(
             recipient=trx.student.user,
             title=f"Transcript {trx.reference_code} Under Review",
@@ -62,13 +63,14 @@ class TranscriptVerifyRecordsView(APIView):
         trx = get_object_or_404(TranscriptRequest.objects.select_related("student__user"), pk=transcript_id)
         trx.status = TranscriptStatus.ACADEMIC_VERIFICATION
         trx.save(update_fields=["status", "updated_at"])
+        mark_notifications_read_for_ref(request.user, Notification.Category.TRANSCRIPT, trx.reference_code)
         notify_roles(
             {UserRole.HOD, UserRole.APPROVER},
             title=f"Transcript {trx.reference_code} Awaiting Approval",
             message=f"{trx.student.user.full_name} ({trx.student.matric_number}) is ready for academic verification.",
             category=Notification.Category.TRANSCRIPT,
             tone=Notification.Tone.INFO,
-            target_url="/hod",
+            target_query_by_role={"DEFAULT": f"?tab=queue&ref={trx.reference_code}"},
             target_ref=trx.reference_code,
             department=trx.student.department,
         )
