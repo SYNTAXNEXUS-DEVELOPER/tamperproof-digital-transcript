@@ -1,0 +1,21 @@
+{
+  "name": "VeriTranscript — Digital Transcript & Verification Platform",
+  "short_name": "VeriTranscript",
+  "description": "Tamper-evident digital academic transcript issuance, PAdES cryptographic signing, and instant public QR verification.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#00152f",
+  "theme_color": "#00152f",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
