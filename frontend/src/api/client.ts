@@ -143,7 +143,16 @@ export async function apiDownloadBlob(endpoint: string, retryOn401 = true): Prom
   }
 
   if (!response.ok) {
-    throw new ApiError(`Download failed with status ${response.status}`, response.status);
+    let detail = `Download failed with status ${response.status}`;
+    try {
+      const errData = (await response.json()) as { detail?: string; message?: string };
+      if (errData?.detail || errData?.message) {
+        detail = errData.detail || errData.message || detail;
+      }
+    } catch {
+      // Ignore non-JSON error bodies
+    }
+    throw new ApiError(detail, response.status);
   }
 
   const contentType = response.headers.get('content-type') || '';

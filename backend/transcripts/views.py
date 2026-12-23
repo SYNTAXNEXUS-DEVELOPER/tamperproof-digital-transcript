@@ -619,9 +619,12 @@ class TranscriptDownloadView(APIView):
                 )
         elif request.user.role not in {
             UserRole.REGISTRY_OFFICER,
+            UserRole.REGISTRAR,
             UserRole.SUPER_ADMIN,
             UserRole.AUDITOR,
             UserRole.HOD,
+            UserRole.APPROVER,
+            UserRole.EXAM_OFFICER,
         }:
             return Response(
                 {"detail": "You do not have permission to download this transcript."},
