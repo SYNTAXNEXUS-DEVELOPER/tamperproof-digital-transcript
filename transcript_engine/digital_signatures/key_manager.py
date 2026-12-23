@@ -12,7 +12,7 @@ from cryptography.x509.oid import NameOID
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-DEFAULT_KEY_DIR = REPO_ROOT / "backend" / "media" / "keys"
+DEFAULT_KEY_DIR = REPO_ROOT / ".signing_keys"
 
 
 def _resolve_key_paths() -> Tuple[Path, Path]:

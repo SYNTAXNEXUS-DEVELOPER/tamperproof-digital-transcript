@@ -249,7 +249,9 @@ class TranscriptRejectView(APIView):
     def post(self, request, transcript_id):
         if request.user.role not in {
             UserRole.HOD,
+            UserRole.APPROVER,
             UserRole.REGISTRY_OFFICER,
+            UserRole.REGISTRAR,
             UserRole.SUPER_ADMIN,
         }:
             return Response(
@@ -714,13 +716,20 @@ class VerifyByIdView(APIView):
             return Response(
                 {
                     "status": "REVOKED",
+                    "transcript_ref": transcript.reference_code,
                     "verification_id": str(transcript.verification_id),
                     "institution": settings.INSTITUTION_NAME,
                     "student_name": transcript.student.user.full_name,
                     "matric_number": transcript.student.matric_number,
+                    "faculty": transcript.student.faculty,
+                    "department": transcript.student.department,
                     "programme": transcript.student.programme,
-                    "award_class": transcript.award_class_snapshot
-                    or transcript.student.compute_academic_metrics()["standing"],
+                    "award_class": (
+                        transcript.award_class_snapshot
+                        or transcript.student.compute_academic_metrics()["standing"]
+                    )
+                    if transcript.student.privacy_consent_public_award
+                    else None,
                     "issued_at": transcript.issued_at.strftime("%Y-%m-%dT%H:%M:%SZ")
                     if transcript.issued_at
                     else None,
@@ -776,13 +785,20 @@ class VerifyByIdView(APIView):
         return Response(
             {
                 "status": "VALID",
+                "transcript_ref": transcript.reference_code,
                 "verification_id": str(transcript.verification_id),
                 "institution": settings.INSTITUTION_NAME,
                 "student_name": transcript.student.user.full_name,
                 "matric_number": transcript.student.matric_number,
+                "faculty": transcript.student.faculty,
+                "department": transcript.student.department,
                 "programme": transcript.student.programme,
-                "award_class": transcript.award_class_snapshot
-                or transcript.student.compute_academic_metrics()["standing"],
+                "award_class": (
+                    transcript.award_class_snapshot
+                    or transcript.student.compute_academic_metrics()["standing"]
+                )
+                if transcript.student.privacy_consent_public_award
+                else None,
                 "issued_at": transcript.issued_at.strftime("%Y-%m-%dT%H:%M:%SZ")
                 if transcript.issued_at
                 else None,
@@ -923,13 +939,20 @@ class VerifyDocumentUploadView(APIView):
             return Response(
                 {
                     "status": "REVOKED",
+                    "transcript_ref": transcript.reference_code,
                     "verification_id": str(transcript.verification_id),
                     "institution": settings.INSTITUTION_NAME,
                     "student_name": transcript.student.user.full_name,
                     "matric_number": transcript.student.matric_number,
+                    "faculty": transcript.student.faculty,
+                    "department": transcript.student.department,
                     "programme": transcript.student.programme,
-                    "award_class": transcript.award_class_snapshot
-                    or transcript.student.compute_academic_metrics()["standing"],
+                    "award_class": (
+                        transcript.award_class_snapshot
+                        or transcript.student.compute_academic_metrics()["standing"]
+                    )
+                    if transcript.student.privacy_consent_public_award
+                    else None,
                     "issued_at": transcript.issued_at.strftime("%Y-%m-%dT%H:%M:%SZ")
                     if transcript.issued_at
                     else None,
@@ -981,13 +1004,20 @@ class VerifyDocumentUploadView(APIView):
         return Response(
             {
                 "status": "VALID",
+                "transcript_ref": transcript.reference_code,
                 "verification_id": str(transcript.verification_id),
                 "institution": settings.INSTITUTION_NAME,
                 "student_name": transcript.student.user.full_name,
                 "matric_number": transcript.student.matric_number,
+                "faculty": transcript.student.faculty,
+                "department": transcript.student.department,
                 "programme": transcript.student.programme,
-                "award_class": transcript.award_class_snapshot
-                or transcript.student.compute_academic_metrics()["standing"],
+                "award_class": (
+                    transcript.award_class_snapshot
+                    or transcript.student.compute_academic_metrics()["standing"]
+                )
+                if transcript.student.privacy_consent_public_award
+                else None,
                 "issued_at": transcript.issued_at.strftime("%Y-%m-%dT%H:%M:%SZ")
                 if transcript.issued_at
                 else None,

@@ -408,6 +408,11 @@ class StudentResultListView(APIView):
         if score_val < 0 or score_val > 100:
             return Response({"detail": "Score must be between 0 and 100."}, status=status.HTTP_400_BAD_REQUEST)
 
+        if semester_name not in Semester.SemesterName.values:
+            return Response(
+                {"detail": f"Invalid semester '{semester_name}'. Must be one of: {', '.join(Semester.SemesterName.values)}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         student = get_object_or_404(StudentProfile, pk=student_id)
         course = get_object_or_404(Course, pk=course_id)
         session = get_object_or_404(AcademicSession, name=session_name)

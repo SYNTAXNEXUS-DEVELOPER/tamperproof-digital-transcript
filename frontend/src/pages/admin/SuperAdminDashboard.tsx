@@ -109,7 +109,7 @@ export const SuperAdminDashboard: React.FC = () => {
   const [metrics, setMetrics] = useState<EvaluationMetrics | null>(null);
   const [revocations, setRevocations] = useState<RevocationRecord[]>([]);
   const [pwdRequests, setPwdRequests] = useState<PasswordChangeRequestItem[]>([]);
-  const [instSettings, setInstSettings] = useState<InstitutionalSettingsItem | null>(null);
+  const [, setInstSettings] = useState<InstitutionalSettingsItem | null>(null);
 
   // Academic structure
   const [faculties, setFaculties] = useState<FacultyItem[]>([]);
@@ -257,7 +257,7 @@ export const SuperAdminDashboard: React.FC = () => {
     setTempPwBanner(null);
     setEditName(u.full_name);
     setEditEmail(u.email);
-    setEditRole(u.role);
+    setEditRole(u.role === 'REGISTRAR' ? 'REGISTRY_OFFICER' : u.role);
     setEditDept(u.department || '');
     setEditFaculty(u.faculty || '');
     setEditStaffId(u.role === 'STUDENT' || u.role === 'GRADUATE' ? '' : u.staff_id || '');
@@ -507,11 +507,26 @@ export const SuperAdminDashboard: React.FC = () => {
   };
 
   const handleExportRbac = () => {
+    const csvCell = (raw: unknown) => {
+      const str = String(raw ?? '');
+      const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const csv = [
       'Full Name,Staff/Matric ID,Email,Role,Department,Faculty,MFA,Status,Created,Last Login',
-      ...users.map(
-        (u) =>
-          `"${u.full_name}","${u.matric_number || u.staff_id || ''}","${u.email}","${u.role}","${u.department || ''}","${u.faculty || ''}",${u.mfa_enabled},${u.is_active ? 'Active' : 'Suspended'},"${u.created_at || ''}","${u.last_login || ''}"`
+      ...users.map((u) =>
+        [
+          csvCell(u.full_name),
+          csvCell(u.matric_number || u.staff_id || ''),
+          csvCell(u.email),
+          csvCell(u.role),
+          csvCell(u.department || ''),
+          csvCell(u.faculty || ''),
+          String(u.mfa_enabled),
+          csvCell(u.is_active ? 'Active' : 'Suspended'),
+          csvCell(u.created_at || ''),
+          csvCell(u.last_login || ''),
+        ].join(',')
       ),
     ].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -832,8 +847,12 @@ export const SuperAdminDashboard: React.FC = () => {
                             size="sm"
                             variant="outline"
                             onClick={async () => {
-                              const upd = await academicsService.updateFaculty(f.id, { is_active: !f.is_active });
-                              setFaculties((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+                              try {
+                                const upd = await academicsService.updateFaculty(f.id, { is_active: !f.is_active });
+                                setFaculties((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : 'Failed to update faculty status.');
+                              }
                             }}
                           >
                             {f.is_active ? 'Deactivate' : 'Activate'}
@@ -878,8 +897,12 @@ export const SuperAdminDashboard: React.FC = () => {
                             size="sm"
                             variant="outline"
                             onClick={async () => {
-                              const upd = await academicsService.updateDepartment(d.id, { is_active: !d.is_active });
-                              setDepartments((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+                              try {
+                                const upd = await academicsService.updateDepartment(d.id, { is_active: !d.is_active });
+                                setDepartments((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : 'Failed to update department status.');
+                              }
                             }}
                           >
                             {d.is_active ? 'Deactivate' : 'Activate'}
@@ -1087,7 +1110,7 @@ export const SuperAdminDashboard: React.FC = () => {
                     <tr><td>Issued Signed Transcripts</td><td className="tabular-nums">{metrics?.issued_transcripts ?? 0}</td></tr>
                     <tr><td>Total Audit Ledger Events</td><td className="tabular-nums">{metrics?.total_audit_events ?? 0}</td></tr>
                     <tr><td>Audit Hash Chain Integrity</td><td>{metrics?.audit_chain_intact ? 'INTACT' : 'CHECK REQUIRED'}</td></tr>
-                    <tr><td>Signing Key Status</td><td>{metrics?.signing_key_status ?? instSettings?.institution_name ?? 'ACTIVE'}</td></tr>
+                    <tr><td>Signing Key Status</td><td>{metrics?.signing_key_status ?? overview?.signing_key_status ?? 'ACTIVE'}</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -1160,9 +1183,17 @@ export const SuperAdminDashboard: React.FC = () => {
                   <button
                     type="button"
                     className="pt-btn-cream pt-btn-sm"
-                    onClick={() => {
-                      void transcriptService.listRequests().then(setTranscriptRequests);
-                      void adminAuditService.getOverview().then(setOverview);
+                    onClick={async () => {
+                      try {
+                        const [reqs, ov] = await Promise.all([
+                          transcriptService.listRequests(),
+                          adminAuditService.getOverview(),
+                        ]);
+                        setTranscriptRequests(reqs);
+                        setOverview(ov);
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : 'Failed to refresh transcript requests.');
+                      }
                     }}
                   >
                     <RefreshCw size={13} /> Refresh

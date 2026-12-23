@@ -116,7 +116,7 @@ export const PortalShell: React.FC<PortalShellProps> = ({
       }
     }
     setNotifOpen(false);
-    if (item.target_url) {
+    if (item.target_url && item.target_url.startsWith('/') && !item.target_url.startsWith('//')) {
       navigate(item.target_url);
     }
     window.dispatchEvent(new Event('vt:refresh-notifications'));

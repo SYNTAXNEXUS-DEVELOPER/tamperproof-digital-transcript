@@ -150,8 +150,15 @@ export const RegistryDashboard: React.FC = () => {
   );
   const issuedList = requests.filter((r) => r.status === 'ISSUED');
 
+  const pendingRevocationIds = new Set(
+    revocations.filter((rev) => rev.status === 'PENDING_SECOND_APPROVAL').map((rev) => rev.transcript_id)
+  );
+  const auditQueueCount = requests.filter(
+    (r) => r.status === 'UNDER_REVIEW' || r.status === 'ACADEMIC_VERIFICATION' || r.status === 'REJECTED'
+  ).length;
+
   const activeQueue = requests
-    .filter((r) => r.status !== 'ISSUED' && r.status !== 'REVOKED')
+    .filter((r) => r.status !== 'ISSUED' && r.status !== 'REVOKED' && r.status !== 'CANCELLED')
     .filter((r) => {
       if (queueFilter === 'new') return r.status === 'SUBMITTED';
       if (queueFilter === 'audit')
@@ -359,7 +366,7 @@ export const RegistryDashboard: React.FC = () => {
                     className={`pt-subtab ${queueFilter === 'all' ? 'pt-subtab-active' : ''}`}
                     onClick={() => setQueueFilter('all')}
                   >
-                    All Requests ({requests.filter((r) => r.status !== 'ISSUED' && r.status !== 'REVOKED').length})
+                    All Requests ({requests.filter((r) => r.status !== 'ISSUED' && r.status !== 'REVOKED' && r.status !== 'CANCELLED').length})
                   </button>
                   <button
                     type="button"
@@ -373,7 +380,7 @@ export const RegistryDashboard: React.FC = () => {
                     className={`pt-subtab ${queueFilter === 'audit' ? 'pt-subtab-active' : ''}`}
                     onClick={() => setQueueFilter('audit')}
                   >
-                    Records Audit ({underVerificationList.length})
+                    Records Audit ({auditQueueCount})
                   </button>
                   <button
                     type="button"
@@ -613,7 +620,7 @@ export const RegistryDashboard: React.FC = () => {
                         </td>
                         <td>{formatDate(r.issued_at)}</td>
                         <td>
-                          {r.revocation_pending ? (
+                          {r.revocation_pending || pendingRevocationIds.has(r.id) ? (
                             <span className="pt-chip pt-chip-amber">Pending 2nd Approval</span>
                           ) : r.status === 'ISSUED' ? (
                             <span className="pt-chip pt-chip-green">Issued</span>
@@ -626,7 +633,7 @@ export const RegistryDashboard: React.FC = () => {
                             <button type="button" className="pt-btn-cream pt-btn-sm" onClick={() => setPreviewItem(r)}>
                               <Eye size={13} /> Preview
                             </button>
-                            {r.status === 'ISSUED' && !r.revocation_pending && (
+                            {r.status === 'ISSUED' && !r.revocation_pending && !pendingRevocationIds.has(r.id) && (
                               <button type="button" className="pt-btn-red-outline pt-btn-sm" onClick={() => setRevokeTarget(r)}>
                                 Initiate Revocation
                               </button>

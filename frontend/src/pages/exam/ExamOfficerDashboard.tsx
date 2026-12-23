@@ -59,8 +59,8 @@ export const ExamOfficerDashboard: React.FC = () => {
 
   // Modals
   const [resultModalOpen, setResultModalOpen] = useState(false);
-  const [selStudentId, setSelStudentId] = useState('stu-001');
-  const [selCourseId, setSelCourseId] = useState('crs-1');
+  const [selStudentId, setSelStudentId] = useState('');
+  const [selCourseId, setSelCourseId] = useState('');
   const [selSession, setSelSession] = useState('2025/2026');
   const [selSemester, setSelSemester] = useState<'First' | 'Second'>('Second');
   const [scoreInput, setScoreInput] = useState('76');
@@ -450,10 +450,14 @@ export const ExamOfficerDashboard: React.FC = () => {
                       type="button"
                       className="pt-btn-cream pt-btn-sm"
                       onClick={async () => {
-                        await academicsService.setCurrentSession(ses.id);
-                        const updated = await academicsService.listSessions();
-                        setSessions(updated);
-                        toast.success(`${ses.name} set as current academic session.`);
+                        try {
+                          await academicsService.setCurrentSession(ses.id);
+                          const updated = await academicsService.listSessions();
+                          setSessions(updated);
+                          toast.success(`${ses.name} set as current academic session.`);
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : 'Failed to update current session.');
+                        }
                       }}
                     >
                       Set Current

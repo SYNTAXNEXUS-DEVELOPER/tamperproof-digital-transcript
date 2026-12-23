@@ -283,47 +283,53 @@ class MFAVerifyView(APIView):
         token_id = serializer.validated_data["mfa_session_token"]
         code = serializer.validated_data["code"].strip()
 
-        mfa_session = MFASession.objects.select_related("user").filter(id=token_id).first()
-        if not mfa_session or not mfa_session.is_valid:
-            return Response(
-                {"detail": "MFA session is invalid or has expired. Please sign in again."},
-                status=status.HTTP_400_BAD_REQUEST,
+        with transaction.atomic():
+            mfa_session = (
+                MFASession.objects.select_for_update()
+                .select_related("user")
+                .filter(id=token_id)
+                .first()
             )
+            if not mfa_session or not mfa_session.is_valid:
+                return Response(
+                    {"detail": "MFA session is invalid or has expired. Please sign in again."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
-        user = mfa_session.user
-        if not user.is_active:
-            return Response(
-                {"detail": "This account has been suspended."},
-                status=status.HTTP_403_FORBIDDEN,
+            user = mfa_session.user
+            if not user.is_active:
+                return Response(
+                    {"detail": "This account has been suspended."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            dev_bypass = settings.MFA_DEV_BYPASS_CODE if settings.DEBUG else ""
+            code_valid = (
+                user.verify_totp(code)
+                or user.verify_recovery_code(code)
+                or (bool(dev_bypass) and secrets.compare_digest(code, dev_bypass))
             )
+            if not code_valid:
+                log_audit_event(
+                    event_type=AuditEventType.MFA_VERIFIED,
+                    actor=user,
+                    target_ref=user.email,
+                    outcome=AuditOutcome.FAILURE,
+                    request=request,
+                    details="Invalid MFA verification or recovery code supplied.",
+                )
+                return Response(
+                    {"detail": "Invalid 6-digit authentication code or recovery code."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
-        dev_bypass = settings.MFA_DEV_BYPASS_CODE
-        code_valid = (
-            user.verify_totp(code)
-            or user.verify_recovery_code(code)
-            or (bool(dev_bypass) and code == dev_bypass)
-        )
-        if not code_valid:
-            log_audit_event(
-                event_type=AuditEventType.MFA_VERIFIED,
-                actor=user,
-                target_ref=user.email,
-                outcome=AuditOutcome.FAILURE,
-                request=request,
-                details="Invalid MFA verification or recovery code supplied.",
-            )
-            return Response(
-                {"detail": "Invalid 6-digit authentication code or recovery code."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            now = timezone.now()
+            mfa_session.used_at = now
+            mfa_session.save(update_fields=["used_at"])
 
-        now = timezone.now()
-        mfa_session.used_at = now
-        mfa_session.save(update_fields=["used_at"])
-
-        user.last_login = now
-        user.save(update_fields=["last_login"])
-        tokens = _issue_jwt_pair(user)
+            user.last_login = now
+            user.save(update_fields=["last_login"])
+            tokens = _issue_jwt_pair(user)
 
         log_audit_event(
             event_type=AuditEventType.MFA_VERIFIED,
@@ -468,6 +474,8 @@ class CustomTokenRefreshView(TokenRefreshView):
     """POST /api/v1/auth/refresh/ — Exchange refresh token for a new access token."""
 
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth"
 
 
 class ChangePasswordView(APIView):
@@ -553,6 +561,8 @@ class EmailVerificationConfirmView(APIView):
     """POST /api/v1/auth/email/verify/ — Verify single-use email token."""
 
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth"
 
     def post(self, request):
         raw_token = (request.data.get("token") or "").strip()
@@ -563,6 +573,8 @@ class EmailVerificationConfirmView(APIView):
         tok = EmailVerificationToken.objects.select_related("user").filter(token_hash=token_hash).first()
         if not tok or not tok.is_valid:
             return Response({"detail": "Verification token is invalid or has expired."}, status=status.HTTP_400_BAD_REQUEST)
+        if not tok.user.is_active:
+            return Response({"detail": "This account has been suspended."}, status=status.HTTP_403_FORBIDDEN)
 
         tok.used_at = timezone.now()
         tok.save(update_fields=["used_at"])
@@ -668,6 +680,8 @@ class PasswordResetConfirmView(APIView):
     """POST /api/v1/auth/password-reset/confirm/ — Validate single-use token and update password."""
 
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth"
 
     def post(self, request):
         serializer = PasswordResetConfirmSerializer(data=request.data)
@@ -1034,6 +1048,7 @@ class UserDetailUpdateView(APIView):
             target_user.suspended_by = None
 
         target_user.is_staff = target_user.role == UserRole.SUPER_ADMIN
+        target_user.is_superuser = target_user.role == UserRole.SUPER_ADMIN
         target_user.save()
 
         # Sync StudentProfile or StaffProfile fields

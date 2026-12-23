@@ -2,6 +2,7 @@
 
 from io import BytesIO
 from typing import Any
+from xml.sax.saxutils import escape as xml_escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -104,27 +105,31 @@ def generate_transcript_pdf(payload: dict[str, Any]) -> bytes:
     elements = []
 
     # Header block
-    institution = payload.get("institution", "University of Science and Technology")
+    institution = xml_escape(str(payload.get("institution", "University of Science and Technology")))
     elements.append(Paragraph(institution.upper(), styles["title"]))
     elements.append(Paragraph("OFFICE OF THE REGISTRAR • OFFICIAL ACADEMIC TRANSCRIPT", styles["subtitle"]))
 
+    def _e(val: Any, default: str = "N/A") -> str:
+        raw = default if val is None or val == "" else str(val)
+        return xml_escape(raw)
+
     meta_rows = [
         [
-            Paragraph(f"<b>Transcript Ref:</b> {payload.get('reference_code', 'N/A')} (v{payload.get('version', 1)})", styles["body"]),
-            Paragraph(f"<b>Verification ID:</b> {payload.get('verification_id', 'N/A')}", styles["body"]),
+            Paragraph(f"<b>Transcript Ref:</b> {_e(payload.get('reference_code'))} (v{_e(payload.get('version', 1), '1')})", styles["body"]),
+            Paragraph(f"<b>Verification ID:</b> {_e(payload.get('verification_id'))}", styles["body"]),
         ],
         [
-            Paragraph(f"<b>Student Name:</b> {student.get('full_name', 'N/A')}", styles["body"]),
-            Paragraph(f"<b>Matriculation No:</b> {student.get('matric_number', 'N/A')}", styles["body"]),
+            Paragraph(f"<b>Student Name:</b> {_e(student.get('full_name'))}", styles["body"]),
+            Paragraph(f"<b>Matriculation No:</b> {_e(student.get('matric_number'))}", styles["body"]),
         ],
         [
-            Paragraph(f"<b>Faculty:</b> {student.get('faculty', 'N/A')}", styles["body"]),
-            Paragraph(f"<b>Department:</b> {student.get('department', 'N/A')}", styles["body"]),
+            Paragraph(f"<b>Faculty:</b> {_e(student.get('faculty'))}", styles["body"]),
+            Paragraph(f"<b>Department:</b> {_e(student.get('department'))}", styles["body"]),
         ],
         [
-            Paragraph(f"<b>Programme:</b> {student.get('programme', 'N/A')}", styles["body"]),
+            Paragraph(f"<b>Programme:</b> {_e(student.get('programme'))}", styles["body"]),
             Paragraph(
-                f"<b>Session Span:</b> {student.get('admission_year', '')} – {student.get('graduation_year') or 'Present'}",
+                f"<b>Session Span:</b> {_e(student.get('admission_year'), '')} – {_e(student.get('graduation_year') or 'Present', 'Present')}",
                 styles["body"],
             ),
         ],
@@ -133,17 +138,17 @@ def generate_transcript_pdf(payload: dict[str, Any]) -> bytes:
                 f"<b>Cumulative GPA:</b> {float(student.get('cgpa', 0.0)):.2f} / {float(student.get('gpa_scale', 5.0)):.2f}",
                 styles["body"],
             ),
-            Paragraph(f"<b>Classification:</b> {student.get('standing', 'N/A')}", styles["body"]),
+            Paragraph(f"<b>Classification:</b> {_e(student.get('standing'))}", styles["body"]),
         ],
     ]
     if recipient.get("organization") or recipient.get("name"):
         meta_rows.append(
             [
                 Paragraph(
-                    f"<b>Issued To:</b> {recipient.get('name', '')} ({recipient.get('organization', '')})",
+                    f"<b>Issued To:</b> {_e(recipient.get('name'), '')} ({_e(recipient.get('organization'), '')})",
                     styles["body"],
                 ),
-                Paragraph(f"<b>Generated (UTC):</b> {payload.get('generated_at', '')}", styles["body"]),
+                Paragraph(f"<b>Generated (UTC):</b> {_e(payload.get('generated_at'), '')}", styles["body"]),
             ]
         )
 
@@ -175,7 +180,7 @@ def generate_transcript_pdf(payload: dict[str, Any]) -> bytes:
                 str(c.get("session", "")),
                 str(c.get("semester", "")),
                 str(c.get("course_code", "")),
-                Paragraph(str(c.get("course_title", "")), styles["small"]),
+                Paragraph(xml_escape(str(c.get("course_title", ""))), styles["small"]),
                 str(c.get("credit_unit", "")),
                 f"{float(c.get('score', 0)):.0f}",
                 str(c.get("grade", "")),
@@ -223,14 +228,14 @@ def generate_transcript_pdf(payload: dict[str, Any]) -> bytes:
 
     summary_text = Paragraph(
         (
-            f"<b>Academic Summary:</b> Total Credits Earned: {student.get('total_credits', 0)} &nbsp;|&nbsp; "
+            f"<b>Academic Summary:</b> Total Credits Earned: {_e(student.get('total_credits', 0), '0')} &nbsp;|&nbsp; "
             f"CGPA: {float(student.get('cgpa', 0.0)):.2f}/{float(student.get('gpa_scale', 5.0)):.2f} &nbsp;|&nbsp; "
-            f"Standing: {student.get('standing', 'N/A')}<br/><br/>"
-            f"<b>Verification Reference:</b> {payload.get('verification_id', 'N/A')}<br/>"
+            f"Standing: {_e(student.get('standing'))}<br/><br/>"
+            f"<b>Verification Reference:</b> {_e(payload.get('verification_id'))}<br/>"
             "<b>Tamper-Evident Cryptographic Seal:</b> This document is digitally signed with an institutional "
             "PAdES X.509 certificate. Any post-issuance modification to grades, identity, or metadata invalidates "
             "the embedded digital signature.<br/>"
-            f"<b>Verify Online:</b> {verification_url}"
+            f"<b>Verify Online:</b> {_e(verification_url, '')}"
         ),
         styles["small"],
     )

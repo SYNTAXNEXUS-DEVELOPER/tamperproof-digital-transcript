@@ -311,14 +311,27 @@ export const StudentApplicationsHub: React.FC<StudentApplicationsHubProps> = ({
                       <div className="body-sm" style={{ marginTop: 2 }}>
                         {req.recipient_organization} ({req.recipient_name}) • Submitted: {formatDate(req.submitted_at)}
                       </div>
-                      <div className="row-center" style={{ gap: 8, marginTop: 10, fontSize: 12 }}>
+                      <div className="row-center" style={{ gap: 8, marginTop: 10, fontSize: 12, flexWrap: 'wrap' }}>
                         <span style={{ color: '#166534', fontWeight: 700 }}>✓ Submitted</span>
                         <span>→</span>
-                        <span style={{ color: '#166534', fontWeight: 700 }}>✓ Verified</span>
-                        <span>→</span>
-                        <span style={{ color: '#92400e', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <Clock size={13} /> HOD / Approver Sign-off Pending
-                        </span>
+                        {['ACADEMIC_VERIFICATION', 'APPROVED', 'GENERATED', 'DIGITALLY_SIGNED'].includes(req.status) ? (
+                          <span style={{ color: '#166534', fontWeight: 700 }}>✓ Verified</span>
+                        ) : (
+                          <span style={{ color: '#92400e', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <Clock size={13} /> {req.status === 'UNDER_REVIEW' ? 'Under Registry Review' : 'Awaiting Registry Review'}
+                          </span>
+                        )}
+                        {['ACADEMIC_VERIFICATION', 'APPROVED', 'GENERATED', 'DIGITALLY_SIGNED'].includes(req.status) && (
+                          <>
+                            <span>→</span>
+                            <span style={{ color: '#92400e', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <Clock size={13} />{' '}
+                              {req.status === 'ACADEMIC_VERIFICATION'
+                                ? 'HOD / Approver Sign-off Pending'
+                                : 'Approved • Awaiting Digital Signing'}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                   ))}

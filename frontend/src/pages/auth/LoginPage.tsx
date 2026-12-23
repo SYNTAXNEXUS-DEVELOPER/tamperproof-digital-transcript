@@ -381,14 +381,14 @@ export const LoginPage: React.FC = () => {
                   transition={{ duration: 0.34, ease: ease.out }}
                 >
                   <p className="body-sm" style={{ textAlign: 'center', color: '#4b3f36' }}>
-                    Enter the 6-digit verification code from your authenticator app to complete privileged sign-in.
+                    Enter the 6-digit code from your authenticator app or a recovery code to complete sign-in.
                   </p>
                   <InputField
-                    label="6-Digit Authentication Code"
+                    label="6-Digit Code or Recovery Code"
                     mono
                     required
-                    maxLength={6}
-                    placeholder="123456"
+                    maxLength={16}
+                    placeholder="123456 or XXXX-XXXX"
                     value={mfaCode}
                     onChange={(e) => setMfaCode(e.target.value)}
                   />

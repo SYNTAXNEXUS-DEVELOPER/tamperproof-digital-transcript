@@ -46,21 +46,27 @@ export const TranscriptPreviewModal: React.FC<TranscriptPreviewModalProps> = ({
   };
 
   const handlePrintPdf = async () => {
+    if (!hasPdf) {
+      window.print();
+      return;
+    }
     setBusyPdf(true);
     try {
-      if (hasPdf) {
-        const blob = await transcriptService.downloadPdf(transcript.id);
-        const url = URL.createObjectURL(blob);
-        const win = window.open(url, '_blank', 'noopener');
-        if (win) {
-          win.addEventListener('load', () => win.print());
-        } else {
-          window.print();
-        }
-        window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      const blob = await transcriptService.downloadPdf(transcript.id);
+      const url = URL.createObjectURL(blob);
+      const win = window.open(url, '_blank');
+      if (win) {
+        win.addEventListener('load', () => {
+          try {
+            win.print();
+          } catch {
+            // Browser PDF viewer handles printing via toolbar
+          }
+        });
       } else {
         window.print();
       }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch {
       window.print();
     } finally {

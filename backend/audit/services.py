@@ -1,5 +1,6 @@
 """Services for recording and verifying tamper-evident hash-chained audit logs."""
 
+import ipaddress
 from typing import Optional, Tuple
 
 from django.db import transaction
@@ -8,14 +9,25 @@ from django.utils import timezone
 from audit.models import AuditEvent, AuditOutcome, GENESIS_HASH
 
 
+def _parse_valid_ip(candidate: Optional[str]) -> Optional[str]:
+    if not candidate:
+        return None
+    try:
+        return str(ipaddress.ip_address(candidate.strip()))
+    except ValueError:
+        return None
+
+
 def extract_client_ip(request) -> Optional[str]:
-    """Extract client IP address safely from a Django/DRF request."""
+    """Extract and validate client IP address safely from a Django/DRF request."""
     if request is None:
         return None
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
     if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR")
+        valid = _parse_valid_ip(forwarded.split(",")[0])
+        if valid:
+            return valid
+    return _parse_valid_ip(request.META.get("REMOTE_ADDR"))
 
 
 @transaction.atomic

@@ -1,0 +1,10 @@
+# Signing keys & local secrets
+.signing_keys/
+*.pem
+*.key
+.env
+
+# Python bytecode & local backups
+__pycache__/
+*.py[cod]
+backend/db.sqlite3.backup-*

@@ -542,9 +542,28 @@ export const AuditorDashboard: React.FC = () => {
                   type="button"
                   className="pt-btn-cream"
                   style={{ width: '100%' }}
-                  onClick={() =>
-                    toast.success('Compliance certification summary generated with zero hash-chain discrepancies.')
-                  }
+                  onClick={() => {
+                    const intact = integrity?.intact ?? false;
+                    const report = {
+                      generated_at: new Date().toISOString(),
+                      total_audit_events: events.length,
+                      hash_chain_intact: intact,
+                      anomalies_detected: integrity?.anomalies ?? [],
+                      status: intact ? 'COMPLIANT — ZERO HASH-CHAIN DISCREPANCIES' : 'ATTENTION REQUIRED — INTEGRITY ANOMALIES DETECTED',
+                    };
+                    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `VeriTranscript_Compliance_Certification_${new Date().toISOString().slice(0, 10)}.json`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    if (intact) {
+                      toast.success('Compliance certification downloaded with zero hash-chain discrepancies.');
+                    } else {
+                      toast.warning('Compliance report downloaded — integrity discrepancies were detected.');
+                    }
+                  }}
                 >
                   <FileCheck2 size={14} />
                   <span>Generate Compliance Certification</span>

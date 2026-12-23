@@ -283,7 +283,7 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
               </div>
               <div className="vrv-field-row">
                 <span className="vrv-field-label">Transcript ID</span>
-                <span className="vrv-field-value mono">{result.transcript_ref || 'TRX-2026-0412'}</span>
+                <span className="vrv-field-value mono">{result.transcript_ref || '—'}</span>
               </div>
               <div className="vrv-field-row">
                 <span className="vrv-field-label">Verification ID</span>
@@ -429,7 +429,7 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
         >
           <div className="stack-md">
             <div className="body-sm">
-              Immutable hash-linked verification trail for <span className="mono">{result.transcript_ref || 'TRX-2026-0412'}</span>:
+              Immutable hash-linked verification trail for <span className="mono">{result.transcript_ref || '—'}</span>:
             </div>
             <div className="stack-sm">
               <div style={{ padding: 12, borderRadius: 8, background: '#f7f9fb', border: '1px solid #cbd5e1' }}>

@@ -1,5 +1,6 @@
 """TranscriptRequest lifecycle, issuance metadata, and versioning models."""
 
+import re
 import secrets
 import uuid
 
@@ -31,7 +32,9 @@ class DeliveryMode(models.TextChoices):
 
 
 def transcript_pdf_upload_path(instance: "TranscriptRequest", filename: str) -> str:
-    return f"transcripts/{instance.student.matric_number.replace('/', '_')}/{filename}"
+    safe_matric = re.sub(r"[^A-Za-z0-9._-]", "_", str(instance.student.matric_number or "student")).strip("._") or "student"
+    safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", str(filename or "transcript.pdf")).lstrip(".") or "transcript.pdf"
+    return f"transcripts/{safe_matric}/{safe_name}"
 
 
 class TranscriptRequest(models.Model):

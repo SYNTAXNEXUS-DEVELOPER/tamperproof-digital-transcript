@@ -18,7 +18,16 @@ export const PageTransition: React.FC<PageTransitionProps> = ({ children }) => {
   useEffect(() => {
     if (!location.hash) {
       window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
     }
+    const targetId = decodeURIComponent(location.hash.slice(1));
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 120);
+    return () => window.clearTimeout(timer);
   }, [location.pathname, location.hash]);
 
   return (

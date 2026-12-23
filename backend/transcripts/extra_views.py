@@ -39,6 +39,11 @@ class TranscriptStartReviewView(APIView):
 
     def post(self, request, transcript_id):
         trx = get_object_or_404(TranscriptRequest.objects.select_related("student__user"), pk=transcript_id)
+        if trx.status not in {TranscriptStatus.SUBMITTED, TranscriptStatus.PENDING_REVIEW, TranscriptStatus.UNDER_REVIEW}:
+            return Response(
+                {"detail": f"Cannot start review for a transcript in '{trx.status}' state."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         trx.status = TranscriptStatus.UNDER_REVIEW
         trx.save(update_fields=["status", "updated_at"])
         mark_notifications_read_for_ref(request.user, Notification.Category.TRANSCRIPT, trx.reference_code)
@@ -61,6 +66,16 @@ class TranscriptVerifyRecordsView(APIView):
 
     def post(self, request, transcript_id):
         trx = get_object_or_404(TranscriptRequest.objects.select_related("student__user"), pk=transcript_id)
+        if trx.status not in {
+            TranscriptStatus.SUBMITTED,
+            TranscriptStatus.PENDING_REVIEW,
+            TranscriptStatus.UNDER_REVIEW,
+            TranscriptStatus.ACADEMIC_VERIFICATION,
+        }:
+            return Response(
+                {"detail": f"Cannot verify records for a transcript in '{trx.status}' state."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         trx.status = TranscriptStatus.ACADEMIC_VERIFICATION
         trx.save(update_fields=["status", "updated_at"])
         mark_notifications_read_for_ref(request.user, Notification.Category.TRANSCRIPT, trx.reference_code)
@@ -84,6 +99,11 @@ class TranscriptFlagView(APIView):
 
     def post(self, request, transcript_id):
         trx = get_object_or_404(TranscriptRequest, pk=transcript_id)
+        if trx.status in {TranscriptStatus.ISSUED, TranscriptStatus.REVOKED, TranscriptStatus.CANCELLED}:
+            return Response(
+                {"detail": f"Cannot flag a transcript in terminal '{trx.status}' state."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         reason = (request.data.get("reason") or "Flagged for departmental academic review.").strip()
         trx.status = TranscriptStatus.REJECTED
         trx.rejected_by = request.user
@@ -95,6 +115,14 @@ class TranscriptFlagView(APIView):
             reviewer_role=request.user.role,
             decision=ApprovalRecord.Decision.REJECTED,
             notes=reason,
+        )
+        log_audit_event(
+            event_type=AuditEventType.TRANSCRIPT_REJECTED,
+            actor=request.user,
+            target_ref=trx.reference_code,
+            outcome=AuditOutcome.WARNING,
+            request=request,
+            details=f"Flagged transcript for academic review: {reason}",
         )
         return Response(TranscriptRequestSerializer(trx).data)
 
@@ -135,9 +163,20 @@ class TranscriptInitiateRevocationView(APIView):
 
     def post(self, request, transcript_id):
         trx = get_object_or_404(TranscriptRequest, pk=transcript_id)
+        if trx.status != TranscriptStatus.ISSUED:
+            return Response(
+                {"detail": "Only officially issued transcripts can enter revocation."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         reason = (request.data.get("reason") or "").strip()
         if not reason:
             return Response({"detail": "Revocation reason is required."}, status=status.HTTP_400_BAD_REQUEST)
+        existing = RevocationRecord.objects.filter(transcript=trx, approved_by__isnull=False).first()
+        if existing:
+            return Response(
+                {"detail": "This transcript has already been revoked."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         rec, _ = RevocationRecord.objects.update_or_create(
             transcript=trx,
             defaults={
@@ -174,7 +213,31 @@ class RevocationApproveView(APIView):
             RevocationRecord.objects.select_related("transcript__student__user", "initiated_by"),
             pk=revocation_id,
         )
+        if rec.approved_by_id is not None:
+            return Response(
+                {"detail": "This revocation has already been co-approved."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if rec.initiated_by_id == request.user.id:
+            return Response(
+                {"detail": "Dual control requires a different approving officer than the initiator."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         trx = rec.transcript
+        if trx.status != TranscriptStatus.ISSUED:
+            return Response(
+                {"detail": "Only officially issued transcripts can be revoked."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if (
+            request.user.role == UserRole.HOD
+            and request.user.department
+            and trx.student.department.lower() != request.user.department.lower()
+        ):
+            return Response(
+                {"detail": "You can only co-approve revocations for students in your department."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         now = timezone.now()
         rec.approved_by = request.user
         rec.revoked_at = now
@@ -437,9 +500,17 @@ class TranscriptShareCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, transcript_id):
-        trx = get_object_or_404(TranscriptRequest, pk=transcript_id)
-        if request.user.role == UserRole.STUDENT and trx.student.user_id != request.user.id:
+        trx = get_object_or_404(TranscriptRequest.objects.select_related("student"), pk=transcript_id)
+        if request.user.role in STUDENT_ROLES:
+            if trx.student.user_id != request.user.id:
+                return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
+        elif request.user.role not in {UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR, UserRole.SUPER_ADMIN}:
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
+        if trx.status != TranscriptStatus.ISSUED:
+            return Response(
+                {"detail": "Only officially issued transcripts can be shared."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         share = TranscriptShare.objects.create(
             transcript=trx,
             recipient_name=(request.data.get("recipient_name") or "Recipient Institution").strip(),
@@ -472,7 +543,10 @@ class ShareRevokeView(APIView):
 
     def post(self, request, share_id):
         share = get_object_or_404(TranscriptShare.objects.select_related("transcript__student"), pk=share_id)
-        if request.user.role == UserRole.STUDENT and share.transcript.student.user_id != request.user.id:
+        if request.user.role in STUDENT_ROLES:
+            if share.transcript.student.user_id != request.user.id:
+                return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
+        elif request.user.role not in {UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR, UserRole.SUPER_ADMIN}:
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
         share.status = TranscriptShare.ShareStatus.REVOKED
         share.save(update_fields=["status"])
