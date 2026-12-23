@@ -72,7 +72,6 @@ const NAV_TABS: PortalNavTab[] = [
 
 const ALL_ROLES: UserRole[] = [
   'SUPER_ADMIN',
-  'REGISTRAR',
   'REGISTRY_OFFICER',
   'EXAM_OFFICER',
   'HOD',
@@ -731,7 +730,7 @@ export const SuperAdminDashboard: React.FC = () => {
               ) : subTab === 'permissions' ? (
                 <div className="stack-sm" style={{ fontSize: 12.5 }}>
                   <div><strong>Super Administrator:</strong> User governance, academic structure, security policy, dual-control co-approval.</div>
-                  <div><strong>Registrar / Registry Officer:</strong> Request intake, academic cross-check, signing dispatch, revocation initiation.</div>
+                  <div><strong>Registry Officer:</strong> Process requests, validate records, prepare transcripts, and manage issuance.</div>
                   <div><strong>Examination Officer:</strong> Session/course management and grade result entry &amp; verification.</div>
                   <div><strong>HOD / Authorized Approver:</strong> Transcript draft review, review history inspection, and signing authorization.</div>
                   <div><strong>Student / Graduate:</strong> Transcript requests, status tracking, PDF download, 2FA &amp; email verification.</div>
