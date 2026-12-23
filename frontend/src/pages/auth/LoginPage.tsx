@@ -198,7 +198,7 @@ export const LoginPage: React.FC = () => {
                     <motion.span layoutId="login-cat-pill" className="mx-seg-pill" transition={spring.snappy} />
                   )}
                   <GraduationCap size={14} />
-                  <span className="vpp-label-desktop">Student / Graduate</span>
+                  <span className="vpp-label-desktop">Student / Grad</span>
                   <span className="vpp-label-mobile">Student</span>
                 </button>
                 <button
