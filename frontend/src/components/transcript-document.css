@@ -286,11 +286,39 @@
     print-color-adjust: exact;
   }
 
-  #root,
+  /* When a TranscriptPreviewModal portal is open, hide #root so only the modal sheet prints */
+  body:has(.vt-modal-backdrop) #root {
+    display: none !important;
+  }
+
   .vt-toast-stack,
   .vt-modal-header-sticky,
-  .vt-no-print {
+  .vt-no-print,
+  .pt-header-wrap,
+  .pt-backdrop,
+  .vt-landing-footer,
+  .mx-totop,
+  .mx-scroll-progress {
     display: none !important;
+  }
+
+  .pt-shell,
+  .pt-main {
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .pt-split-main {
+    display: block !important;
+  }
+
+  .pt-cert-outer {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
 
   .vt-modal-backdrop {

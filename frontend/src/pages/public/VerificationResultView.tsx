@@ -663,6 +663,13 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            const subject = encodeURIComponent(
+              `[Security Alert] Potential Transcript Fraud — ${result.transcript_ref || result.verification_id || 'Unknown'}`
+            );
+            const body = encodeURIComponent(
+              `Verification Status: ${result.status}\nTranscript Ref: ${result.transcript_ref || 'Unmatched'}\nVerification ID: ${result.verification_id || 'N/A'}\n\nVerifier Notes:\n${fraudNotes.trim()}`
+            );
+            window.location.href = `mailto:registrar@university.edu.ng?subject=${subject}&body=${body}`;
             setFraudSubmitted(true);
             setFraudModalOpen(false);
             setFraudNotes('');

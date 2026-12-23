@@ -429,7 +429,7 @@ export const PortalShell: React.FC<PortalShellProps> = ({
           <div className="vt-landing-footer-links">
             <Link to="/verify">Verify Portal</Link>
             <span>•</span>
-            <Link to="/">Privacy Policy</Link>
+            <Link to="/about">Privacy &amp; Trust</Link>
             <span>•</span>
             <a href="mailto:registrar@university.edu.ng">Support</a>
           </div>

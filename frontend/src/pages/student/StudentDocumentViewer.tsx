@@ -41,7 +41,7 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
   const [sending, setSending] = useState(false);
 
   const approvedResults = results.filter((r) => r.approved);
-  const totalCredits = approvedResults.reduce((acc, r) => acc + r.credit_unit, 0) || profile?.total_credits || 134;
+  const totalCredits = approvedResults.reduce((acc, r) => acc + (Number(r.credit_unit) || 0), 0) || profile?.total_credits || 0;
 
   const handleCopySecureLink = async () => {
     const code = transcript.verification_id || transcript.reference_code || '';
@@ -75,7 +75,7 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
   return (
     <div className="stack-md">
       {/* Breadcrumb Pill */}
-      <div>
+      <div className="vt-no-print">
         <div className="pt-eyebrow" style={{ textTransform: 'none', letterSpacing: 0, fontSize: 12 }}>
           <Home size={13} />
           <button
@@ -101,7 +101,7 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
       </div>
 
       {/* Top Action Bar */}
-      <div className="pt-panel" style={{ padding: '16px 22px' }}>
+      <div className="pt-panel vt-no-print" style={{ padding: '16px 22px' }}>
         <div className="row-between">
           <div className="row-center" style={{ gap: 10 }}>
             <h1 className="headline-sm" style={{ color: '#23150b' }}>
@@ -140,7 +140,7 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
       <div className="pt-split-main">
         {/* Left: Official Certificate Sheet */}
         <div>
-          <div className="pt-section-label">Document Viewer (Page 1 of 1)</div>
+          <div className="pt-section-label vt-no-print">Document Viewer (Page 1 of 1)</div>
           <div className="pt-cert-outer">
             <div className="pt-cert-frame">
               {/* University Crest & Title */}
@@ -186,15 +186,15 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
                 </div>
                 <div className="pt-cert-meta-cell">
                   <div className="pt-kv-key">Faculty</div>
-                  <div className="pt-kv-val">{profile?.faculty || 'Engineering & Technology'}</div>
+                  <div className="pt-kv-val">{profile?.faculty || transcript.department || '—'}</div>
                 </div>
                 <div className="pt-cert-meta-cell">
-                  <div className="pt-kv-key">Graduation Date</div>
-                  <div className="pt-kv-val">18 Nov {profile?.graduation_year || 2026}</div>
+                  <div className="pt-kv-key">Graduation Year</div>
+                  <div className="pt-kv-val">{profile?.graduation_year ? String(profile.graduation_year) : 'In Progress'}</div>
                 </div>
                 <div className="pt-cert-meta-cell" style={{ borderBottom: 'none' }}>
                   <div className="pt-kv-key">Award</div>
-                  <div className="pt-kv-val">{profile?.standing || 'First Class Honours'}</div>
+                  <div className="pt-kv-val">{profile?.standing || transcript.award_class || 'Pending'}</div>
                 </div>
                 <div className="pt-cert-meta-cell" style={{ borderBottom: 'none' }}>
                   <div className="pt-kv-key">Cumulative GPA</div>
@@ -217,13 +217,13 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
                     </tr>
                   </thead>
                   <tbody>
-                    {approvedResults.slice(0, 10).map((r) => (
+                    {approvedResults.map((r) => (
                       <tr key={r.id}>
                         <td className="mono">{r.course_code}</td>
                         <td>{r.course_title}</td>
                         <td className="tabular-nums" style={{ textAlign: 'center' }}>{r.credit_unit}</td>
                         <td style={{ textAlign: 'center', fontWeight: 700 }}>{r.grade}</td>
-                        <td className="tabular-nums" style={{ textAlign: 'right' }}>{r.grade_point.toFixed(1)}</td>
+                        <td className="tabular-nums" style={{ textAlign: 'right' }}>{Number(r.grade_point || 0).toFixed(1)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -244,7 +244,7 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
               >
                 Total Credits Registered: {totalCredits} • Total Earned: {totalCredits} • CGPA:{' '}
                 {formatGpa(profile?.cgpa ?? transcript.cgpa, profile?.gpa_scale ?? transcript.gpa_scale)} • Classification:{' '}
-                {profile?.standing || 'First Class Honours'}
+                {profile?.standing || transcript.award_class || 'Pending'}
               </div>
 
               {/* Registrar Signature & QR Box */}
@@ -312,7 +312,7 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
         </div>
 
         {/* Right: Document Status & Quick Sharing */}
-        <div>
+        <div className="vt-no-print">
           <div className="pt-section-label">Document Status &amp; Sharing</div>
           <div className="pt-panel stack-md">
             <div>

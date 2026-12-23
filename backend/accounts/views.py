@@ -371,6 +371,11 @@ class MFASetupView(APIView):
 
     def post(self, request):
         user = request.user
+        if user.mfa_enabled:
+            return Response(
+                {"detail": "Two-factor authentication is already enabled. Disable it first before configuring a new authenticator."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         new_secret = pyotp.random_base32()
         user.set_mfa_secret(new_secret)
         user.save(update_fields=["mfa_secret_encrypted", "mfa_secret"])
