@@ -379,6 +379,13 @@
   gap: 18px;
 }
 
+.vpp-login-card {
+  max-width: 500px;
+  padding: 30px 30px 24px;
+  position: relative;
+  overflow: hidden;
+}
+
 /* 3-Tab Segmented Control */
 .vpp-tab-bar {
   display: grid;
@@ -395,6 +402,9 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   padding: 9px 12px;
   border-radius: var(--radius-full);
   border: none;
@@ -405,6 +415,15 @@
   cursor: pointer;
   transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
   white-space: nowrap;
+}
+
+.vpp-tab-btn svg {
+  flex-shrink: 0;
+}
+
+.vpp-tab-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vpp-tab-btn:hover {
@@ -674,7 +693,7 @@
 
 @media (max-width: 767px) {
   .vpp-container {
-    padding: 92px var(--space-4) 48px;
+    padding: 104px var(--space-4) 48px;
   }
   .vpp-title {
     font-size: 34px;
@@ -683,8 +702,9 @@
     font-size: 14px;
     line-height: 21px;
   }
-  .vpp-card {
-    padding: 18px 16px;
+  .vpp-card,
+  .vpp-login-card {
+    padding: 20px 16px;
     border-radius: 18px;
   }
   .vpp-label-desktop {

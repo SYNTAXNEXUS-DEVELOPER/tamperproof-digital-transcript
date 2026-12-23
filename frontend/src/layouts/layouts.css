@@ -291,6 +291,7 @@
 .vt-landing-login-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   padding: 8px 18px;
   border-radius: var(--radius-full);
@@ -299,6 +300,8 @@
   color: #ffffff;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   box-shadow: 0 3px 10px rgba(45, 27, 16, 0.18);
   transition: opacity var(--motion-fast);
 }
@@ -406,6 +409,11 @@
   }
   .vt-landing-header-inner {
     padding: 8px 12px;
+    gap: 8px;
+  }
+  .vt-landing-login-btn {
+    padding: 7px 12px;
+    font-size: 12px;
   }
   .vt-landing-brand-sub {
     display: none;

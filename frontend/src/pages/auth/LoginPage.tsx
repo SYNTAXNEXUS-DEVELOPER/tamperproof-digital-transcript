@@ -109,8 +109,7 @@ export const LoginPage: React.FC = () => {
           </header>
 
           <section
-            className="vpp-card"
-            style={{ maxWidth: 500, padding: '30px 30px 24px', position: 'relative', overflow: 'hidden' }}
+            className="vpp-card vpp-login-card"
             aria-label="University Transcript Portal Sign In"
           >
             <AnimatePresence>
@@ -199,7 +198,8 @@ export const LoginPage: React.FC = () => {
                     <motion.span layoutId="login-cat-pill" className="mx-seg-pill" transition={spring.snappy} />
                   )}
                   <GraduationCap size={14} />
-                  <span>Student / Graduate</span>
+                  <span className="vpp-label-desktop">Student / Graduate</span>
+                  <span className="vpp-label-mobile">Student</span>
                 </button>
                 <button
                   type="button"
@@ -212,7 +212,8 @@ export const LoginPage: React.FC = () => {
                     <motion.span layoutId="login-cat-pill" className="mx-seg-pill" transition={spring.snappy} />
                   )}
                   <KeyRound size={14} />
-                  <span>Staff &amp; Approver</span>
+                  <span className="vpp-label-desktop">Staff &amp; Approver</span>
+                  <span className="vpp-label-mobile">Staff</span>
                 </button>
                 <button
                   type="button"
@@ -225,7 +226,8 @@ export const LoginPage: React.FC = () => {
                     <motion.span layoutId="login-cat-pill" className="mx-seg-pill" transition={spring.snappy} />
                   )}
                   <Settings size={14} />
-                  <span>Administrator</span>
+                  <span className="vpp-label-desktop">Administrator</span>
+                  <span className="vpp-label-mobile">Admin</span>
                 </button>
               </div>
             )}
