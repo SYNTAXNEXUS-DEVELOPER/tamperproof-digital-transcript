@@ -79,12 +79,12 @@ export const StudentRequestForm: React.FC<StudentRequestFormProps> = ({
         </p>
 
         {/* 3-Step Indicator */}
-        <div className="row-center" style={{ gap: 12, marginTop: 8, fontSize: 12.5, fontWeight: 700 }}>
-          <span style={{ color: '#6d4120' }}>✓ 1. Student Information</span>
-          <span style={{ color: '#cbb7a1' }}>———</span>
-          <span style={{ color: '#23150b' }}>2. Recipient &amp; Purpose</span>
-          <span style={{ color: '#cbb7a1' }}>———</span>
-          <span style={{ color: '#8b7a6b' }}>○ 3. Review &amp; Submit</span>
+        <div className="pt-stepper" aria-label="Application steps">
+          <span className="pt-step-item pt-step-done">✓ 1. Student Information</span>
+          <span className="pt-step-line" aria-hidden="true" />
+          <span className="pt-step-item pt-step-active">2. Recipient &amp; Purpose</span>
+          <span className="pt-step-line" aria-hidden="true" />
+          <span className="pt-step-item">○ 3. Review &amp; Submit</span>
         </div>
       </header>
 

@@ -37,9 +37,11 @@
 
 /* Floating Top Navbar */
 .pt-header-wrap {
-  position: relative;
-  z-index: 35;
+  position: sticky;
+  top: max(8px, env(safe-area-inset-top, 8px));
+  z-index: 50;
   padding: 16px var(--space-6) 0;
+  pointer-events: none;
 }
 
 .pt-header {
@@ -50,6 +52,7 @@
   border: 1px solid rgba(196, 169, 138, 0.48);
   border-radius: 16px;
   box-shadow: 0 8px 24px rgba(45, 27, 16, 0.08);
+  pointer-events: auto;
 }
 
 .pt-header-inner {
@@ -640,6 +643,38 @@
   color: #23150b;
 }
 
+/* 3-Step Request Stepper */
+.pt-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  flex-wrap: wrap;
+}
+
+.pt-step-item {
+  color: #8b7a6b;
+  white-space: nowrap;
+}
+
+.pt-step-done {
+  color: #6d4120;
+}
+
+.pt-step-active {
+  color: #23150b;
+}
+
+.pt-step-line {
+  width: 28px;
+  height: 1.5px;
+  background-color: #cbb7a1;
+  flex-shrink: 0;
+}
+
 /* Responsive */
 @media (max-width: 980px) {
   .pt-kpi-grid-4 {
@@ -721,6 +756,23 @@
   .pt-serif-title {
     font-size: clamp(22px, 6.2vw, 28px);
     line-height: 1.2;
+  }
+  .pt-stepper {
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .pt-step-line {
+    display: none;
+  }
+  .pt-step-item {
+    padding: 5px 10px;
+    border-radius: 999px;
+    background-color: rgba(255, 252, 247, 0.85);
+    border: 1px solid rgba(196, 169, 138, 0.45);
+  }
+  .pt-step-active {
+    background-color: #f3e4d0;
+    border-color: rgba(124, 74, 36, 0.45);
   }
   .pt-hero-split {
     flex-direction: column;
