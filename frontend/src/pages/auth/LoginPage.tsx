@@ -458,7 +458,7 @@ export const LoginPage: React.FC = () => {
                   {[
                     { label: 'Student', id: 'MAT/2021/0412', cat: 'student' as LoginCategory },
                     { label: 'Registry', id: 'REG/2019/0284', cat: 'staff' as LoginCategory },
-                    { label: 'Dean / HOD', id: 'DEAN/ENG/2016/0041', cat: 'staff' as LoginCategory },
+                    { label: 'HOD / Approver', id: 'DEAN/ENG/2016/0041', cat: 'staff' as LoginCategory },
                     { label: 'Exam Officer', id: 'EXM/2017/0110', cat: 'staff' as LoginCategory },
                     { label: 'Auditor', id: 'AUD/2020/0114', cat: 'staff' as LoginCategory },
                     { label: 'Super Admin', id: 'ADM/2018/0001', cat: 'admin' as LoginCategory },

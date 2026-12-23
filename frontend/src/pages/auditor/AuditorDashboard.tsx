@@ -169,7 +169,7 @@ export const AuditorDashboard: React.FC = () => {
     const map: Record<string, string> = {
       PDF_SIGNED: 'Transcript Issued',
       TRANSCRIPT_ISSUED: 'Transcript Issued',
-      TRANSCRIPT_APPROVED: 'Dean Approval',
+      TRANSCRIPT_APPROVED: 'HOD Approval',
       RESULT_VERIFIED: 'Record Verified',
       VERIFICATION_LOOKUP: 'Verification Query',
       VERIFICATION_PDF_UPLOAD: 'PDF Verification',

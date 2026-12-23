@@ -317,7 +317,7 @@ export const StudentApplicationsHub: React.FC<StudentApplicationsHubProps> = ({
                         <span style={{ color: '#166534', fontWeight: 700 }}>✓ Verified</span>
                         <span>→</span>
                         <span style={{ color: '#92400e', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <Clock size={13} /> Dean Approval / Signing Pending
+                          <Clock size={13} /> HOD / Approver Sign-off Pending
                         </span>
                       </div>
                     </div>

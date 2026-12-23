@@ -100,7 +100,7 @@ export const TrustRegistryPage: React.FC = () => {
                 <div>
                   <h2 className="vpp-how-card-title">For the University</h2>
                   <p className="vpp-how-card-desc">
-                    Every transcript goes through Exam Office, Registry, and Faculty Dean review before it is officially sealed—preventing fake or edited transcripts.
+                    Every transcript goes through Exam Office, Registry, and HOD / Approver review before it is officially sealed—preventing fake or edited transcripts.
                   </p>
                 </div>
               </MotionItem>

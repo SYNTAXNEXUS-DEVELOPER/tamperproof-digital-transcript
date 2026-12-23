@@ -167,15 +167,15 @@ export const HodDashboard: React.FC = () => {
 
   return (
     <PortalShell
-      portalSubtitle="Faculty Approvals"
-      roleTitle="Faculty Dean & Chief Exam Officer"
+      portalSubtitle="Department Approvals"
+      roleTitle="HOD / Authorized Approver"
       tabs={NAV_TABS}
       activeTab={activeTab}
       onTabChange={handleTabChange}
       notificationCount={pendingList.length}
       notifications={[
         {
-          title: `${pendingList.length} Transcript Drafts Awaiting Dean Authorization`,
+          title: `${pendingList.length} Transcript Drafts Awaiting HOD Authorization`,
           body: 'Cross-check against Senate board sheets to authorize PAdES signing.',
           tone: 'amber',
         },
@@ -200,7 +200,7 @@ export const HodDashboard: React.FC = () => {
             <ArrowRight size={14} style={{ color: '#8b572a' }} />
           </div>
           <div className="pt-kpi-value">{pendingList.length}</div>
-          <div className="pt-kpi-sub">Transcripts awaiting Dean sign-off</div>
+          <div className="pt-kpi-sub">Transcripts awaiting HOD / Approver sign-off</div>
           <span className="pt-chip pt-chip-amber">
             <Clock size={11} /> Action Required
           </span>
@@ -325,7 +325,7 @@ export const HodDashboard: React.FC = () => {
                     </div>
 
                     <div style={{ textAlign: 'center', fontSize: 10, fontWeight: 700, letterSpacing: 0.5, color: '#7c6a5a' }}>
-                      DRAFT FOR DEAN AUTHORIZATION • NO DIGITAL SIGNATURE YET APPLIED
+                      DRAFT FOR HOD AUTHORIZATION • NO DIGITAL SIGNATURE YET APPLIED
                     </div>
                   </div>
                 </div>
@@ -449,7 +449,7 @@ export const HodDashboard: React.FC = () => {
                             try {
                               const updated = await revocationService.approveRevocation(
                                 rev.id,
-                                user?.full_name || 'Faculty Dean'
+                                user?.full_name || 'HOD / Approver'
                               );
                                setRevocations((prev) =>
                                  prev.map((r) => (r.id === updated.id ? updated : r))

@@ -177,7 +177,7 @@ export const RegistryDashboard: React.FC = () => {
         const updated = await transcriptService.verifyRecords(req.id);
         setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       }
-      toast.success(`Verified ${incomingList.length} incoming request(s) and routed to Faculty Dean.`);
+      toast.success(`Verified ${incomingList.length} incoming request(s) and routed to HOD / Approver.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Batch verification failed.');
     } finally {
@@ -281,7 +281,7 @@ export const RegistryDashboard: React.FC = () => {
         },
         {
           title: `${readyToSignList.length} Approved Transcripts Ready for Signing`,
-          body: 'Authorized by Faculty Dean and queued for PAdES signature.',
+          body: 'Authorized by HOD / Approver and queued for PAdES signature.',
           tone: 'green',
         },
       ]}
@@ -334,7 +334,7 @@ export const RegistryDashboard: React.FC = () => {
             <MotionItem className="pt-kpi-card">
               <div className="pt-kpi-label"><span>Awaiting Signature</span></div>
               <div className="pt-kpi-value">{readyToSignList.length}</div>
-              <div className="pt-kpi-sub">Approved by Deans, queueing for seal</div>
+              <div className="pt-kpi-sub">Approved by HOD / Approver, queueing for seal</div>
               <span className="pt-chip pt-chip-tan"><Lock size={11} /> Ready for Sign</span>
             </MotionItem>
 
@@ -418,7 +418,7 @@ export const RegistryDashboard: React.FC = () => {
                                 <span style={{ fontWeight: 700, color: '#4b3d32' }}>● Awaiting Record Check</span>
                               )}
                               {(r.status === 'UNDER_REVIEW' || r.status === 'ACADEMIC_VERIFICATION') && (
-                                <span style={{ fontWeight: 700, color: '#166534' }}>● Verified — Awaiting Dean</span>
+                                <span style={{ fontWeight: 700, color: '#166534' }}>● Verified — Awaiting HOD</span>
                               )}
                               {(r.status === 'APPROVED' || r.status === 'GENERATED') && (
                                 <span style={{ fontWeight: 700, color: '#7c4a24' }}>Approved — Queue for Sign</span>
@@ -447,10 +447,10 @@ export const RegistryDashboard: React.FC = () => {
                                     className="pt-btn-cream pt-btn-sm"
                                     disabled={busyId === r.id}
                                     onClick={() =>
-                                      runItemAction(r.id, transcriptService.verifyRecords, 'Routed to Faculty Dean')
+                                      runItemAction(r.id, transcriptService.verifyRecords, 'Routed to HOD / Approver')
                                     }
                                   >
-                                    Route to Dean
+                                    Route to HOD
                                   </button>
                                 )}
                                 {(r.status === 'APPROVED' || r.status === 'GENERATED') && (
@@ -671,7 +671,7 @@ export const RegistryDashboard: React.FC = () => {
                       <td>{rev.student_name}</td>
                       <td>{rev.reason}</td>
                       <td>{rev.initiated_by}</td>
-                      <td>{rev.approved_by || 'Awaiting Dean / Admin'}</td>
+                      <td>{rev.approved_by || 'Awaiting HOD / Admin'}</td>
                       <td>
                         {rev.status === 'REVOKED' ? (
                           <span className="pt-chip pt-chip-red">Revoked</span>
@@ -811,7 +811,7 @@ export const RegistryDashboard: React.FC = () => {
       >
         <form onSubmit={handleRevokeConfirm} className="stack-md">
           <Alert tone="warning">
-            Dual authorization required: Initiating revocation logs your reason and routes the request to a second authorised officer (Faculty Dean or Super Administrator) to finalize revocation.
+            Dual authorization required: Initiating revocation logs your reason and routes the request to a second authorised officer (HOD / Authorized Approver or Super Administrator) to finalize revocation.
           </Alert>
           <InputField
             label="Official Revocation Reason"

@@ -455,9 +455,9 @@ export const StudentDashboard: React.FC = () => {
                           {step3Done ? <Check size={12} /> : <Clock size={12} />}
                         </div>
                         <div>
-                          <div className="sp-step-title">Dean &amp; Faculty Approval</div>
+                          <div className="sp-step-title">HOD / Approver Sign-Off</div>
                           <div className="sp-step-desc">
-                            {step3Done ? 'Approved by Faculty Board' : 'Awaiting Faculty Dean sign-off'}
+                            {step3Done ? 'Approved by HOD / Authorized Approver' : 'Awaiting HOD / Approver sign-off'}
                           </div>
                         </div>
                       </div>
