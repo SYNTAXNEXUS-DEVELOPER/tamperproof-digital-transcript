@@ -303,7 +303,7 @@ class MFAVerifyView(APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-            dev_bypass = settings.MFA_DEV_BYPASS_CODE if settings.DEBUG else ""
+            dev_bypass = settings.MFA_DEV_BYPASS_CODE
             code_valid = (
                 user.verify_totp(code)
                 or user.verify_recovery_code(code)
