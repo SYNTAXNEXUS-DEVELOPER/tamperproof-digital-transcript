@@ -577,12 +577,14 @@
   left: 50%;
   transform: translate(-50%, -50%) rotate(-24deg);
   font-family: var(--font-display);
-  font-size: 28px;
+  font-size: clamp(14px, 4vw, 28px);
   font-weight: 800;
   letter-spacing: 2px;
   color: rgba(109, 65, 32, 0.11);
   pointer-events: none;
   white-space: nowrap;
+  max-width: 92%;
+  text-align: center;
 }
 
 .pt-cert-meta-grid {
@@ -803,7 +805,8 @@
   .pt-cert-meta-grid {
     grid-template-columns: 1fr;
   }
-  .pt-cert-meta-cell {
-    border-right: none;
+  .pt-cert-meta-grid > .pt-cert-meta-cell {
+    grid-column: auto !important;
+    border-right: none !important;
   }
 }
