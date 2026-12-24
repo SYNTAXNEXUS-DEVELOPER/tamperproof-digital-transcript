@@ -117,6 +117,20 @@ export const ExamOfficerDashboard: React.FC = () => {
     }
   };
 
+  const handleVerifyAll = async () => {
+    setBusyId('verify-all');
+    try {
+      const res = await academicsService.verifyAllResults();
+      const refreshed = await academicsService.listResults();
+      setResults(refreshed);
+      toast.success(res.detail || `Verified ${res.verified_count} pending result(s).`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Batch verification failed.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleRecordResult = async (e: React.FormEvent) => {
     e.preventDefault();
     const numScore = Number(scoreInput);
@@ -269,10 +283,23 @@ export const ExamOfficerDashboard: React.FC = () => {
         <div className="pt-panel pt-panel-wave stack-md">
           <div className="row-between">
             <h2 className="headline-sm">Result Management &amp; Verification Queue</h2>
-            <button type="button" className="pt-btn-bronze pt-btn-sm" onClick={() => setResultModalOpen(true)}>
-              <Plus size={14} />
-              <span>Record Student Result</span>
-            </button>
+            <div className="row-center" style={{ gap: 8, flexWrap: 'wrap' }}>
+              {pendingResults.length > 0 && (
+                <button
+                  type="button"
+                  className="pt-btn-cream pt-btn-sm"
+                  disabled={busyId === 'verify-all'}
+                  onClick={handleVerifyAll}
+                >
+                  <Check size={14} />
+                  <span>{busyId === 'verify-all' ? 'Verifying…' : `Verify All Pending (${pendingResults.length})`}</span>
+                </button>
+              )}
+              <button type="button" className="pt-btn-bronze pt-btn-sm" onClick={() => setResultModalOpen(true)}>
+                <Plus size={14} />
+                <span>Record Student Result</span>
+              </button>
+            </div>
           </div>
           <div className="pt-table-wrap">
             <table className="pt-table">

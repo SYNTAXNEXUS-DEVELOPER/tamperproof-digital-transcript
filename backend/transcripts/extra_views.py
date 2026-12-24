@@ -76,6 +76,27 @@ class TranscriptVerifyRecordsView(APIView):
                 {"detail": f"Cannot verify records for a transcript in '{trx.status}' state."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if not trx.student.results.filter(approved=True).exists():
+            pending_count = trx.student.results.filter(approved=False).count()
+            if pending_count > 0:
+                return Response(
+                    {
+                        "detail": (
+                            f"Cannot verify transcript records: student has {pending_count} unverified course "
+                            "result(s). Exam Officer must verify them in Exam Operations first."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            return Response(
+                {
+                    "detail": (
+                        "Cannot verify transcript records: student has no recorded course results yet. "
+                        "Exam Officer must record and verify at least one result first."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         trx.status = TranscriptStatus.ACADEMIC_VERIFICATION
         trx.save(update_fields=["status", "updated_at"])
         mark_notifications_read_for_ref(request.user, Notification.Category.TRANSCRIPT, trx.reference_code)

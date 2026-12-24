@@ -393,6 +393,22 @@ export const academicsService = {
     return apiRequest<StudentResult>(`/results/${resultId}/verify/`, { method: 'POST' });
   },
 
+  async verifyAllResults(): Promise<{ verified_count: number; detail: string }> {
+    if (USE_MOCK_API) {
+      await delay();
+      let count = 0;
+      for (const r of MOCK_RESULTS) {
+        if (!r.approved) {
+          r.approved = true;
+          r.verified_at = new Date().toISOString();
+          count++;
+        }
+      }
+      return { verified_count: count, detail: `Verified ${count} pending result(s).` };
+    }
+    return apiRequest<{ verified_count: number; detail: string }>('/results/verify-all/', { method: 'POST' });
+  },
+
   async editResult(resultId: string, payload: { score?: number; is_carryover?: boolean }): Promise<StudentResult> {
     return apiRequest<StudentResult>(`/results/${resultId}/edit/`, { method: 'PATCH', body: payload });
   },

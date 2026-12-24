@@ -38,6 +38,8 @@ class TranscriptRequestSerializer(serializers.ModelSerializer):
     cgpa = serializers.SerializerMethodField()
     gpa_scale = serializers.SerializerMethodField()
     award_class = serializers.SerializerMethodField()
+    approved_results_count = serializers.SerializerMethodField()
+    pending_results_count = serializers.SerializerMethodField()
 
     class Meta:
         model = TranscriptRequest
@@ -72,6 +74,8 @@ class TranscriptRequestSerializer(serializers.ModelSerializer):
             "cgpa",
             "gpa_scale",
             "award_class",
+            "approved_results_count",
+            "pending_results_count",
         ]
 
     def get_verification_id(self, obj: TranscriptRequest):
@@ -107,6 +111,12 @@ class TranscriptRequestSerializer(serializers.ModelSerializer):
         if obj.gpa_scale_snapshot is not None:
             return obj.gpa_scale_snapshot
         return obj.student.gpa_scale
+
+    def get_approved_results_count(self, obj: TranscriptRequest) -> int:
+        return obj.student.results.filter(approved=True).count()
+
+    def get_pending_results_count(self, obj: TranscriptRequest) -> int:
+        return obj.student.results.filter(approved=False).count()
 
 
 class CreateTranscriptRequestSerializer(serializers.Serializer):

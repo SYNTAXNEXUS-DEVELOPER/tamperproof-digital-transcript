@@ -263,6 +263,11 @@ export const HodDashboard: React.FC = () => {
                     <div className="body-sm">
                       {activeDraft.programme} • {activeStudent?.faculty || 'Faculty of Engineering & Technology'}
                     </div>
+                    {activeDraft.approved_results_count === 0 && (
+                      <div style={{ marginTop: 6, fontSize: 12, fontWeight: 700, color: '#b45309' }}>
+                        ⚠ Exam Officer has not verified any course results for this student yet ({activeDraft.pending_results_count ?? 0} pending). Signing will require verified results.
+                      </div>
+                    )}
                   </div>
 
                   <div className="pt-cert-frame" style={{ backgroundColor: '#faf4ea' }}>

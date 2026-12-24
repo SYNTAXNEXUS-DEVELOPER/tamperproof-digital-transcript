@@ -552,3 +552,49 @@ class VerifyResultView(APIView):
             target_ref=result.course.course_code,
         )
         return Response(StudentResultSerializer(result).data)
+
+
+class VerifyAllPendingResultsView(APIView):
+    """POST /api/v1/results/verify-all/ — Exam Officer verifies all pending unapproved results."""
+
+    permission_classes = [IsExamOfficerOrAdmin]
+
+    @transaction.atomic
+    def post(self, request):
+        queryset = StudentResult.objects.filter(approved=False).select_related(
+            "student__user", "course", "semester__session"
+        )
+        if request.user.role == UserRole.EXAM_OFFICER and request.user.department:
+            queryset = queryset.filter(student__department__iexact=request.user.department)
+
+        pending = list(queryset)
+        if not pending:
+            return Response({"verified_count": 0, "detail": "No pending results to verify."})
+
+        now = timezone.now()
+        notified_users = set()
+        for r in pending:
+            r.approved = True
+            r.verified_by = request.user
+            r.verified_at = now
+            r.save(update_fields=["approved", "verified_by", "verified_at", "updated_at"])
+            if r.student.user_id not in notified_users:
+                notified_users.add(r.student.user_id)
+                create_notification(
+                    recipient=r.student.user,
+                    title="Course Results Verified",
+                    message="Your academic course results have been verified by the Examination Office.",
+                    category=Notification.Category.RESULT,
+                    tone=Notification.Tone.SUCCESS,
+                    target_url="/student?tab=records",
+                )
+
+        log_audit_event(
+            event_type=AuditEventType.RESULT_VERIFIED,
+            actor=request.user,
+            target_ref="BATCH_RESULTS",
+            outcome=AuditOutcome.SUCCESS,
+            request=request,
+            details=f"Batch verified {len(pending)} pending course result(s).",
+        )
+        return Response({"verified_count": len(pending), "detail": f"Verified {len(pending)} pending result(s)."})

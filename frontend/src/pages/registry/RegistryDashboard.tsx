@@ -424,14 +424,24 @@ export const RegistryDashboard: React.FC = () => {
                               {r.status === 'SUBMITTED' && (
                                 <span style={{ fontWeight: 700, color: '#4b3d32' }}>● Awaiting Record Check</span>
                               )}
-                              {(r.status === 'UNDER_REVIEW' || r.status === 'ACADEMIC_VERIFICATION') && (
+                              {r.status === 'UNDER_REVIEW' && (
+                                <span style={{ fontWeight: 700, color: '#92400e' }}>● Under Registry Review</span>
+                              )}
+                              {r.status === 'ACADEMIC_VERIFICATION' && (
                                 <span style={{ fontWeight: 700, color: '#166534' }}>● Verified — Awaiting HOD</span>
                               )}
                               {(r.status === 'APPROVED' || r.status === 'GENERATED') && (
-                                <span style={{ fontWeight: 700, color: '#7c4a24' }}>Approved — Queue for Sign</span>
+                                <span style={{ fontWeight: 700, color: '#7c4a24' }}>Approved — Ready to Sign</span>
                               )}
                               {r.status === 'REJECTED' && (
                                 <span style={{ fontWeight: 700, color: '#991b1b' }}>⚠ Discrepancy — Flagged</span>
+                              )}
+                              {r.approved_results_count === 0 && (
+                                <div style={{ fontSize: 11, color: '#b45309', marginTop: 2, fontWeight: 600 }}>
+                                  ⚠ {(r.pending_results_count ?? 0) > 0
+                                    ? `${r.pending_results_count} result(s) awaiting Exam Officer verification`
+                                    : 'No verified course results (Exam Officer)'}
+                                </div>
                               )}
                             </td>
                             <td>
@@ -469,7 +479,7 @@ export const RegistryDashboard: React.FC = () => {
                                       runItemAction(r.id, transcriptService.signAndIssue, 'Signed & issued')
                                     }
                                   >
-                                    Queue Sign
+                                    Sign &amp; Issue
                                   </button>
                                 )}
                                 {r.status === 'REJECTED' && (

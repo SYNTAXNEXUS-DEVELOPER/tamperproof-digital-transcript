@@ -372,14 +372,14 @@ class TranscriptSignAndIssueView(APIView):
             )
 
         if not transcript.student.results.filter(approved=True).exists():
-            return Response(
-                {
-                    "detail": (
-                        "Cannot sign transcript: student has no verified/approved academic results."
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST,
+            pending_count = transcript.student.results.filter(approved=False).count()
+            detail = (
+                f"Cannot sign transcript: student has {pending_count} unverified course result(s). "
+                "Exam Officer must verify them in Exam Operations first."
+                if pending_count > 0
+                else "Cannot sign transcript: student has no verified/approved academic results."
             )
+            return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
 
         metrics = transcript.student.compute_academic_metrics()
         artefact = generate_and_sign_transcript(transcript)

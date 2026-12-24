@@ -164,6 +164,8 @@ export interface TranscriptRequest {
   cgpa?: number;
   gpa_scale?: number;
   award_class?: string;
+  approved_results_count?: number;
+  pending_results_count?: number;
 }
 
 export interface VerificationResult {

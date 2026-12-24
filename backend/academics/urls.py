@@ -16,6 +16,7 @@ from academics.views import (
     StudentResultByStudentView,
     StudentResultListView,
     StudentResultUpdateView,
+    VerifyAllPendingResultsView,
     VerifyResultView,
 )
 from transcripts.extra_views import (
@@ -45,6 +46,7 @@ academics_urlpatterns = [
 
 results_urlpatterns = [
     path("", StudentResultListView.as_view(), name="result-list"),
+    path("verify-all/", VerifyAllPendingResultsView.as_view(), name="result-verify-all"),
     path("<uuid:result_id>/edit/", StudentResultUpdateView.as_view(), name="result-edit"),
     path("<uuid:result_id>/verify/", VerifyResultView.as_view(), name="result-verify"),
     path("<uuid:student_id>/", StudentResultByStudentView.as_view(), name="result-by-student"),
