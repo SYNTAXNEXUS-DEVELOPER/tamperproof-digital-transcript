@@ -1,6 +1,7 @@
 """Comprehensive unit, integration, security, and end-to-end tests for all audited workflows."""
 
 from django.core import mail
+from django.core.cache import cache
 from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -16,6 +17,7 @@ from transcript_engine.qr_verification import generate_qr_png_bytes
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
 class ComprehensiveAuditE2ETests(APITestCase):
     def setUp(self):
+        cache.clear()
         self.admin = User.objects.create_superuser(
             email="admin@university.edu.ng",
             password="AdminPassword#2026",

@@ -5,6 +5,7 @@ import uuid
 
 from django.conf import settings
 from django.core.files.base import ContentFile
+from django.db.models import Q
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -664,12 +665,12 @@ class VerifyByIdView(APIView):
     throttle_scope = "verify"
 
     def get(self, request, verification_id):
-        raw_id = (verification_id or "").strip()
+        raw_id = (verification_id or "").strip().lstrip("#")
         transcript = None
         if raw_id:
             transcript = (
                 TranscriptRequest.objects.select_related("student__user")
-                .filter(verification_id__iexact=raw_id)
+                .filter(Q(verification_id__iexact=raw_id) | Q(reference_code__iexact=raw_id))
                 .first()
             )
 
@@ -761,6 +762,7 @@ class VerifyByIdView(APIView):
             return Response(
                 {
                     "status": "PENDING",
+                    "transcript_ref": transcript.reference_code,
                     "verification_id": str(transcript.verification_id),
                     "message": "A record exists but has not completed official issuance.",
                 },
@@ -826,7 +828,7 @@ class VerifyDocumentUploadView(APIView):
         serializer.is_valid(raise_exception=True)
 
         uploaded = serializer.validated_data["file"]
-        raw_verification_id = (serializer.validated_data.get("verification_id") or "").strip()
+        raw_verification_id = (serializer.validated_data.get("verification_id") or "").strip().lstrip("#")
 
         if uploaded.size > settings.MAX_UPLOAD_PDF_BYTES:
             return Response(
@@ -870,12 +872,15 @@ class VerifyDocumentUploadView(APIView):
                 status=status.HTTP_200_OK,
             )
 
-        # Resolve transcript record by verification_id (if provided) or by SHA-256 fingerprint
+        # Resolve transcript record by verification_id / reference_code (if provided) or by SHA-256 fingerprint
         transcript = None
         if raw_verification_id:
             transcript = (
                 TranscriptRequest.objects.select_related("student__user")
-                .filter(verification_id__iexact=raw_verification_id)
+                .filter(
+                    Q(verification_id__iexact=raw_verification_id)
+                    | Q(reference_code__iexact=raw_verification_id)
+                )
                 .first()
             )
 

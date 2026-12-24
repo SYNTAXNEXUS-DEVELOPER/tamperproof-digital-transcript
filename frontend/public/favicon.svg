@@ -1,22 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
   <defs>
     <linearGradient id="vt-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#00152f" />
-      <stop offset="55%" stop-color="#0d2b52" />
-      <stop offset="100%" stop-color="#006a63" />
+      <stop offset="0%" stop-color="#f6ede0" />
+      <stop offset="55%" stop-color="#d7b17c" />
+      <stop offset="100%" stop-color="#8b572a" />
     </linearGradient>
   </defs>
   <rect width="64" height="64" rx="16" fill="url(#vt-bg)" />
   <path
     d="M32 11L15 17.8V30.4C15 41.5 22.2 51.5 32 54.5C41.8 51.5 49 41.5 49 30.4V17.8L32 11Z"
-    fill="rgba(255, 255, 255, 0.1)"
-    stroke="#5eead4"
+    fill="#3b210e"
+    stroke="#fffaf2"
     stroke-width="2.75"
     stroke-linejoin="round"
   />
   <path
     d="M24.5 32.5L29.5 37.5L40 26"
-    stroke="#ffffff"
+    stroke="#e8c796"
     stroke-width="3.5"
     stroke-linecap="round"
     stroke-linejoin="round"

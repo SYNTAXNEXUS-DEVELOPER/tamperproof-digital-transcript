@@ -4,8 +4,8 @@
   "description": "Tamper-evident digital academic transcript issuance, PAdES cryptographic signing, and instant public QR verification.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#00152f",
-  "theme_color": "#00152f",
+  "background_color": "#faf6f0",
+  "theme_color": "#5e3719",
   "icons": [
     {
       "src": "/favicon.svg",
