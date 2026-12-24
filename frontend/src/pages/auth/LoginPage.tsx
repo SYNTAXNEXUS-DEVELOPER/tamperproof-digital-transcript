@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Eye,
@@ -38,7 +38,62 @@ export const LoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState('');
+  const [useRecoveryMode, setUseRecoveryMode] = useState(false);
+  const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (mfaToken && !useRecoveryMode) {
+      const timer = window.setTimeout(() => otpRefs.current[0]?.focus(), 80);
+      return () => window.clearTimeout(timer);
+    }
+  }, [mfaToken, useRecoveryMode]);
+
+  const otpDigits = Array.from({ length: 6 }, (_, i) => mfaCode[i] || '');
+
+  const handleOtpChange = (idx: number, raw: string) => {
+    const cleaned = raw.replace(/\D/g, '');
+    if (!cleaned) {
+      const next = [...otpDigits];
+      next[idx] = '';
+      setMfaCode(next.join(''));
+      return;
+    }
+    if (cleaned.length > 1) {
+      const merged = cleaned.slice(0, 6);
+      setMfaCode(merged);
+      const focusIdx = Math.min(merged.length, 5);
+      otpRefs.current[focusIdx]?.focus();
+      return;
+    }
+    const next = [...otpDigits];
+    next[idx] = cleaned;
+    setMfaCode(next.join(''));
+    if (idx < 5) {
+      otpRefs.current[idx + 1]?.focus();
+    }
+  };
+
+  const handleOtpKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Backspace' && !otpDigits[idx] && idx > 0) {
+      const next = [...otpDigits];
+      next[idx - 1] = '';
+      setMfaCode(next.join(''));
+      otpRefs.current[idx - 1]?.focus();
+    } else if (e.key === 'ArrowLeft' && idx > 0) {
+      otpRefs.current[idx - 1]?.focus();
+    } else if (e.key === 'ArrowRight' && idx < 5) {
+      otpRefs.current[idx + 1]?.focus();
+    }
+  };
+
+  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (!pasted) return;
+    e.preventDefault();
+    setMfaCode(pasted);
+    otpRefs.current[Math.min(pasted.length, 5)]?.focus();
+  };
   const [error, setError] = useState<string | null>(null);
   const [activateOpen, setActivateOpen] = useState(false);
 
@@ -381,17 +436,97 @@ export const LoginPage: React.FC = () => {
                   transition={{ duration: 0.34, ease: ease.out }}
                 >
                   <p className="body-sm" style={{ textAlign: 'center', color: '#4b3f36' }}>
-                    Enter the 6-digit code from your authenticator app or a recovery code to complete sign-in.
+                    {useRecoveryMode
+                      ? 'Enter one of your 9-character backup recovery codes (XXXX-XXXX) to sign in.'
+                      : 'Enter the 6-digit verification code from your authenticator app.'}
                   </p>
-                  <InputField
-                    label="6-Digit Code or Recovery Code"
-                    mono
-                    required
-                    maxLength={16}
-                    placeholder="123456 or XXXX-XXXX"
-                    value={mfaCode}
-                    onChange={(e) => setMfaCode(e.target.value)}
-                  />
+
+                  <AnimatePresence mode="wait" initial={false}>
+                    {!useRecoveryMode ? (
+                      <motion.div
+                        key="otp-boxes"
+                        className="mx-otp-grid"
+                        role="group"
+                        aria-label="6-digit authentication code"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={error ? { opacity: 1, y: 0, x: [0, -6, 6, -4, 4, 0] } : { opacity: 1, y: 0, x: 0 }}
+                        exit={{ opacity: 0, y: -8 }}
+                        transition={{ duration: 0.28, ease: ease.out }}
+                      >
+                        {otpDigits.map((digit, idx) => (
+                          <motion.div
+                            key={idx}
+                            className="mx-otp-cell"
+                            initial={{ opacity: 0, scale: 0.85, y: 10 }}
+                            animate={{ opacity: 1, scale: digit ? [1, 1.08, 1] : 1, y: 0 }}
+                            transition={{
+                              delay: idx * 0.04,
+                              duration: 0.25,
+                              ease: ease.out,
+                            }}
+                          >
+                            <input
+                              ref={(el) => {
+                                otpRefs.current[idx] = el;
+                              }}
+                              type="text"
+                              inputMode="numeric"
+                              autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                              maxLength={6}
+                              aria-label={`Verification digit ${idx + 1}`}
+                              className={`mx-otp-input ${digit ? 'mx-otp-input-filled' : ''}`}
+                              value={digit}
+                              onChange={(e) => handleOtpChange(idx, e.target.value)}
+                              onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                              onPaste={handleOtpPaste}
+                            />
+                          </motion.div>
+                        ))}
+                      </motion.div>
+                    ) : (
+                      <motion.div
+                        key="recovery-box"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -8 }}
+                        transition={{ duration: 0.24, ease: ease.out }}
+                      >
+                        <InputField
+                          label="Backup Recovery Code"
+                          mono
+                          required
+                          maxLength={16}
+                          placeholder="XXXX-XXXX"
+                          value={mfaCode}
+                          onChange={(e) => setMfaCode(e.target.value)}
+                        />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  <div style={{ textAlign: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUseRecoveryMode((prev) => !prev);
+                        setMfaCode('');
+                        setError(null);
+                      }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: '#7c4a24',
+                        textDecoration: 'underline',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {useRecoveryMode ? 'Use 6-digit authenticator code instead' : 'Use a backup recovery code instead'}
+                    </button>
+                  </div>
+
                   <div className="row-between">
                     <button
                       type="button"
@@ -399,12 +534,17 @@ export const LoginPage: React.FC = () => {
                       onClick={() => {
                         setMfaToken(null);
                         setMfaCode('');
+                        setUseRecoveryMode(false);
                         setError(null);
                       }}
                     >
                       Back
                     </button>
-                    <button type="submit" className="pt-btn-bronze" disabled={loading}>
+                    <button
+                      type="submit"
+                      className="pt-btn-bronze"
+                      disabled={loading || (!useRecoveryMode && mfaCode.length < 6) || (useRecoveryMode && !mfaCode.trim())}
+                    >
                       {loading ? (
                         <Loader2 size={14} className="mx-spinner" aria-hidden="true" />
                       ) : (
