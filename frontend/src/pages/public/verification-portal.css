@@ -319,7 +319,7 @@
   z-index: 2;
   max-width: 980px;
   margin: 0 auto;
-  padding: 108px var(--space-6) 64px;
+  padding: 120px var(--space-6) 64px;
 }
 
 .vpp-header {
@@ -855,19 +855,16 @@
 }
 
 .vrv-main-card {
-  max-width: 880px;
+  max-width: 900px;
   margin: 0 auto;
-  background-color: #fffdfa;
-  background-image: url('/images/verify-card-bg.jpg');
-  background-size: cover;
-  background-position: left bottom;
-  border: 1px solid #e5d5c3;
-  border-radius: 20px;
-  box-shadow: 0 18px 42px rgba(61, 36, 18, 0.1), 0 4px 12px rgba(61, 36, 18, 0.05);
-  padding: 26px 30px;
+  background-color: #ffffff;
+  border: 1.5px solid #d5c3ae;
+  border-radius: 14px;
+  box-shadow: 0 16px 38px rgba(45, 27, 16, 0.08);
+  padding: 26px 28px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
 }
 
 .vrv-banner-valid {
@@ -876,12 +873,13 @@
   justify-content: space-between;
   gap: 12px;
   padding: 13px 18px;
-  border-radius: 12px;
-  background-color: #e8f7ee;
-  border: 1px solid #a8dfc0;
+  border-radius: 10px;
+  background-color: #eef9f2;
+  border: 1px solid #9fd8b7;
+  border-left: 4px solid #15803d;
   color: #14532d;
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14.5px;
 }
 
 .vrv-banner-invalid {
@@ -890,59 +888,93 @@
   justify-content: space-between;
   gap: 12px;
   padding: 13px 18px;
-  border-radius: 12px;
-  background-color: #fbeaea;
-  border: 1px solid #e2a4a4;
+  border-radius: 10px;
+  background-color: #fdf1f1;
+  border: 1px solid #e4adad;
+  border-left: 4px solid #b91c1c;
   color: #881b1b;
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14.5px;
 }
 
 .vrv-split {
   display: grid;
-  grid-template-columns: 1.12fr 0.88fr;
-  gap: 32px;
+  grid-template-columns: 1.18fr 0.82fr;
+  gap: 28px;
   align-items: start;
 }
 
 .vrv-left-col {
   padding-right: 24px;
-  border-right: 1px solid #eadfce;
+  border-right: 1px solid #e5d7c6;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .vrv-section-heading {
-  font-family: var(--font-display);
-  font-size: 17px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 16px;
   font-weight: 700;
   color: #2c1a0e;
+  letter-spacing: 0.01em;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid #2c1a0e;
   margin-bottom: 4px;
 }
 
-.vrv-field-row {
-  padding-bottom: 10px;
-  border-bottom: 1px solid #efe6da;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.vrv-ledger {
+  border: 1px solid #ded0bf;
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: #ffffff;
 }
 
-.vrv-field-row:last-of-type {
+.vrv-field-row {
+  padding: 10px 14px;
+  border-bottom: 1px solid #eee4d7;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.vrv-field-row:nth-child(even) {
+  background-color: #fcf9f5;
+}
+
+.vrv-field-row:last-child {
   border-bottom: none;
 }
 
 .vrv-field-label {
-  font-size: 12px;
-  color: #77685b;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #6b5849;
+  flex-shrink: 0;
 }
 
 .vrv-field-value {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   color: #23150b;
   word-break: break-word;
+  text-align: right;
+}
+
+.vrv-seal-panel {
+  border: 1px solid #ded0bf;
+  border-radius: 10px;
+  background-color: #faf6f0;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
 }
 
 .vrv-status-badge-red {

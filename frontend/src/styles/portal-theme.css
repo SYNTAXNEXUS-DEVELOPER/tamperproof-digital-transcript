@@ -528,8 +528,10 @@
   cursor: pointer;
 }
 
-.pt-btn-red-outline:hover {
-  background-color: #fdecec;
+.pt-btn-red-outline:hover:not(:disabled) {
+  background-color: #991b1b;
+  border-color: #7f1d1d;
+  color: #ffffff;
 }
 
 .pt-btn-sm {

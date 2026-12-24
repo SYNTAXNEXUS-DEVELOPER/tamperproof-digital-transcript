@@ -1,24 +1,25 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { jsPDF } from 'jspdf';
 import {
   AlertTriangle,
   ArrowLeft,
   Award,
   CheckCircle2,
   Clock,
+  Download,
   FileUp,
   Flag,
   HelpCircle,
   Link2,
   Lock,
   Mail,
-  QrCode,
   ShieldAlert,
   XCircle,
 } from 'lucide-react';
 import { AlertShieldIcon, ShieldSealIcon } from '../../motion';
-import { triggerBlobDownload } from '../../api/client';
 import { TranscriptQRCode } from '../../components/TranscriptQRCode';
+import { PORTAL_CONFIG } from '../../config/portal';
 import { Alert, Button, InputField, Modal } from '../../components/ui';
 import { useToast } from '../../context/ToastContext';
 import type { VerificationResult } from '../../types';
@@ -62,33 +63,130 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
   };
 
   const handleDownloadReport = () => {
-    const reportLines = [
-      'UNIVERSITY DIGITAL TRANSCRIPT VERIFICATION CERTIFICATE',
-      '======================================================',
-      `Checked At: ${new Date().toUTCString()}`,
-      `Verification Mode: ${result.verification_mode || 'QR_LOOKUP'}`,
-      `Outcome: ${result.status}`,
-      `Verification ID: ${result.verification_id || 'N/A'}`,
-      `Document ID: ${result.transcript_ref || 'N/A'}`,
-      `Reported File: ${result.reported_filename || 'Registry Identifier Lookup'}`,
-      `PAdES Signature Check: ${
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const pageW = doc.internal.pageSize.getWidth();
+    const margin = 16;
+    const contentW = pageW - margin * 2;
+    let y = 18;
+
+    // Header
+    doc.setFont('times', 'bold');
+    doc.setFontSize(15);
+    doc.setTextColor(44, 26, 14);
+    doc.text(PORTAL_CONFIG.institutionName.toUpperCase(), margin, y);
+    y += 6;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(109, 65, 32);
+    doc.text('OFFICE OF THE REGISTRAR • TRANSCRIPT VERIFICATION CERTIFICATE', margin, y);
+    y += 4;
+
+    doc.setDrawColor(44, 26, 14);
+    doc.setLineWidth(0.7);
+    doc.line(margin, y, pageW - margin, y);
+    y += 1.5;
+    doc.setDrawColor(180, 154, 122);
+    doc.setLineWidth(0.3);
+    doc.line(margin, y, pageW - margin, y);
+    y += 8;
+
+    // Outcome Banner
+    const isOk = result.status === 'VALID';
+    const isWarn = result.status === 'PENDING' || result.status === 'NOT_FOUND';
+    const bannerFill: [number, number, number] = isOk ? [232, 247, 238] : isWarn ? [251, 240, 219] : [253, 241, 241];
+    const bannerText: [number, number, number] = isOk ? [20, 83, 45] : isWarn ? [146, 64, 14] : [153, 27, 27];
+    doc.setFillColor(...bannerFill);
+    doc.setDrawColor(...bannerText);
+    doc.setLineWidth(0.4);
+    doc.rect(margin, y, contentW, 14, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(...bannerText);
+    doc.text(`VERIFICATION OUTCOME: ${result.status}`, margin + 4, y + 6.2);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.text(`Checked At (UTC): ${new Date().toUTCString()}`, margin + 4, y + 11.2);
+    y += 20;
+
+    // Structured Particulars Table
+    const rows: [string, string][] = [
+      ['Student Name', result.student_name || 'Unverified / Unknown'],
+      ['Matriculation Number', result.matric_number || 'Unverified'],
+      ['Programme', result.programme || 'Unverified'],
+      ['Faculty / Department', [result.faculty, result.department].filter(Boolean).join(' • ') || 'Academic Registry'],
+      ['Document ID', result.transcript_ref || 'Unmatched'],
+      ['Verification ID', result.verification_id || 'N/A'],
+      ['Verification Mode', result.verification_mode || 'QR_LOOKUP'],
+      ['Submitted Source', result.reported_filename || 'Registry Identifier Lookup'],
+      [
+        'PAdES Signature Check',
         result.signature_valid === undefined
-          ? 'NOT SUPPLIED (QR/ID Lookup Only)'
+          ? 'Not Supplied (QR/ID Lookup Only)'
           : result.signature_valid
-            ? 'VALID'
-            : 'FAILED / INVALID'
-      }`,
-      `SHA-256 Integrity: ${
+            ? 'VALID — Institutional X.509 Certificate Verified'
+            : 'FAILED / INVALID',
+      ],
+      [
+        'SHA-256 Integrity',
         result.document_hash_match === undefined
-          ? 'NOT SUPPLIED (Upload PDF to verify document bytes)'
+          ? 'Not Supplied (Upload PDF to verify document bytes)'
           : result.document_hash_match
-            ? 'MATCHED'
-            : 'MISMATCH'
-      }`,
-      `Summary: ${result.message}`,
-    ].join('\n');
-    const blob = new Blob([reportLines], { type: 'text/plain;charset=utf-8' });
-    triggerBlobDownload(blob, `Verification_Report_${result.transcript_ref || result.status}.txt`);
+            ? 'MATCHED — Document Untampered'
+            : 'MISMATCH — Content Altered',
+      ],
+    ];
+    if (result.status === 'REVOKED') {
+      rows.push(['Revocation Reason', result.revocation_reason || 'Withdrawn by Academic Registry']);
+      rows.push(['Revoked Date', formatTimestamp(result.revoked_at)]);
+    }
+
+    doc.setFontSize(9.5);
+    for (let i = 0; i < rows.length; i++) {
+      const [label, val] = rows[i];
+      if (i % 2 === 0) {
+        doc.setFillColor(250, 246, 240);
+        doc.rect(margin, y, contentW, 8.5, 'F');
+      }
+      doc.setDrawColor(222, 208, 191);
+      doc.setLineWidth(0.2);
+      doc.rect(margin, y, contentW, 8.5, 'S');
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(92, 70, 54);
+      doc.text(label, margin + 3, y + 5.7);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(35, 21, 11);
+      const clipped = doc.splitTextToSize(val, contentW - 58)[0] || val;
+      doc.text(clipped, margin + 54, y + 5.7);
+      y += 8.5;
+    }
+
+    y += 7;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(44, 26, 14);
+    doc.text('Registry Statement', margin, y);
+    y += 5;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(70, 59, 51);
+    const wrappedSummary = doc.splitTextToSize(result.message || '', contentW);
+    doc.text(wrappedSummary, margin, y);
+    y += wrappedSummary.length * 4.5 + 8;
+
+    doc.setDrawColor(200, 184, 164);
+    doc.line(margin, y, pageW - margin, y);
+    y += 5;
+    doc.setFontSize(8);
+    doc.setTextColor(119, 104, 91);
+    doc.text(
+      `Generated by ${PORTAL_CONFIG.institutionName} Verification Portal • ${window.location.origin}/verify`,
+      margin,
+      y
+    );
+
+    doc.save(`Verification_Report_${result.transcript_ref || result.status}.pdf`);
+    toast.success('Verification report downloaded as PDF.');
   };
 
   // OUTCOME 4: NEUTRAL NOT_FOUND (Guide Section 9, Page 13)
@@ -251,43 +349,45 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
             <div className="vrv-left-col">
               <h2 className="vrv-section-heading">Verified Identity &amp; Award Summary</h2>
 
-              <div className="vrv-field-row">
-                <span className="vrv-field-label">Student Full Name</span>
-                <span className="vrv-field-value">{result.student_name || '—'}</span>
-              </div>
-              <div className="vrv-field-row">
-                <span className="vrv-field-label">Matriculation Number</span>
-                <span className="vrv-field-value mono">{result.matric_number || '—'}</span>
-              </div>
-              <div className="vrv-field-row">
-                <span className="vrv-field-label">Degree &amp; Program</span>
-                <span className="vrv-field-value">{result.programme || '—'}</span>
-              </div>
-              <div className="vrv-field-row">
-                <span className="vrv-field-label">Faculty / Department</span>
-                <span className="vrv-field-value">
-                  {[result.faculty, result.department].filter(Boolean).join(' • ') || 'Academic Registry'}
-                </span>
-              </div>
-              <div className="vrv-field-row">
-                <span className="vrv-field-label">Award Status</span>
-                <span className="vrv-field-value">{result.award_class || 'Good Academic Standing'}</span>
-              </div>
-              <div className="vrv-field-row">
-                <span className="vrv-field-label">Date of Graduation</span>
-                <span className="vrv-field-value">{formatDate(result.graduation_date || result.issued_at)}</span>
-              </div>
-              <div className="vrv-field-row">
-                <span className="vrv-field-label">Issue Date</span>
-                <span className="vrv-field-value">{formatDate(result.issued_at)}</span>
-              </div>
-              <div className="vrv-field-row">
-                <span className="vrv-field-label">Transcript ID</span>
-                <span className="vrv-field-value mono">{result.transcript_ref || '—'}</span>
-              </div>
-              <div className="vrv-field-row">
-                <span className="vrv-field-label">Verification ID</span>
-                <span className="vrv-field-value mono-sm">{result.verification_id || '—'}</span>
+              <div className="vrv-ledger">
+                <div className="vrv-field-row">
+                  <span className="vrv-field-label">Student Full Name</span>
+                  <span className="vrv-field-value">{result.student_name || '—'}</span>
+                </div>
+                <div className="vrv-field-row">
+                  <span className="vrv-field-label">Matriculation Number</span>
+                  <span className="vrv-field-value mono">{result.matric_number || '—'}</span>
+                </div>
+                <div className="vrv-field-row">
+                  <span className="vrv-field-label">Degree &amp; Program</span>
+                  <span className="vrv-field-value">{result.programme || '—'}</span>
+                </div>
+                <div className="vrv-field-row">
+                  <span className="vrv-field-label">Faculty / Department</span>
+                  <span className="vrv-field-value">
+                    {[result.faculty, result.department].filter(Boolean).join(' • ') || 'Academic Registry'}
+                  </span>
+                </div>
+                <div className="vrv-field-row">
+                  <span className="vrv-field-label">Award Status</span>
+                  <span className="vrv-field-value">{result.award_class || 'Good Academic Standing'}</span>
+                </div>
+                <div className="vrv-field-row">
+                  <span className="vrv-field-label">Date of Graduation</span>
+                  <span className="vrv-field-value">{formatDate(result.graduation_date || result.issued_at)}</span>
+                </div>
+                <div className="vrv-field-row">
+                  <span className="vrv-field-label">Issue Date</span>
+                  <span className="vrv-field-value">{formatDate(result.issued_at)}</span>
+                </div>
+                <div className="vrv-field-row">
+                  <span className="vrv-field-label">Transcript ID</span>
+                  <span className="vrv-field-value mono">{result.transcript_ref || '—'}</span>
+                </div>
+                <div className="vrv-field-row">
+                  <span className="vrv-field-label">Verification ID</span>
+                  <span className="vrv-field-value mono-sm">{result.verification_id || '—'}</span>
+                </div>
               </div>
 
               <div className="vrv-snapshot-note">
@@ -296,29 +396,25 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
               </div>
             </div>
 
-            {/* Right Column: Stamp + Cryptographic Checks + Actions */}
+            {/* Right Column: Official Seal + Cryptographic Checks + Actions */}
             <div className="vrv-right-col">
-              <div className="vrv-doc-illustration-wrap" aria-hidden="true">
-                <div className="vrv-mini-doc">
-                  <div className="vrv-mini-doc-header">ACADEMIC TRANSCRIPT</div>
-                  <div className="vrv-mini-lines">
-                    <div className="vrv-mini-line" style={{ width: '90%' }} />
-                    <div className="vrv-mini-line" style={{ width: '75%' }} />
-                    <div className="vrv-mini-line" style={{ width: '85%' }} />
-                    <div className="vrv-mini-line" style={{ width: '65%' }} />
+              <div className="vrv-seal-panel">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#6d4120' }}>
+                    Official Registry Seal
                   </div>
-                  <div className="vrv-stamp vrv-stamp-valid">✓ VERIFIED • AUTHENTIC</div>
-                  <div className="vrv-mini-footer">
-                    <div className="vrv-mini-seal-valid">
-                      <CheckCircle2 size={15} />
-                    </div>
-                    <TranscriptQRCode
-                      value={`${window.location.origin}/transcript/${result.verification_id || ''}`}
-                      size={44}
-                      label="Transcript Verification QR"
-                    />
+                  <div style={{ fontFamily: 'Georgia, serif', fontSize: 15, fontWeight: 700, color: '#14532d' }}>
+                    ✓ Verified &amp; Authentic
+                  </div>
+                  <div style={{ fontSize: 11.5, color: '#5c4b3e' }}>
+                    Checked: {formatTimestamp(checkedAt)}
                   </div>
                 </div>
+                <TranscriptQRCode
+                  value={`${window.location.origin}/transcript/${result.verification_id || ''}`}
+                  size={64}
+                  label="Transcript Verification QR"
+                />
               </div>
 
               <div className="vrv-checks-list">
@@ -381,7 +477,8 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
 
               <div className="vrv-actions-stack">
                 <button type="button" className="vrv-btn-primary" onClick={handleDownloadReport}>
-                  <span>Download Verification Certificate (.txt)</span>
+                  <Download size={15} />
+                  <span>Download Verification Certificate (PDF)</span>
                 </button>
                 <button type="button" className="vrv-btn-outline" onClick={() => setAuditModalOpen(true)}>
                   <span>View Verification Audit Log</span>
@@ -492,35 +589,37 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
           <div className="vrv-left-col">
             <h2 className="vrv-section-heading">Submitted Record Analysis</h2>
 
-            <div className="vrv-field-row">
-              <span className="vrv-field-label">Student Name</span>
-              <span className="vrv-field-value">{result.student_name || 'Unverified / Unknown'}</span>
-            </div>
-            <div className="vrv-field-row">
-              <span className="vrv-field-label">Matriculation Number</span>
-              <span className="vrv-field-value mono">{result.matric_number || 'Unverified'}</span>
-            </div>
-            <div className="vrv-field-row">
-              <span className="vrv-field-label">Programme</span>
-              <span className="vrv-field-value">{result.programme || 'Unverified'}</span>
-            </div>
-            <div className="vrv-field-row">
-              <span className="vrv-field-label">Submitted Source</span>
-              <span className="vrv-field-value">{result.reported_filename || 'Verification Identifier Lookup'}</span>
-            </div>
-            <div className="vrv-field-row">
-              <span className="vrv-field-label">Document ID</span>
-              <span className="vrv-field-value mono">{result.transcript_ref || 'Unmatched'}</span>
-            </div>
-            <div className="vrv-field-row">
-              <span className="vrv-field-label">Verification ID</span>
-              <span className="vrv-field-value mono-sm">{result.verification_id || 'Unrecognized'}</span>
-            </div>
-            <div className="vrv-field-row">
-              <span className="vrv-field-label">Verification Status</span>
-              <span className="vrv-status-badge-red">
-                ! {isRevoked ? 'REVOKED / WITHDRAWN' : 'INVALID / TAMPERED'}
-              </span>
+            <div className="vrv-ledger">
+              <div className="vrv-field-row">
+                <span className="vrv-field-label">Student Name</span>
+                <span className="vrv-field-value">{result.student_name || 'Unverified / Unknown'}</span>
+              </div>
+              <div className="vrv-field-row">
+                <span className="vrv-field-label">Matriculation Number</span>
+                <span className="vrv-field-value mono">{result.matric_number || 'Unverified'}</span>
+              </div>
+              <div className="vrv-field-row">
+                <span className="vrv-field-label">Programme</span>
+                <span className="vrv-field-value">{result.programme || 'Unverified'}</span>
+              </div>
+              <div className="vrv-field-row">
+                <span className="vrv-field-label">Submitted Source</span>
+                <span className="vrv-field-value">{result.reported_filename || 'Verification Identifier Lookup'}</span>
+              </div>
+              <div className="vrv-field-row">
+                <span className="vrv-field-label">Document ID</span>
+                <span className="vrv-field-value mono">{result.transcript_ref || 'Unmatched'}</span>
+              </div>
+              <div className="vrv-field-row">
+                <span className="vrv-field-label">Verification ID</span>
+                <span className="vrv-field-value mono-sm">{result.verification_id || 'Unrecognized'}</span>
+              </div>
+              <div className="vrv-field-row">
+                <span className="vrv-field-label">Verification Status</span>
+                <span className="vrv-status-badge-red">
+                  ! {isRevoked ? 'REVOKED / WITHDRAWN' : 'INVALID / TAMPERED'}
+                </span>
+              </div>
             </div>
 
             <div className="vrv-alert-box">
@@ -553,25 +652,19 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
           </div>
 
           <div className="vrv-right-col">
-            <div className="vrv-doc-illustration-wrap" aria-hidden="true">
-              <div className="vrv-mini-doc">
-                <div className="vrv-mini-doc-header">ACADEMIC TRANSCRIPT</div>
-                <div className="vrv-mini-lines">
-                  <div className="vrv-mini-line" style={{ width: '90%' }} />
-                  <div className="vrv-mini-line" style={{ width: '75%' }} />
-                  <div className="vrv-mini-line" style={{ width: '85%' }} />
-                  <div className="vrv-mini-line" style={{ width: '65%' }} />
+            <div className="vrv-seal-panel" style={{ backgroundColor: '#fdf2f2', borderColor: '#e4adad' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#7f1d1d' }}>
+                  Registry Security Notice
                 </div>
-                <div className="vrv-stamp vrv-stamp-invalid">
-                  ! {isRevoked ? 'REVOKED' : 'INVALID / TAMPERED'}
+                <div style={{ fontFamily: 'Georgia, serif', fontSize: 15, fontWeight: 700, color: '#991b1b' }}>
+                  ! {isRevoked ? 'Revoked / Withdrawn' : 'Invalid / Tampered'}
                 </div>
-                <div className="vrv-mini-footer">
-                  <div className="vrv-mini-seal-invalid">
-                    <XCircle size={15} />
-                  </div>
-                  <QrCode size={28} style={{ color: '#991b1b' }} />
+                <div style={{ fontSize: 11.5, color: '#7f1d1d' }}>
+                  Checked: {formatTimestamp(checkedAt)}
                 </div>
               </div>
+              <ShieldAlert size={32} style={{ color: '#b91c1c', flexShrink: 0 }} />
             </div>
 
             <div className="vrv-checks-list">
@@ -614,7 +707,8 @@ export const VerificationResultView: React.FC<VerificationResultViewProps> = ({
                 <span>Contact Academic Registry</span>
               </a>
               <button type="button" className="vrv-btn-outline" onClick={handleDownloadReport}>
-                <span>Download Verification Report</span>
+                <Download size={15} />
+                <span>Download Verification Report (PDF)</span>
               </button>
               {!isRevoked && (
                 <button

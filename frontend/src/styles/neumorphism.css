@@ -138,7 +138,6 @@ body,
 .vpp-tab-bar,
 .pt-subtabs,
 .pt-table-wrap,
-.vrv-field-row,
 .pt-kv-item {
   background: var(--neu-inset-bg) !important;
   border: var(--neu-border-inset) !important;
@@ -207,38 +206,63 @@ body,
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35) !important;
 }
 
-/* ---------- Neumorphic Buttons (Extruded -> Inset on Press) ---------- */
+/* ---------- Neumorphic Buttons (Extruded -> High-Contrast Hover -> Inset on Press) ---------- */
 .pt-btn-cream,
 .vrv-btn-outline,
+.vrv-btn-secondary,
 .vp-scan-qr-outline-btn,
 .pt-icon-btn,
 .pt-logout-btn,
 .vt-btn-outline,
-.vt-btn-ghost {
+.vt-btn-ghost,
+.sp-icon-btn {
   background: var(--neu-surface) !important;
   border: var(--neu-border) !important;
   color: #2c1a0e !important;
   box-shadow: var(--neu-shadow-raised-sm) !important;
   border-radius: 13px !important;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease !important;
+}
+
+.pt-btn-cream svg,
+.vrv-btn-outline svg,
+.vrv-btn-secondary svg,
+.vp-scan-qr-outline-btn svg,
+.pt-icon-btn svg,
+.pt-logout-btn svg,
+.vt-btn-outline svg,
+.vt-btn-ghost svg,
+.sp-icon-btn svg {
+  color: currentColor;
+  transition: color 0.18s ease;
 }
 
 .pt-btn-cream:hover:not(:disabled),
 .vrv-btn-outline:hover:not(:disabled),
+.vrv-btn-secondary:hover:not(:disabled),
 .vp-scan-qr-outline-btn:hover,
 .pt-icon-btn:hover,
 .pt-logout-btn:hover,
-.vt-btn-outline:hover:not(:disabled) {
-  background: linear-gradient(145deg, #f7f2ea 0%, #ebe3d8 100%) !important;
+.vt-btn-outline:hover:not(:disabled),
+.vt-btn-ghost:hover:not(:disabled),
+.sp-icon-btn:hover {
+  background: linear-gradient(145deg, #6d4120 0%, #43250f 100%) !important;
+  border-color: #5e3719 !important;
+  color: #fff9f2 !important;
   box-shadow: var(--neu-shadow-raised) !important;
 }
 
 .pt-btn-cream:active:not(:disabled),
 .vrv-btn-outline:active:not(:disabled),
+.vrv-btn-secondary:active:not(:disabled),
 .vp-scan-qr-outline-btn:active,
 .pt-icon-btn:active,
 .pt-logout-btn:active,
-.vt-btn-outline:active:not(:disabled) {
-  background: var(--neu-inset-bg) !important;
+.vt-btn-outline:active:not(:disabled),
+.vt-btn-ghost:active:not(:disabled),
+.sp-icon-btn:active {
+  background: #3b210e !important;
+  color: #fff9f2 !important;
   box-shadow: var(--neu-shadow-inset-sm) !important;
   transform: scale(0.98) !important;
 }
@@ -259,6 +283,18 @@ body,
     -4px -4px 10px rgba(255, 255, 255, 0.85),
     inset 0 1px 0 rgba(255, 235, 210, 0.28) !important;
   border-radius: 13px !important;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease !important;
+}
+
+.pt-btn-bronze svg,
+.vp-bronze-btn svg,
+.vp-cta-primary svg,
+.vrv-btn-primary svg,
+.sp-request-cta svg,
+.vt-btn-primary svg,
+.vt-landing-login-btn svg {
+  color: currentColor;
+  transition: color 0.18s ease;
 }
 
 .pt-btn-bronze:hover:not(:disabled),
@@ -268,11 +304,13 @@ body,
 .sp-request-cta:hover:not(:disabled),
 .vt-btn-primary:hover:not(:disabled),
 .vt-landing-login-btn:hover {
-  background: linear-gradient(145deg, #8b542b 0%, #683b1a 100%) !important;
+  background: linear-gradient(145deg, #fbf1e4 0%, #ead6bc 100%) !important;
+  border-color: #8b572a !important;
+  color: #2c1a0e !important;
   box-shadow:
     7px 7px 15px rgba(130, 112, 92, 0.56),
     -5px -5px 12px rgba(255, 255, 255, 0.9),
-    inset 0 1px 0 rgba(255, 235, 210, 0.35) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
 }
 
 .pt-btn-bronze:active:not(:disabled),
