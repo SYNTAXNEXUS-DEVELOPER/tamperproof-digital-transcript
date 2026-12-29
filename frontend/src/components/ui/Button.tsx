@@ -1,7 +1,5 @@
 import React from 'react';
 import { Loader2 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
-import { ease } from '../../motion';
 import './ui.css';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -27,30 +25,10 @@ export const Button: React.FC<ButtonProps> = ({
       {...rest}
     >
       <span className="mx-btn-stack">
-        <AnimatePresence mode="wait" initial={false}>
-          {loading ? (
-            <motion.span
-              key="loading"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.18, ease: ease.out }}
-            >
-              <Loader2 size={14} className="mx-spinner" aria-hidden="true" />
-              <span>Processing…</span>
-            </motion.span>
-          ) : (
-            <motion.span
-              key="label"
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
-              transition={{ duration: 0.18, ease: ease.out }}
-            >
-              {children}
-            </motion.span>
-          )}
-        </AnimatePresence>
+        <span>
+          {loading && <Loader2 size={14} className="mx-spinner" aria-hidden="true" />}
+          {children}
+        </span>
       </span>
     </button>
   );

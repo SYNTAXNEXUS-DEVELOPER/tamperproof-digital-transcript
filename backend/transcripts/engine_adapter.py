@@ -1,30 +1,24 @@
 """
-Integration adapter between Team 2 (`backend/`) and Team 3 (`transcript_engine/`).
+Integration adapter between the Django backend and `transcript_engine/`.
 
-When Team 3's `transcript_engine` package is present in the shared repository and exposes:
-  - `generate_transcript_pdf(payload: dict) -> bytes`
-  - `sign_transcript_pdf(pdf_bytes: bytes, metadata: dict) -> dict`
-    returning {"signed_pdf": bytes, "sha256_hash": str, "certificate_serial": str,
-               "certificate_subject": str, "certificate_issuer": str}
-  - `verify_transcript_pdf(pdf_bytes: bytes, expected_hash: str | None = None) -> dict`
-    returning {"signature_valid": bool, "document_hash_match": bool, "sha256_hash": str,
-               "certificate_subject": str | None, "certificate_issuer": str | None}
-  - `get_signing_key_status() -> str`  ('ACTIVE' | 'ROTATION_DUE' | 'UNAVAILABLE')
-
-this adapter automatically delegates to Team 3's cryptographic implementation.
-Until Team 3 merges `transcript_engine/`, it provides a deterministic, valid PDF 1.4
-artefact and SHA-256 fingerprint fallback so Team 1 and Team 2 can run full end-to-end
-issuance, download, and tamper-detection tests without duplicating Team 3's module.
+Signing fails closed: if the engine or its signing key is unavailable,
+`generate_and_sign_transcript` raises `SigningUnavailableError` and no
+unsigned PDF is ever issued. The minimal fallback PDF is only used for
+drafts, and those drafts are clearly marked DRAFT with no official
+signature or tamper-evident wording and no verification ID.
 """
 
 from dataclasses import dataclass
 import hashlib
 import importlib
 from typing import Any, Optional
-import uuid
 
 from django.conf import settings
 from django.utils import timezone
+
+
+class SigningUnavailableError(RuntimeError):
+    """Raised when a transcript cannot be signed. Issuance must stop."""
 
 
 @dataclass
@@ -35,7 +29,7 @@ class SignedArtefact:
     certificate_serial: str
     certificate_subject: str
     certificate_issuer: str
-    engine_mode: str  # "transcript_engine" or "backend_fallback"
+    engine_mode: str  # always "transcript_engine" for a signed artefact
 
 
 def _load_team3_engine():
@@ -103,7 +97,9 @@ def _build_minimal_pdf(lines: list[str]) -> bytes:
     return bytes(output)
 
 
-def build_transcript_payload(transcript_request, verification_id: str) -> dict[str, Any]:
+def build_transcript_payload(
+    transcript_request, verification_id: str, is_draft: bool = False
+) -> dict[str, Any]:
     """Assemble the canonical JSON payload shared with Team 3's `transcript_engine/`."""
     student = transcript_request.student
     metrics = student.compute_academic_metrics()
@@ -156,26 +152,33 @@ def build_transcript_payload(transcript_request, verification_id: str) -> dict[s
         },
         "courses": courses_payload,
         "generated_at": timezone.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "is_draft": is_draft,
+        "document_status": "DRAFT" if is_draft else "OFFICIAL",
     }
 
 
 def generate_draft_pdf(transcript_request, verification_id: str) -> bytes:
-    """Generate an unsigned draft PDF via Team 3's engine (or minimal fallback)."""
-    payload = build_transcript_payload(transcript_request, verification_id)
+    """Generate an unsigned draft PDF, clearly marked DRAFT.
+
+    The draft carries no verification ID, no QR code, and no official
+    signature or tamper-evident wording. The minimal fallback PDF is
+    acceptable here because a draft is not an issued document.
+    """
+    payload = build_transcript_payload(transcript_request, verification_id, is_draft=True)
     engine = _load_team3_engine()
     if engine is not None and callable(getattr(engine, "generate_transcript_pdf", None)):
         return engine.generate_transcript_pdf(payload)
 
     student = payload["student"]
     lines = [
-        f"{payload['institution']} - OFFICIAL ACADEMIC TRANSCRIPT (DRAFT)",
+        "DRAFT - NOT FOR OFFICIAL USE",
+        f"{payload['institution']} - DRAFT ACADEMIC TRANSCRIPT",
+        "DRAFT: This document is not signed and has not been issued.",
         f"Reference: {payload['reference_code']} (v{payload['version']})",
         f"Student: {student['full_name']} | Matric No: {student['matric_number']}",
         f"Faculty: {student['faculty']} | Department: {student['department']}",
         f"Programme: {student['programme']}",
         f"CGPA: {student['cgpa']:.2f} / {student['gpa_scale']:.2f} ({student['standing']})",
-        f"Verification ID: {payload['verification_id']}",
-        f"Verify Online: {payload['verification_url']}",
         "------------------------------------------------------------------",
         "Approved Course Results:",
     ]
@@ -186,68 +189,64 @@ def generate_draft_pdf(transcript_request, verification_id: str) -> bytes:
         )
     if not payload["courses"]:
         lines.append("  No approved course results recorded.")
+    lines.append("DRAFT - NOT FOR OFFICIAL USE")
     return _build_minimal_pdf(lines)
 
 
 def generate_and_sign_transcript(transcript_request) -> SignedArtefact:
-    """Generate PDF and apply cryptographic signing via Team 3's engine (or SHA-256 fallback)."""
+    """Generate the official PDF and sign it with the transcript engine.
+
+    Fails closed with SigningUnavailableError if the engine, its signing
+    functions, or the signing key are unavailable, or if the result does
+    not look like a signed PDF. There is no unsigned fallback for
+    issuance.
+    """
     from transcripts.models import TranscriptRequest
 
     verification_id = transcript_request.verification_id or TranscriptRequest.generate_verification_id()
-    payload = build_transcript_payload(transcript_request, verification_id)
+    payload = build_transcript_payload(transcript_request, verification_id, is_draft=False)
     engine = _load_team3_engine()
 
     if (
-        engine is not None
-        and callable(getattr(engine, "generate_transcript_pdf", None))
-        and callable(getattr(engine, "sign_transcript_pdf", None))
+        engine is None
+        or not callable(getattr(engine, "generate_transcript_pdf", None))
+        or not callable(getattr(engine, "sign_transcript_pdf", None))
     ):
-        draft_bytes = engine.generate_transcript_pdf(payload)
-        signed = engine.sign_transcript_pdf(draft_bytes, payload)
-        pdf_bytes = signed["signed_pdf"]
-        return SignedArtefact(
-            pdf_bytes=pdf_bytes,
-            verification_id=verification_id,
-            sha256_hash=signed.get("sha256_hash") or hashlib.sha256(pdf_bytes).hexdigest(),
-            certificate_serial=signed.get("certificate_serial", ""),
-            certificate_subject=signed.get("certificate_subject", settings.INSTITUTION_CA_SUBJECT),
-            certificate_issuer=signed.get("certificate_issuer", settings.INSTITUTION_CA_ISSUER),
-            engine_mode="transcript_engine",
+        raise SigningUnavailableError(
+            "Transcript signing engine is unavailable. No transcript was issued."
         )
 
-    # Deterministic fallback PDF artefact with embedded verification metadata & SHA-256 hash
-    student = payload["student"]
-    serial = f"UNI-CA-{timezone.now().year}-{str(verification_id)[:8].upper()}"
-    lines = [
-        f"{payload['institution']} - OFFICIAL DIGITALLY SIGNED TRANSCRIPT",
-        f"Reference: {payload['reference_code']} (v{payload['version']})",
-        f"Student: {student['full_name']} | Matric No: {student['matric_number']}",
-        f"Faculty: {student['faculty']} | Department: {student['department']}",
-        f"Programme: {student['programme']}",
-        f"CGPA: {student['cgpa']:.2f} / {student['gpa_scale']:.2f} | Standing: {student['standing']}",
-        f"Recipient: {payload['recipient']['name']} - {payload['recipient']['organization']}",
-        f"Verification ID: {payload['verification_id']}",
-        f"Certificate Serial: {serial}",
-        f"Verify Online: {payload['verification_url']}",
-        "------------------------------------------------------------------",
-        "Approved Course Results:",
-    ]
-    for c in payload["courses"][:26]:
-        lines.append(
-            f"  {c['session']} {c['semester']} | {c['course_code']} | "
-            f"{c['course_title'][:32]} | {c['credit_unit']}u | {c['score']} ({c['grade']})"
+    try:
+        draft_bytes = engine.generate_transcript_pdf(payload)
+        signed = engine.sign_transcript_pdf(draft_bytes, payload)
+    except SigningUnavailableError:
+        raise
+    except Exception as exc:
+        raise SigningUnavailableError(
+            "Transcript signing failed, possibly because the signing key is "
+            "unavailable. No transcript was issued."
+        ) from exc
+
+    pdf_bytes = signed.get("signed_pdf") if isinstance(signed, dict) else None
+    certificate_serial = signed.get("certificate_serial", "") if isinstance(signed, dict) else ""
+    if (
+        not pdf_bytes
+        or not pdf_bytes.startswith(b"%PDF-")
+        or b"/ByteRange" not in pdf_bytes
+        or not certificate_serial
+    ):
+        raise SigningUnavailableError(
+            "Signing engine did not return a signed PDF. No transcript was issued."
         )
-    pdf_bytes = _build_minimal_pdf(lines)
-    digest = hashlib.sha256(pdf_bytes).hexdigest()
 
     return SignedArtefact(
         pdf_bytes=pdf_bytes,
         verification_id=verification_id,
-        sha256_hash=digest,
-        certificate_serial=serial,
-        certificate_subject=settings.INSTITUTION_CA_SUBJECT,
-        certificate_issuer=settings.INSTITUTION_CA_ISSUER,
-        engine_mode="backend_fallback",
+        sha256_hash=signed.get("sha256_hash") or hashlib.sha256(pdf_bytes).hexdigest(),
+        certificate_serial=certificate_serial,
+        certificate_subject=signed.get("certificate_subject", settings.INSTITUTION_CA_SUBJECT),
+        certificate_issuer=signed.get("certificate_issuer", settings.INSTITUTION_CA_ISSUER),
+        engine_mode="transcript_engine",
     )
 
 
@@ -256,8 +255,11 @@ def verify_uploaded_pdf(
     expected_sha256: Optional[str] = None,
 ) -> dict[str, Any]:
     """
-    Verify an uploaded PDF document using Team 3's engine when available,
-    otherwise verifying PDF structure + SHA-256 fingerprint against the stored issued hash.
+    Verify an uploaded PDF document using the transcript engine.
+
+    Without the engine there is no signature check, so signature_valid is
+    False and the document must not be treated as verified. The SHA-256
+    hash match is still reported for information.
     """
     is_pdf = pdf_bytes.startswith(b"%PDF-")
     computed_hash = hashlib.sha256(pdf_bytes).hexdigest()
@@ -293,18 +295,24 @@ def verify_uploaded_pdf(
     return {
         "is_pdf": True,
         "sha256_hash": computed_hash,
-        "signature_valid": hash_match,
+        "signature_valid": False,
         "document_hash_match": hash_match,
-        "certificate_subject": settings.INSTITUTION_CA_SUBJECT if hash_match else None,
-        "certificate_issuer": settings.INSTITUTION_CA_ISSUER if hash_match else None,
+        "certificate_subject": None,
+        "certificate_issuer": None,
     }
 
 
 def get_signing_key_status() -> str:
-    """Return signing key health status ('ACTIVE' | 'ROTATION_DUE' | 'UNAVAILABLE')."""
+    """Return signing key health status ('ACTIVE' | 'ROTATION_DUE' | 'UNAVAILABLE').
+
+    Fails closed: a missing engine or key reports UNAVAILABLE, never ACTIVE.
+    """
     engine = _load_team3_engine()
     if engine is not None and callable(getattr(engine, "get_signing_key_status", None)):
-        status_val = engine.get_signing_key_status()
+        try:
+            status_val = engine.get_signing_key_status()
+        except Exception:
+            return "UNAVAILABLE"
         if status_val in {"ACTIVE", "ROTATION_DUE", "UNAVAILABLE"}:
             return status_val
-    return "ACTIVE"
+    return "UNAVAILABLE"

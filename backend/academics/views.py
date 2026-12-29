@@ -30,11 +30,45 @@ from academics.serializers import (
     StudentProfileSerializer,
     StudentResultSerializer,
 )
-from accounts.models import Notification, STUDENT_ROLES, UserRole
+from accounts.models import Notification, UserRole
 from accounts.permissions import IsExamOfficerOrAdmin, IsStaffMember, IsStudent, IsSuperAdmin
 from accounts.services import create_notification
 from audit.models import AuditEventType, AuditOutcome
 from audit.services import log_audit_event
+from transcripts.access import (
+    EXAM_OFFICER,
+    SUPER_ADMIN,
+    can_access_department,
+    department_of,
+    is_student,
+    role_of,
+    scope_queryset_by_department,
+)
+
+
+def _forbidden(detail="You do not have permission to perform this action."):
+    return Response({"detail": detail}, status=status.HTTP_403_FORBIDDEN)
+
+
+def _exam_scope_denied(request, department: str):
+    """Examination Officer writes are scoped to their department.
+
+    A blank department means no write access to student records.
+    Super Admin is central.
+    """
+    role = role_of(request.user)
+    if role == SUPER_ADMIN:
+        return None
+    if role != EXAM_OFFICER:
+        return _forbidden("Only Examination Officers or Super Admins can perform this action.")
+    own = department_of(request.user)
+    if not own:
+        return _forbidden(
+            "Examination Officer account has no department set, so it has no record access."
+        )
+    if (department or "").strip().lower() != own.lower():
+        return _forbidden("Examination Officers may only work on records in their department.")
+    return None
 
 
 class StudentListView(APIView):
@@ -44,6 +78,7 @@ class StudentListView(APIView):
 
     def get(self, request):
         queryset = StudentProfile.objects.select_related("user").all()
+        queryset = scope_queryset_by_department(queryset, request.user, "department")
         search = (request.query_params.get("search") or "").strip()
         if search:
             queryset = queryset.filter(
@@ -62,6 +97,8 @@ class StudentMyProfileView(APIView):
     permission_classes = [IsStudent]
 
     def get(self, request):
+        if not is_student(request.user):
+            return _forbidden("Only students can view a student profile here.")
         profile = get_object_or_404(
             StudentProfile.objects.select_related("user"),
             user=request.user,
@@ -69,6 +106,8 @@ class StudentMyProfileView(APIView):
         return Response(StudentProfileSerializer(profile).data)
 
     def patch(self, request):
+        if not is_student(request.user):
+            return _forbidden("Only students can update a student profile here.")
         profile = get_object_or_404(
             StudentProfile.objects.select_related("user"),
             user=request.user,
@@ -89,11 +128,11 @@ class StudentDetailView(APIView):
             StudentProfile.objects.select_related("user"),
             pk=student_id,
         )
-        if request.user.role in STUDENT_ROLES and profile.user_id != request.user.id:
-            return Response(
-                {"detail": "You do not have permission to view another student's profile."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+        if is_student(request.user):
+            if profile.user_id != request.user.id:
+                return _forbidden("You do not have permission to view another student's profile.")
+        elif not can_access_department(request.user, profile.department):
+            return _forbidden("You do not have permission to view this student's profile.")
         return Response(StudentProfileSerializer(profile).data)
 
 
@@ -359,11 +398,19 @@ class CourseListView(APIView):
             return Response({"detail": "Course code and title are required."}, status=status.HTTP_400_BAD_REQUEST)
         if Course.objects.filter(course_code__iexact=code).exists():
             return Response({"detail": f"Course {code} already exists."}, status=status.HTTP_400_BAD_REQUEST)
+        course_department = (request.data.get("department") or "").strip()
+        if role_of(request.user) == EXAM_OFFICER:
+            denied = _exam_scope_denied(
+                request, course_department or department_of(request.user)
+            )
+            if denied is not None:
+                return denied
+            course_department = course_department or department_of(request.user)
         course = Course.objects.create(
             course_code=code,
             course_title=title,
             credit_unit=int(request.data.get("credit_unit") or 3),
-            department=(request.data.get("department") or "General").strip(),
+            department=course_department or "General",
             level=int(request.data.get("level") or 400),
         )
         return Response(CourseSerializer(course).data, status=status.HTTP_201_CREATED)
@@ -382,8 +429,12 @@ class StudentResultListView(APIView):
             "registration",
             "verified_by",
         )
-        if request.user.role in STUDENT_ROLES:
+        if is_student(request.user):
             queryset = queryset.filter(student__user=request.user)
+        else:
+            queryset = scope_queryset_by_department(
+                queryset, request.user, "student__department"
+            )
         return Response(StudentResultSerializer(queryset, many=True).data)
 
     @transaction.atomic
@@ -414,6 +465,9 @@ class StudentResultListView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         student = get_object_or_404(StudentProfile, pk=student_id)
+        denied = _exam_scope_denied(request, student.department)
+        if denied is not None:
+            return denied
         course = get_object_or_404(Course, pk=course_id)
         session = get_object_or_404(AcademicSession, name=session_name)
         semester, _ = Semester.objects.get_or_create(session=session, name=semester_name)
@@ -461,6 +515,9 @@ class StudentResultUpdateView(APIView):
     @transaction.atomic
     def patch(self, request, result_id):
         result = get_object_or_404(StudentResult.objects.select_related("student", "course", "semester__session", "registration"), pk=result_id)
+        denied = _exam_scope_denied(request, result.student.department)
+        if denied is not None:
+            return denied
         if result.approved and request.user.role != UserRole.SUPER_ADMIN:
             return Response(
                 {"detail": "Verified results cannot be modified by an Examination Officer."},
@@ -496,11 +553,11 @@ class StudentResultByStudentView(APIView):
 
     def get(self, request, student_id):
         profile = get_object_or_404(StudentProfile, pk=student_id)
-        if request.user.role in STUDENT_ROLES and profile.user_id != request.user.id:
-            return Response(
-                {"detail": "You do not have permission to view another student's results."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+        if is_student(request.user):
+            if profile.user_id != request.user.id:
+                return _forbidden("You do not have permission to view another student's results.")
+        elif not can_access_department(request.user, profile.department):
+            return _forbidden("You do not have permission to view this student's results.")
         results = StudentResult.objects.filter(student=profile).select_related(
             "student__user",
             "semester__session",
@@ -525,6 +582,9 @@ class VerifyResultView(APIView):
             ),
             pk=result_id,
         )
+        denied = _exam_scope_denied(request, result.student.department)
+        if denied is not None:
+            return denied
         result.approved = True
         result.verified_by = request.user
         result.verified_at = timezone.now()
@@ -564,8 +624,13 @@ class VerifyAllPendingResultsView(APIView):
         queryset = StudentResult.objects.filter(approved=False).select_related(
             "student__user", "course", "semester__session"
         )
-        if request.user.role == UserRole.EXAM_OFFICER and request.user.department:
-            queryset = queryset.filter(student__department__iexact=request.user.department)
+        if request.user.role == UserRole.EXAM_OFFICER:
+            own_department = department_of(request.user)
+            if not own_department:
+                return _forbidden(
+                    "Examination Officer account has no department set, so it has no record access."
+                )
+            queryset = queryset.filter(student__department__iexact=own_department)
 
         pending = list(queryset)
         if not pending:

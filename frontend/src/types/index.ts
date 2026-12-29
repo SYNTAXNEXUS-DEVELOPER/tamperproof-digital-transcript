@@ -1,12 +1,10 @@
 export type UserRole =
   | 'SUPER_ADMIN'
-  | 'REGISTRAR'
   | 'REGISTRY_OFFICER'
   | 'EXAM_OFFICER'
   | 'HOD'
   | 'APPROVER'
   | 'STUDENT'
-  | 'GRADUATE'
   | 'AUDITOR';
 
 export type TranscriptStatus =
@@ -43,6 +41,8 @@ export interface User {
   current_level?: number;
   email_verified?: boolean;
   must_change_password?: boolean;
+  mfa_enrolment_required?: boolean;
+  account_setup_required?: boolean;
   mfa_enabled: boolean;
   is_active: boolean;
   account_status?: 'ACTIVE' | 'LOCKED' | 'SUSPENDED';
@@ -62,6 +62,9 @@ export interface AuthTokens {
 
 export interface LoginResponse {
   mfa_required: boolean;
+  must_change_password?: boolean;
+  mfa_enrolment_required?: boolean;
+  account_setup_required?: boolean;
   mfa_session_token?: string;
   tokens?: AuthTokens;
   user?: User;

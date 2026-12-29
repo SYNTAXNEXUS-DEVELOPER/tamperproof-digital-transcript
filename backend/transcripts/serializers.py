@@ -79,6 +79,10 @@ class TranscriptRequestSerializer(serializers.ModelSerializer):
         ]
 
     def get_verification_id(self, obj: TranscriptRequest):
+        # Do not expose the verification ID before issuance. It is the
+        # public lookup key, so it only appears once issued or revoked.
+        if obj.status not in {"ISSUED", "REVOKED"}:
+            return None
         return str(obj.verification_id) if obj.verification_id else None
 
     def get_sha256_hash(self, obj: TranscriptRequest):

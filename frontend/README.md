@@ -17,7 +17,7 @@ React + TypeScript frontend for the **Tamper-Proof Digital Transcript System**, 
 3. **Institutional Public-Key Registry (`/trust-registry`):**
    - Active and rotated University public signing certificates, SHA-256 certificate fingerprints, and `.pem` public key copy/download for independent offline PAdES validation.
 4. **Institutional Sign In (`/login`, `/forgot-password`, `/reset-password`):**
-   - 3-category portal sign-in (`Student / Graduate`, `Staff & Approver`, `Administrator`), Matriculation Number / Staff ID / Email support, session persistence toggle, and 6-digit MFA verification step.
+   - 3-category portal sign-in (`Student`, `Staff & Approver`, `Administrator`), Matriculation Number / Staff ID / Email support, session persistence toggle, and 6-digit MFA verification step.
 5. **Student Portal (`/student`):**
    - *Dashboard:* Issued transcripts, 4-step active request tracker, and protection summary.
    - *Request New Digital Transcript:* Verified applicant profile, recipient details, authorization declarations, and guidelines.
@@ -47,7 +47,7 @@ npm run dev
 ```
 
 - `VITE_API_BASE_URL` — Team 2 Django REST Framework base URL (default `http://localhost:8000/api/v1`).
-- `VITE_USE_MOCK_API` — Set to `true` **only** for isolated UI preview without a running backend; set to `false` for staging/production.
+- `VITE_USE_MOCK_API` - Set to `true` **only** for isolated local UI preview without a running backend. Production builds ignore this flag and always use the real API; keep it `false` for staging/production.
 
 ## Build & Typecheck
 

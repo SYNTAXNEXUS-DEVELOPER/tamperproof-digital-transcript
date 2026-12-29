@@ -25,7 +25,7 @@ class IsSuperAdmin(HasRole):
 
 
 class IsRegistryOrAdmin(HasRole):
-    allowed_roles = {UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR, UserRole.SUPER_ADMIN}
+    allowed_roles = {UserRole.REGISTRY_OFFICER, UserRole.SUPER_ADMIN}
 
 
 class IsExamOfficerOrAdmin(HasRole):
@@ -45,7 +45,7 @@ class IsAuditViewer(HasRole):
 
 
 class IsOverviewViewer(HasRole):
-    allowed_roles = {UserRole.SUPER_ADMIN, UserRole.AUDITOR, UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR}
+    allowed_roles = {UserRole.SUPER_ADMIN, UserRole.AUDITOR, UserRole.REGISTRY_OFFICER}
 
 
 class IsStaffMember(HasRole):

@@ -1,11 +1,9 @@
 """API views for transcript lifecycle, PDF streaming, public verification, and system overview."""
 
 from datetime import timedelta
-import uuid
 
 from django.conf import settings
 from django.core.files.base import ContentFile
-from django.db.models import Q
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -17,7 +15,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from academics.models import StudentProfile
-from accounts.models import Notification, STUDENT_ROLES, User, UserRole
+from accounts.models import Notification, User, UserRole
 from accounts.permissions import (
     IsHodOrAdmin,
     IsOverviewViewer,
@@ -27,7 +25,17 @@ from accounts.permissions import (
 from accounts.services import create_notification, mark_notifications_read_for_ref, notify_roles
 from audit.models import AuditEvent, AuditEventType, AuditOutcome
 from audit.services import extract_client_ip, log_audit_event
+from transcripts.access import (
+    APPROVAL_ROLES,
+    REGISTRY_WORKFLOW_ROLES,
+    can_approve_department,
+    can_download_transcript,
+    is_student,
+    role_of,
+    scope_queryset_by_department,
+)
 from transcripts.engine_adapter import (
+    SigningUnavailableError,
     build_transcript_payload,
     generate_and_sign_transcript,
     generate_draft_pdf,
@@ -49,11 +57,28 @@ from transcripts.serializers import (
     TranscriptRequestSerializer,
 )
 
-APPROVABLE_STATUSES = {
+# Statuses still awaiting a workflow decision. Used for pending counts
+# and for reject or flag actions that return a request.
+PENDING_STATUSES = {
     TranscriptStatus.SUBMITTED,
     TranscriptStatus.PENDING_REVIEW,
     TranscriptStatus.UNDER_REVIEW,
     TranscriptStatus.ACADEMIC_VERIFICATION,
+}
+
+# Approval is only allowed after Registry review and routing, which puts
+# the request in ACADEMIC_VERIFICATION. Approving from SUBMITTED would
+# skip both steps.
+APPROVAL_ALLOWED_STATUSES = {TranscriptStatus.ACADEMIC_VERIFICATION}
+
+# Every status that has passed approval, for dashboard counts.
+APPROVED_COUNT_STATUSES = {
+    TranscriptStatus.APPROVED,
+    TranscriptStatus.PROCESSING,
+    TranscriptStatus.GENERATED,
+    TranscriptStatus.DIGITALLY_SIGNED,
+    TranscriptStatus.ISSUED,
+    TranscriptStatus.REVOKED,
 }
 
 
@@ -64,6 +89,28 @@ def _get_transcript_or_404(transcript_id):
         ),
         pk=transcript_id,
     )
+
+
+def _forbidden(detail="You do not have permission to perform this action."):
+    return Response({"detail": detail}, status=status.HTTP_403_FORBIDDEN)
+
+
+def _empty_results_response(transcript, action: str):
+    """Block a workflow step when the student has no approved results."""
+    if transcript.student.results.filter(approved=True).exists():
+        return None
+    pending_count = transcript.student.results.filter(approved=False).count()
+    if pending_count > 0:
+        detail = (
+            f"Cannot {action} transcript: student has {pending_count} unverified "
+            "course result(s) and no approved results. Examination Officer must "
+            "verify results first."
+        )
+    else:
+        detail = (
+            f"Cannot {action} transcript: student has no approved academic results."
+        )
+    return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
 
 
 def _record_verification_log(request, *, transcript, queried_id: str, method: str, outcome: str):
@@ -88,10 +135,12 @@ class TranscriptListView(APIView):
             .prefetch_related("approval_records__reviewer")
             .all()
         )
-        if request.user.role in STUDENT_ROLES:
+        if is_student(request.user):
             queryset = queryset.filter(student__user=request.user)
-        elif request.user.role == UserRole.HOD and request.user.department:
-            queryset = queryset.filter(student__department__iexact=request.user.department)
+        else:
+            queryset = scope_queryset_by_department(
+                queryset, request.user, "student__department"
+            )
 
         status_filter = (request.query_params.get("status") or "").strip().upper()
         if status_filter:
@@ -106,6 +155,8 @@ class TranscriptCreateRequestView(APIView):
     permission_classes = [IsStudent]
 
     def post(self, request):
+        if not is_student(request.user):
+            return _forbidden("Only students can submit transcript requests.")
         profile = get_object_or_404(
             StudentProfile.objects.select_related("user"),
             user=request.user,
@@ -150,7 +201,7 @@ class TranscriptCreateRequestView(APIView):
             target_ref=transcript_req.reference_code,
         )
         notify_roles(
-            {UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR, UserRole.SUPER_ADMIN},
+            {UserRole.REGISTRY_OFFICER, UserRole.SUPER_ADMIN},
             title=f"New Transcript Request {transcript_req.reference_code}",
             message=f"{profile.user.full_name} ({profile.matric_number}) requested a transcript for {transcript_req.recipient_organization}.",
             category=Notification.Category.TRANSCRIPT,
@@ -169,27 +220,41 @@ class TranscriptCreateRequestView(APIView):
 
 
 class TranscriptApproveView(APIView):
-    """POST /api/v1/transcripts/{id}/approve/ — HOD or Super Admin approves transcript request."""
+    """POST /api/v1/transcripts/{id}/approve/: HOD, Authorized Approver, or Super Admin approves."""
 
     permission_classes = [IsHodOrAdmin]
 
     def post(self, request, transcript_id):
+        # Registry Officer reviews, routes, generates, and signs. Approval
+        # belongs to the HOD or Authorized Approver for the department,
+        # plus Super Admin. Enforced here as well as in the permission
+        # class so a stale permission set cannot widen it.
+        if role_of(request.user) not in APPROVAL_ROLES:
+            return _forbidden(
+                "Only the HOD, an Authorized Approver, or Super Admin can approve transcripts."
+            )
         transcript = _get_transcript_or_404(transcript_id)
-        if (
-            request.user.role == UserRole.HOD
-            and request.user.department
-            and transcript.student.department.lower() != request.user.department.lower()
-        ):
-            return Response(
-                {"detail": "HODs may only approve transcript requests within their department."},
-                status=status.HTTP_403_FORBIDDEN,
+        if not can_approve_department(request.user, transcript.student.department):
+            return _forbidden(
+                "Approvers may only approve transcript requests within their department. "
+                "An approver with no department set has no approval access."
             )
 
-        if transcript.status not in APPROVABLE_STATUSES:
+        if transcript.status not in APPROVAL_ALLOWED_STATUSES:
             return Response(
-                {"detail": f"Cannot approve transcript in '{transcript.status}' state."},
+                {
+                    "detail": (
+                        f"Cannot approve transcript in '{transcript.status}' state. "
+                        "Registry must review and route the request first "
+                        "(ACADEMIC_VERIFICATION)."
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        empty = _empty_results_response(transcript, "approve")
+        if empty is not None:
+            return empty
 
         metrics = transcript.student.compute_academic_metrics()
         transcript.status = TranscriptStatus.APPROVED
@@ -230,7 +295,7 @@ class TranscriptApproveView(APIView):
             target_ref=transcript.reference_code,
         )
         notify_roles(
-            {UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR},
+            {UserRole.REGISTRY_OFFICER},
             title=f"Transcript {transcript.reference_code} Ready for Signing",
             message=f"Approved by {request.user.full_name} for {transcript.student.user.full_name}.",
             category=Notification.Category.TRANSCRIPT,
@@ -252,7 +317,6 @@ class TranscriptRejectView(APIView):
             UserRole.HOD,
             UserRole.APPROVER,
             UserRole.REGISTRY_OFFICER,
-            UserRole.REGISTRAR,
             UserRole.SUPER_ADMIN,
         }:
             return Response(
@@ -261,17 +325,14 @@ class TranscriptRejectView(APIView):
             )
 
         transcript = _get_transcript_or_404(transcript_id)
-        if (
-            request.user.role == UserRole.HOD
-            and request.user.department
-            and transcript.student.department.lower() != request.user.department.lower()
+        if request.user.role in {UserRole.HOD, UserRole.APPROVER} and not can_approve_department(
+            request.user, transcript.student.department
         ):
-            return Response(
-                {"detail": "HODs may only reject transcript requests within their department."},
-                status=status.HTTP_403_FORBIDDEN,
+            return _forbidden(
+                "Approvers may only reject transcript requests within their department."
             )
 
-        if transcript.status not in APPROVABLE_STATUSES:
+        if transcript.status not in PENDING_STATUSES:
             return Response(
                 {"detail": f"Cannot reject transcript in '{transcript.status}' state."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -323,6 +384,8 @@ class TranscriptGenerateView(APIView):
     permission_classes = [IsRegistryOrAdmin]
 
     def post(self, request, transcript_id):
+        if role_of(request.user) not in REGISTRY_WORKFLOW_ROLES:
+            return _forbidden("Only Registry Officer or Super Admin can generate draft PDFs.")
         transcript = _get_transcript_or_404(transcript_id)
         if transcript.status != TranscriptStatus.APPROVED:
             return Response(
@@ -330,9 +393,19 @@ class TranscriptGenerateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        empty = _empty_results_response(transcript, "generate a draft for")
+        if empty is not None:
+            return empty
+
         verification_id = transcript.verification_id or TranscriptRequest.generate_verification_id()
         payload = build_transcript_payload(transcript, verification_id)
-        pdf_bytes = generate_draft_pdf(transcript, verification_id)
+        try:
+            pdf_bytes = generate_draft_pdf(transcript, verification_id)
+        except Exception:
+            return Response(
+                {"detail": "Draft PDF generation failed. The request status was not changed."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         filename = f"{transcript.reference_code}-v{transcript.version}-draft.pdf"
 
         transcript.verification_id = verification_id
@@ -359,30 +432,50 @@ class TranscriptSignAndIssueView(APIView):
     permission_classes = [IsRegistryOrAdmin]
 
     def post(self, request, transcript_id):
+        if role_of(request.user) not in REGISTRY_WORKFLOW_ROLES:
+            return _forbidden("Only Registry Officer or Super Admin can sign and issue transcripts.")
         transcript = _get_transcript_or_404(transcript_id)
-        if transcript.status not in {TranscriptStatus.APPROVED, TranscriptStatus.GENERATED}:
+        if transcript.status != TranscriptStatus.GENERATED:
             return Response(
                 {
                     "detail": (
                         f"Cannot sign and issue transcript in '{transcript.status}' state. "
-                        "Transcript must be APPROVED or GENERATED."
+                        "Transcript must be GENERATED first, so the draft can be checked "
+                        "before signing."
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if not transcript.student.results.filter(approved=True).exists():
-            pending_count = transcript.student.results.filter(approved=False).count()
-            detail = (
-                f"Cannot sign transcript: student has {pending_count} unverified course result(s). "
-                "Exam Officer must verify them in Exam Operations first."
-                if pending_count > 0
-                else "Cannot sign transcript: student has no verified/approved academic results."
-            )
-            return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
+        empty = _empty_results_response(transcript, "sign")
+        if empty is not None:
+            return empty
+        # Note on pending results: signing still proceeds when at least one
+        # result is approved and others are pending, because the existing
+        # lifecycle test expects a partial record to issue with only the
+        # approved courses in the snapshot. Blocking pending results here
+        # would break that expectation. The pending count stays visible in
+        # the serializer so Registry can see the record is partial. This
+        # should be revisited with a completeness rule before production.
 
         metrics = transcript.student.compute_academic_metrics()
-        artefact = generate_and_sign_transcript(transcript)
+        try:
+            artefact = generate_and_sign_transcript(transcript)
+        except SigningUnavailableError:
+            return Response(
+                {
+                    "detail": (
+                        "Signing service or signing key is unavailable. "
+                        "No transcript was issued."
+                    )
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except Exception:
+            return Response(
+                {"detail": "Signing failed. No transcript was issued."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         payload = build_transcript_payload(transcript, artefact.verification_id)
         filename = f"{transcript.reference_code}-v{transcript.version}-signed.pdf"
         now = timezone.now()
@@ -444,6 +537,8 @@ class TranscriptRevokeView(APIView):
     permission_classes = [IsRegistryOrAdmin]
 
     def post(self, request, transcript_id):
+        if role_of(request.user) not in REGISTRY_WORKFLOW_ROLES:
+            return _forbidden("Only Registry Officer or Super Admin can revoke transcripts.")
         transcript = _get_transcript_or_404(transcript_id)
         if transcript.status != TranscriptStatus.ISSUED:
             return Response(
@@ -497,6 +592,8 @@ class TranscriptCancelView(APIView):
     permission_classes = [IsStudent]
 
     def post(self, request, transcript_id):
+        if not is_student(request.user):
+            return _forbidden("Only students can cancel their transcript requests.")
         transcript = _get_transcript_or_404(transcript_id)
         if transcript.student.user_id != request.user.id:
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
@@ -524,6 +621,8 @@ class TranscriptReplaceView(APIView):
     permission_classes = [IsRegistryOrAdmin]
 
     def post(self, request, transcript_id):
+        if role_of(request.user) not in REGISTRY_WORKFLOW_ROLES:
+            return _forbidden("Only Registry Officer or Super Admin can replace transcripts.")
         original = _get_transcript_or_404(transcript_id)
         if original.status not in {TranscriptStatus.REVOKED, TranscriptStatus.ISSUED}:
             return Response(
@@ -602,37 +701,25 @@ class TranscriptReplaceView(APIView):
 
 
 class TranscriptDownloadView(APIView):
-    """GET /api/v1/transcripts/{id}/download/ — Stream official PDF document."""
+    """GET /api/v1/transcripts/{id}/download/: Stream transcript PDF document.
+
+    Students get only their own issued PDF. Draft PDFs are limited to
+    Super Admin, Registry Officer, and department scoped HOD, Authorized
+    Approver, or Examination Officer. Auditors get no PDF download.
+    """
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request, transcript_id):
         transcript = _get_transcript_or_404(transcript_id)
 
-        if request.user.role in STUDENT_ROLES:
-            if transcript.student.user_id != request.user.id:
-                return Response(
-                    {"detail": "You can only download your own transcripts."},
-                    status=status.HTTP_403_FORBIDDEN,
-                )
-            if transcript.status != TranscriptStatus.ISSUED:
+        if not can_download_transcript(request.user, transcript):
+            if is_student(request.user) and transcript.student.user_id == request.user.id:
                 return Response(
                     {"detail": "Only officially issued transcripts are available for student download."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-        elif request.user.role not in {
-            UserRole.REGISTRY_OFFICER,
-            UserRole.REGISTRAR,
-            UserRole.SUPER_ADMIN,
-            UserRole.AUDITOR,
-            UserRole.HOD,
-            UserRole.APPROVER,
-            UserRole.EXAM_OFFICER,
-        }:
-            return Response(
-                {"detail": "You do not have permission to download this transcript."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+            return _forbidden("You do not have permission to download this transcript.")
 
         if not transcript.pdf_file:
             return Response(
@@ -640,13 +727,15 @@ class TranscriptDownloadView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
+        is_issued = transcript.status == TranscriptStatus.ISSUED
+        kind = "official issued" if is_issued else f"{transcript.status.lower()} draft"
         log_audit_event(
             event_type=AuditEventType.TRANSCRIPT_DOWNLOADED,
             actor=request.user,
             target_ref=transcript.reference_code,
             outcome=AuditOutcome.SUCCESS,
             request=request,
-            details=f"Downloaded official PDF for {transcript.reference_code} (v{transcript.version}).",
+            details=f"Downloaded {kind} PDF for {transcript.reference_code} (v{transcript.version}).",
         )
         filename = f"{transcript.reference_code}-v{transcript.version}.pdf"
         return FileResponse(
@@ -668,13 +757,19 @@ class VerifyByIdView(APIView):
         raw_id = (verification_id or "").strip().lstrip("#")
         transcript = None
         if raw_id:
+            # Only the opaque verification ID from the QR code or issued
+            # PDF is accepted. The sequential reference code is predictable
+            # and must not work as a public lookup key.
             transcript = (
                 TranscriptRequest.objects.select_related("student__user")
-                .filter(Q(verification_id__iexact=raw_id) | Q(reference_code__iexact=raw_id))
+                .filter(verification_id__iexact=raw_id)
                 .first()
             )
 
-        if transcript is None:
+        if transcript is None or transcript.status not in {
+            TranscriptStatus.ISSUED,
+            TranscriptStatus.REVOKED,
+        }:
             _record_verification_log(
                 request,
                 transcript=None,
@@ -737,34 +832,7 @@ class VerifyByIdView(APIView):
                     "revoked_at": transcript.revoked_at.strftime("%Y-%m-%dT%H:%M:%SZ")
                     if transcript.revoked_at
                     else None,
-                    "revocation_reason": transcript.revocation_reason,
                     "message": "This transcript was previously issued and has been officially revoked.",
-                },
-                status=status.HTTP_200_OK,
-            )
-
-        if transcript.status != TranscriptStatus.ISSUED:
-            _record_verification_log(
-                request,
-                transcript=transcript,
-                queried_id=str(transcript.verification_id),
-                method=VerificationLog.VerificationMethod.QR_LOOKUP,
-                outcome="PENDING",
-            )
-            log_audit_event(
-                event_type=AuditEventType.VERIFICATION_LOOKUP,
-                actor=request.user,
-                target_ref=str(transcript.verification_id),
-                outcome=AuditOutcome.WARNING,
-                request=request,
-                details=f"Public verification lookup matched non-issued transcript ({transcript.status}).",
-            )
-            return Response(
-                {
-                    "status": "PENDING",
-                    "transcript_ref": transcript.reference_code,
-                    "verification_id": str(transcript.verification_id),
-                    "message": "A record exists but has not completed official issuance.",
                 },
                 status=status.HTTP_200_OK,
             )
@@ -877,10 +945,7 @@ class VerifyDocumentUploadView(APIView):
         if raw_verification_id:
             transcript = (
                 TranscriptRequest.objects.select_related("student__user")
-                .filter(
-                    Q(verification_id__iexact=raw_verification_id)
-                    | Q(reference_code__iexact=raw_verification_id)
-                )
+                .filter(verification_id__iexact=raw_verification_id)
                 .first()
             )
 
@@ -895,7 +960,21 @@ class VerifyDocumentUploadView(APIView):
             if transcript is not None:
                 prelim = verify_uploaded_pdf(pdf_bytes, expected_sha256=transcript.sha256_hash)
 
-        if transcript is None or not prelim["document_hash_match"] or not prelim["signature_valid"]:
+        supplied_id_mismatch = bool(
+            raw_verification_id
+            and (
+                transcript is None
+                or not transcript.verification_id
+                or transcript.verification_id.lower() != raw_verification_id.lower()
+            )
+        )
+        if (
+            transcript is None
+            or supplied_id_mismatch
+            or transcript.status not in {TranscriptStatus.ISSUED, TranscriptStatus.REVOKED}
+            or not prelim["document_hash_match"]
+            or not prelim["signature_valid"]
+        ):
             _record_verification_log(
                 request,
                 transcript=transcript,
@@ -914,7 +993,7 @@ class VerifyDocumentUploadView(APIView):
             return Response(
                 {
                     "status": "INVALID",
-                    "verification_id": str(transcript.verification_id) if (transcript and transcript.verification_id) else (raw_verification_id or None),
+                    "verification_id": raw_verification_id or None,
                     "signature_valid": bool(prelim["signature_valid"]),
                     "document_hash_match": bool(prelim["document_hash_match"]),
                     "message": (
@@ -964,29 +1043,11 @@ class VerifyDocumentUploadView(APIView):
                     "revoked_at": transcript.revoked_at.strftime("%Y-%m-%dT%H:%M:%SZ")
                     if transcript.revoked_at
                     else None,
-                    "revocation_reason": transcript.revocation_reason,
                     "signature_valid": True,
                     "document_hash_match": True,
                     "certificate_subject": transcript.certificate_subject or prelim["certificate_subject"],
                     "certificate_issuer": transcript.certificate_issuer or prelim["certificate_issuer"],
                     "message": "This transcript matches an issued document that has since been officially revoked.",
-                },
-                status=status.HTTP_200_OK,
-            )
-
-        if transcript.status != TranscriptStatus.ISSUED:
-            _record_verification_log(
-                request,
-                transcript=transcript,
-                queried_id=str(transcript.verification_id),
-                method=VerificationLog.VerificationMethod.PDF_UPLOAD,
-                outcome="PENDING",
-            )
-            return Response(
-                {
-                    "status": "PENDING",
-                    "verification_id": str(transcript.verification_id),
-                    "message": "A matching record exists but has not completed official issuance.",
                 },
                 status=status.HTTP_200_OK,
             )
@@ -1040,22 +1101,37 @@ class VerifyDocumentUploadView(APIView):
 
 
 class SystemOverviewView(APIView):
-    """GET /api/v1/admin/overview/ — Real-time PostgreSQL institutional governance metrics."""
+    """GET /api/v1/admin/overview/: Institutional governance metrics.
+
+    Count definitions, kept on the same response keys the frontend uses:
+    - pending_requests: every status still awaiting a workflow decision
+      (SUBMITTED, PENDING_REVIEW, UNDER_REVIEW, ACADEMIC_VERIFICATION).
+    - approved_transcripts: every request that has passed approval,
+      including generated, issued, and revoked ones.
+    - issued_transcripts: currently ISSUED only. Revoked is separate.
+    - security_alerts_open: unresolved security audit failures, matching
+      the unresolved rows in the security alerts list, with no time cut.
+    """
 
     permission_classes = [IsOverviewViewer]
 
     def get(self, request):
+        if role_of(request.user) not in {
+            UserRole.SUPER_ADMIN,
+            UserRole.AUDITOR,
+            UserRole.REGISTRY_OFFICER,
+        }:
+            return _forbidden("You do not have permission to view the system overview.")
         since_24h = timezone.now() - timedelta(hours=24)
 
-        pending_statuses = [
-            TranscriptStatus.SUBMITTED,
-            TranscriptStatus.UNDER_REVIEW,
-            TranscriptStatus.ACADEMIC_VERIFICATION,
-        ]
         verifications_24h = VerificationLog.objects.filter(timestamp__gte=since_24h).count()
         security_alerts_open = AuditEvent.objects.filter(
             outcome=AuditOutcome.FAILURE,
-            timestamp__gte=since_24h,
+            event_type__in=[
+                AuditEventType.LOGIN,
+                AuditEventType.MFA_VERIFIED,
+                AuditEventType.TRANSCRIPT_REVOKED,
+            ],
         ).count()
 
         active_key = CryptographicKey.objects.filter(
@@ -1070,9 +1146,11 @@ class SystemOverviewView(APIView):
             {
                 "total_users": User.objects.count(),
                 "total_students": StudentProfile.objects.count(),
-                "pending_requests": TranscriptRequest.objects.filter(status__in=pending_statuses).count(),
+                "pending_requests": TranscriptRequest.objects.filter(
+                    status__in=PENDING_STATUSES
+                ).count(),
                 "approved_transcripts": TranscriptRequest.objects.filter(
-                    status=TranscriptStatus.APPROVED
+                    status__in=APPROVED_COUNT_STATUSES
                 ).count(),
                 "issued_transcripts": TranscriptRequest.objects.filter(
                     status=TranscriptStatus.ISSUED

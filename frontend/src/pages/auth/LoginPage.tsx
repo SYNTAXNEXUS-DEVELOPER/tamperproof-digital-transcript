@@ -253,7 +253,7 @@ export const LoginPage: React.FC = () => {
                     <motion.span layoutId="login-cat-pill" className="mx-seg-pill" transition={spring.snappy} />
                   )}
                   <GraduationCap size={14} />
-                  <span className="vpp-label-desktop">Student / Grad</span>
+                  <span className="vpp-label-desktop">Student</span>
                   <span className="vpp-label-mobile">Student</span>
                 </button>
                 <button
@@ -592,7 +592,7 @@ export const LoginPage: React.FC = () => {
                 }}
               >
                 <div style={{ fontWeight: 700, color: '#5c3a21', marginBottom: 6 }}>
-                  Isolated Mock Preview — Quick Fill (staff MFA: any 6 digits):
+                  Isolated Mock Preview (local development only) - Quick Fill:
                 </div>
                 <div className="row-center" style={{ gap: 5 }}>
                   {[
@@ -694,7 +694,7 @@ export const LoginPage: React.FC = () => {
       >
         <div className="stack-md">
           <p className="body-sm">
-            Student and graduate accounts are provisioned directly from verified Academic Registry records using your Matriculation Number and institutional email address.
+            Student accounts are provisioned directly from verified Academic Registry records using your Matriculation Number and institutional email address.
           </p>
           <Alert tone="info">
             To activate a first-time account or recover access, use <Link to="/forgot-password">Forgot Password</Link> with your university email or contact <strong>{PORTAL_CONFIG.registryEmail}</strong>.

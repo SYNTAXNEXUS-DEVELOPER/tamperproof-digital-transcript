@@ -6,6 +6,7 @@ import tempfile
 from django.contrib.auth.tokens import default_token_generator
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
+from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 import pyotp
@@ -36,7 +37,6 @@ TEMP_MEDIA_ROOT = tempfile.mkdtemp(prefix="veritranscript_test_media_")
 
 @override_settings(
     MEDIA_ROOT=TEMP_MEDIA_ROOT,
-    MFA_DEV_BYPASS_CODE="",
     PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"],
 )
 class VeriTranscriptBackendAPITestCase(APITestCase):
@@ -60,6 +60,7 @@ class VeriTranscriptBackendAPITestCase(APITestCase):
             role=UserRole.REGISTRY_OFFICER,
             department="Academic Registry",
             mfa_enabled=True,
+            mfa_enrolled_at=timezone.now(),
         )
         self.exam_officer = User.objects.create_user(
             email="exams@university.edu.ng",
@@ -347,7 +348,10 @@ class VeriTranscriptBackendAPITestCase(APITestCase):
         premature_sign = self.client.post(f"/api/v1/transcripts/{trx_id}/sign/")
         self.assertEqual(premature_sign.status_code, status.HTTP_400_BAD_REQUEST)
 
-        # 2. HOD approves
+        # 2. Registry reviews and routes, then HOD approves
+        self._authenticate(self.registry)
+        self.assertEqual(self.client.post(f"/api/v1/transcripts/{trx_id}/review/").status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.post(f"/api/v1/transcripts/{trx_id}/verify-records/").status_code, status.HTTP_200_OK)
         self._authenticate(self.hod)
         approve_res = self.client.post(f"/api/v1/transcripts/{trx_id}/approve/")
         self.assertEqual(approve_res.status_code, status.HTTP_200_OK)
@@ -365,11 +369,14 @@ class VeriTranscriptBackendAPITestCase(APITestCase):
         self.assertEqual(gen_res.status_code, status.HTTP_200_OK)
         self.assertEqual(gen_res.data["status"], TranscriptStatus.GENERATED)
 
-        # Public lookup while GENERATED (not yet issued) -> PENDING
+        # Public lookup while GENERATED (not yet issued) must not leak existence
+        self.assertIsNone(gen_res.data["verification_id"])
+        unissued_id = TranscriptRequest.objects.get(pk=trx_id).verification_id
         self.client.force_authenticate(user=None)
-        pending_verify = self.client.get(f"/api/v1/verify/{gen_res.data['verification_id']}/")
+        pending_verify = self.client.get(f"/api/v1/verify/{unissued_id}/")
         self.assertEqual(pending_verify.status_code, status.HTTP_200_OK)
-        self.assertEqual(pending_verify.data["status"], "PENDING")
+        self.assertEqual(pending_verify.data["status"], "NOT_FOUND")
+        self.assertNotIn("verification_id", pending_verify.data)
 
         # 4. Registry signs & issues transcript
         self._authenticate(self.registry)
@@ -459,7 +466,7 @@ class VeriTranscriptBackendAPITestCase(APITestCase):
         rev_lookup = self.client.get(f"/api/v1/verify/{verification_id}/")
         self.assertEqual(rev_lookup.status_code, status.HTTP_200_OK)
         self.assertEqual(rev_lookup.data["status"], "REVOKED")
-        self.assertIn("Grade correction", rev_lookup.data["revocation_reason"])
+        self.assertNotIn("revocation_reason", rev_lookup.data)
 
         # 10. Registry creates replacement version v2
         self._authenticate(self.registry)

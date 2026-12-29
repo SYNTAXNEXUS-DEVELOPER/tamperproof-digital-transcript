@@ -44,7 +44,7 @@ const AnimatedRoutes: React.FC = () => {
         <Route
           path="/student"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT', 'GRADUATE']}>
+            <ProtectedRoute allowedRoles={['STUDENT']}>
               <StudentDashboard />
             </ProtectedRoute>
           }
@@ -52,7 +52,7 @@ const AnimatedRoutes: React.FC = () => {
         <Route
           path="/registry"
           element={
-            <ProtectedRoute allowedRoles={['REGISTRY_OFFICER', 'REGISTRAR']}>
+            <ProtectedRoute allowedRoles={['REGISTRY_OFFICER']}>
               <RegistryDashboard />
             </ProtectedRoute>
           }

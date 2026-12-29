@@ -1,4 +1,4 @@
-import { apiDownloadBlob, apiRequest, getStoredTokens, USE_MOCK_API } from './client';
+import { apiDownloadBlob, apiRequest, getStoredTokens, setStoredTokens, USE_MOCK_API } from './client';
 import {
   MOCK_ACCESS_EVENTS,
   MOCK_AUDIT_EVENTS,
@@ -100,17 +100,20 @@ export const authService = {
   async logout(): Promise<void> {
     if (USE_MOCK_API) return;
     try {
-      await apiRequest('/auth/logout/', { method: 'POST' });
+      const { refresh } = getStoredTokens();
+      await apiRequest('/auth/logout/', { method: 'POST', body: refresh ? { refresh } : {} });
     } catch {
-      // Best-effort audit log on logout
+      // Best-effort token revocation and audit log on logout
     }
   },
 
   async changePassword(newPassword: string, currentPassword?: string): Promise<{ detail: string; user: User }> {
-    return apiRequest('/auth/change-password/', {
+    const res = await apiRequest<{ detail: string; user: User; tokens?: { access: string; refresh: string } }>('/auth/change-password/', {
       method: 'POST',
       body: { new_password: newPassword, current_password: currentPassword || '' },
     });
+    if (res.tokens) setStoredTokens(res.tokens.access, res.tokens.refresh);
+    return res;
   },
 
   async sendEmailVerification(): Promise<{ detail: string; email_configured: boolean }> {
@@ -988,14 +991,15 @@ export const adminAuditService = {
     password?: string;
     generate_password?: boolean;
     must_change_password?: boolean;
+    mfa_enabled?: boolean;
   }): Promise<User & { generated_password?: string }> {
     if (USE_MOCK_API) {
       await delay();
       const created: User = {
         id: `usr-${Date.now()}`,
         ...payload,
-        mfa_enabled: payload.role !== 'STUDENT',
-        is_active: true,
+        mfa_enabled: payload.mfa_enabled ?? payload.role !== 'STUDENT',
+        is_active: payload.is_active ?? true,
       };
       MOCK_USERS.push(created);
       return created;

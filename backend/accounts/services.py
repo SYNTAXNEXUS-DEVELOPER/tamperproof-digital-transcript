@@ -25,17 +25,68 @@ PERSONAL_EMAIL_DOMAINS = {
 }
 
 
-def generate_secure_password(length: int = 10) -> str:
-    """Generate a readable, unique temporary password (e.g. VT-4829-Km) easy to communicate."""
+def generate_secure_password(length: int = 16) -> str:
+    """Generate a high entropy temporary password.
+
+    At least 16 characters drawn with the secrets module from letters,
+    digits and symbols (roughly 95+ bits), with every character class
+    represented. The old fixed pattern format is gone. Callers passing a
+    shorter length still get 16.
+    """
+    length = max(16, int(length or 16))
     upper = "ABCDEFGHJKLMNPQRSTUVWXYZ"
-    lower = "abcdefghijkmnopqrstuvwxyz"
+    lower = "abcdefghijkmnpqrstuvwxyz"
     digits = "23456789"
-    num_part = "".join(secrets.choice(digits) for _ in range(4))
-    alpha_part = f"{secrets.choice(upper)}{secrets.choice(lower)}{secrets.choice(upper)}"
-    if length > 10:
-        extra = "".join(secrets.choice(upper + lower + digits) for _ in range(length - 10))
-        return f"VT-{num_part}-{alpha_part}{extra}"
-    return f"VT-{num_part}-{alpha_part}"
+    symbols = "!@#$%*?-_"
+    alphabet = upper + lower + digits + symbols
+    chars = [
+        secrets.choice(upper),
+        secrets.choice(lower),
+        secrets.choice(digits),
+        secrets.choice(symbols),
+    ]
+    chars.extend(secrets.choice(alphabet) for _ in range(length - len(chars)))
+    secrets.SystemRandom().shuffle(chars)
+    return "".join(chars)
+
+
+def revoke_all_refresh_tokens(user) -> int:
+    """Blacklist every outstanding refresh token for a user.
+
+    Returns how many tokens were newly blacklisted. Tokens issued before
+    the token_blacklist app was installed have no outstanding-token row and
+    cannot be revoked this way; they expire on their own schedule.
+    """
+    if user is None or not getattr(user, "pk", None):
+        return 0
+    try:
+        from rest_framework_simplejwt.token_blacklist.models import (
+            BlacklistedToken,
+            OutstandingToken,
+        )
+    except Exception:
+        return 0
+    outstanding = OutstandingToken.objects.filter(user=user).exclude(
+        id__in=BlacklistedToken.objects.values_list("token_id", flat=True)
+    )
+    count = 0
+    for token in outstanding:
+        BlacklistedToken.objects.get_or_create(token=token)
+        count += 1
+    return count
+
+
+def invalidate_mfa_sessions(user) -> int:
+    """Kill any unused MFA challenge sessions for a user."""
+    from django.utils import timezone
+
+    from accounts.models import MFASession
+
+    if user is None or not getattr(user, "pk", None):
+        return 0
+    return MFASession.objects.filter(user=user, used_at__isnull=True).update(
+        used_at=timezone.now()
+    )
 
 
 def get_role_portal_path(role: str) -> str:
@@ -43,13 +94,11 @@ def get_role_portal_path(role: str) -> str:
     mapping = {
         "SUPER_ADMIN": "/admin",
         "REGISTRY_OFFICER": "/registry",
-        "REGISTRAR": "/registry",
         "HOD": "/hod",
         "APPROVER": "/hod",
         "EXAM_OFFICER": "/exam",
         "AUDITOR": "/auditor",
         "STUDENT": "/student",
-        "GRADUATE": "/student",
     }
     return mapping.get((role or "").upper(), "/student")
 

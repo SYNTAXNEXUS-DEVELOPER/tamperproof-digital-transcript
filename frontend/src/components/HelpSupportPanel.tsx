@@ -28,7 +28,7 @@ export const HelpSupportPanel: React.FC = () => {
   const toast = useToast();
   const [searchParams] = useSearchParams();
   const requestedTicket = searchParams.get('ticket') || '';
-  const isSupportAdmin = ['SUPER_ADMIN', 'REGISTRY_OFFICER', 'REGISTRAR'].includes(user?.role || '');
+  const isSupportAdmin = ['SUPER_ADMIN', 'REGISTRY_OFFICER'].includes(user?.role || '');
 
   const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
   const [selected, setSelected] = useState<SupportTicketItem | null>(null);

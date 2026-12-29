@@ -30,7 +30,16 @@ export const TranscriptPreviewModal: React.FC<TranscriptPreviewModalProps> = ({
   const studentResults = results.filter((r) => r.student_id === transcript.student_id && r.approved);
   const totalCredits = studentResults.reduce((sum, r) => sum + (Number(r.credit_unit) || 0), 0);
   const hasPdf = ['GENERATED', 'DIGITALLY_SIGNED', 'ISSUED', 'REVOKED'].includes(transcript.status);
-  const isDraft = !['DIGITALLY_SIGNED', 'ISSUED'].includes(transcript.status);
+  const isIssued = transcript.status === 'ISSUED';
+  const isDraft = !isIssued;
+  // QR and verification code exist only once the transcript is issued.
+  const showVerification = isIssued && Boolean(transcript.verification_id);
+  const downloadLabel =
+    transcript.status === 'ISSUED' || transcript.status === 'DIGITALLY_SIGNED'
+      ? 'Download Signed PDF'
+      : transcript.status === 'REVOKED'
+        ? 'Download Draft PDF (Revoked)'
+        : 'Download Draft PDF';
 
   const handleDownloadPdf = async () => {
     setBusyPdf(true);
@@ -85,12 +94,12 @@ export const TranscriptPreviewModal: React.FC<TranscriptPreviewModalProps> = ({
           <div className="row-center" style={{ gap: 8, flexWrap: 'wrap' }}>
             <Button type="button" variant="outline" size="sm" onClick={handlePrintPdf} disabled={busyPdf}>
               <Printer size={14} />
-              <span>Print Official Sheet</span>
+              <span>{isIssued ? 'Print Official Sheet' : 'Print Draft Sheet'}</span>
             </Button>
             {hasPdf && (
               <Button type="button" variant="primary" size="sm" onClick={handleDownloadPdf} loading={busyPdf}>
                 <Download size={14} />
-                <span>Download Signed PDF</span>
+                <span>{downloadLabel}</span>
               </Button>
             )}
           </div>
@@ -251,10 +260,16 @@ export const TranscriptPreviewModal: React.FC<TranscriptPreviewModalProps> = ({
               <div className="vt-ts-attest">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#0f172a', fontWeight: 700 }}>
                   <ShieldCheck size={16} style={{ color: '#006a63', flexShrink: 0 }} />
-                  <span>PAdES-LTA Cryptographic Seal &amp; Tamper-Evident Verification</span>
+                  <span>
+                    {isIssued
+                      ? 'PAdES-LTA Cryptographic Seal & Tamper-Evident Verification'
+                      : transcript.status === 'REVOKED'
+                        ? 'Revoked Transcript - No Longer Valid for Verification'
+                        : 'Draft Preview - Not Signed or Issued'}
+                  </span>
                 </div>
                 <div>
-                  {transcript.verification_id ? (
+                  {showVerification ? (
                     <span className="mono" style={{ fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <span>Verification ID: <strong>{transcript.verification_id}</strong></span>
                       <button
@@ -275,28 +290,50 @@ export const TranscriptPreviewModal: React.FC<TranscriptPreviewModalProps> = ({
                       </button>
                     </span>
                   ) : (
-                    <span>Verification ID will be assigned upon cryptographic signing and issuance.</span>
+                    <span>
+                      {isIssued
+                        ? 'Verification details are not available for this transcript yet.'
+                        : 'Verification code and QR code are available only after issuance.'}
+                    </span>
                   )}
                 </div>
-                {transcript.sha256_hash && (
+                {showVerification && transcript.sha256_hash && (
                   <div className="mono" style={{ fontSize: 10.5, color: '#475569', wordBreak: 'break-all' }}>
                     SHA-256: {transcript.sha256_hash}
                   </div>
                 )}
                 <div className="vt-ts-sig-line">
-                  Authorized Registrar / Digital Signing Seal
+                  {isIssued ? 'Authorized Registrar / Digital Signing Seal' : 'Signature and seal are applied at issuance'}
                 </div>
               </div>
 
               <div className="vt-ts-verify-box">
-                <TranscriptQRCode
-                  value={
-                    transcript.verification_id
-                      ? `${window.location.origin}/transcript/${transcript.verification_id}`
-                      : `${window.location.origin}/verify`
-                  }
-                  size={86}
-                />
+                {showVerification ? (
+                  <TranscriptQRCode
+                    value={`${window.location.origin}/transcript/${transcript.verification_id}`}
+                    size={86}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: 86,
+                      height: 86,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      textAlign: 'center',
+                      border: '1px dashed #cbd5e1',
+                      borderRadius: 8,
+                      color: '#64748b',
+                      fontSize: 10.5,
+                      lineHeight: '14px',
+                      padding: 6,
+                      boxSizing: 'border-box',
+                    }}
+                  >
+                    QR code available after issuance
+                  </div>
+                )}
               </div>
             </footer>
           </div>

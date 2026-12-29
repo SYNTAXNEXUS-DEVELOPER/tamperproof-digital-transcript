@@ -3,9 +3,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Award, CheckCheck, CheckCircle2, Clock, Globe, Lock, LogOut, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { authService, notificationService } from '../api/services';
+import { PORTAL_CONFIG } from '../config/portal';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { Alert, Button, InputField, Modal } from '../components/ui';
+import { TranscriptQRCode } from '../components/TranscriptQRCode';
 import {
   HamburgerButton,
   LiquidScrollProgress,
@@ -61,6 +63,12 @@ export const PortalShell: React.FC<PortalShellProps> = ({
   const [confirmPw, setConfirmPw] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
   const [pwErr, setPwErr] = useState<string | null>(null);
+  const [mfaSetupUri, setMfaSetupUri] = useState<string | null>(null);
+  const [mfaSetupSecret, setMfaSetupSecret] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [mfaErr, setMfaErr] = useState<string | null>(null);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
 
   const loadNotifications = useCallback(async () => {
     try {
@@ -154,6 +162,40 @@ export const PortalShell: React.FC<PortalShellProps> = ({
       setPwErr(err instanceof Error ? err.message : 'Unable to update password.');
     } finally {
       setPwBusy(false);
+    }
+  };
+
+  const handleStartMfaEnrolment = async () => {
+    setMfaBusy(true);
+    setMfaErr(null);
+    try {
+      const res = await authService.setupMfa();
+      setMfaSetupUri(res.otpauth_uri);
+      setMfaSetupSecret(res.mfa_secret);
+    } catch (err) {
+      setMfaErr(err instanceof Error ? err.message : 'Unable to start authenticator setup.');
+    } finally {
+      setMfaBusy(false);
+    }
+  };
+
+  const handleConfirmMfaEnrolment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMfaBusy(true);
+    setMfaErr(null);
+    try {
+      const res = await authService.confirmMfa(mfaCode);
+      setRecoveryCodes(res.recovery_codes);
+      setMfaSetupUri(null);
+      setMfaSetupSecret(null);
+      setMfaCode('');
+      const me = await authService.getCurrentUser();
+      setUser(me);
+      toast.success('Authenticator enabled.');
+    } catch (err) {
+      setMfaErr(err instanceof Error ? err.message : 'Invalid authenticator code.');
+    } finally {
+      setMfaBusy(false);
     }
   };
 
@@ -413,6 +455,49 @@ export const PortalShell: React.FC<PortalShellProps> = ({
         </form>
       </Modal>
 
+      <Modal
+        open={Boolean(recoveryCodes || (user?.mfa_enrolment_required && !user?.must_change_password))}
+        onClose={() => {}}
+        title="Set Up Authenticator"
+      >
+        <div className="stack-md">
+          <Alert tone="info">
+            Staff and administrator accounts must use an authenticator app. Set it up now to continue.
+          </Alert>
+          {mfaErr && <Alert tone="error">{mfaErr}</Alert>}
+          {recoveryCodes ? (
+            <>
+              <Alert tone="warning" title="Save Your Single-Use Recovery Codes">
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 6, marginTop: 8 }}>
+                  {recoveryCodes.map((c) => (
+                    <code key={c} className="mono-sm" style={{ background: '#fff', padding: '4px 6px', borderRadius: 4 }}>{c}</code>
+                  ))}
+                </div>
+              </Alert>
+              <Button type="button" variant="primary" onClick={() => setRecoveryCodes(null)}>
+                I Have Saved Them, Continue
+              </Button>
+            </>
+          ) : !mfaSetupUri ? (
+            <Button type="button" variant="primary" loading={mfaBusy} onClick={handleStartMfaEnrolment}>
+              Start Authenticator Setup
+            </Button>
+          ) : (
+            <form onSubmit={handleConfirmMfaEnrolment} className="stack-md">
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center' }}>
+                <TranscriptQRCode value={mfaSetupUri} size={156} label="Authenticator QR Code" />
+                <div className="stack-sm" style={{ flex: '1 1 220px' }}>
+                  <div className="body-sm">Manual Setup Key:</div>
+                  <code className="mono-sm" style={{ padding: '6px 10px', background: '#f7efe3', borderRadius: 6 }}>{mfaSetupSecret}</code>
+                  <InputField label="6-Digit Verification Code" required mono maxLength={6} placeholder="Enter 6-digit code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} />
+                </div>
+              </div>
+              <Button type="submit" variant="primary" loading={mfaBusy}>Confirm and Enable Authenticator</Button>
+            </form>
+          )}
+        </div>
+      </Modal>
+
       <footer className="vt-landing-footer">
         <div className="vt-landing-footer-inner">
           <div className="row-center" style={{ gap: 10 }}>
@@ -429,9 +514,9 @@ export const PortalShell: React.FC<PortalShellProps> = ({
           <div className="vt-landing-footer-links">
             <Link to="/verify">Verify Portal</Link>
             <span>•</span>
-            <Link to="/about">Privacy &amp; Trust</Link>
+            <Link to="/about#privacy">Privacy &amp; Trust</Link>
             <span>•</span>
-            <a href="mailto:registrar@university.edu.ng">Support</a>
+            <a href={`mailto:${PORTAL_CONFIG.registryEmail}`}>Support</a>
           </div>
         </div>
         <div className="vt-landing-footer-icons" aria-hidden="true">

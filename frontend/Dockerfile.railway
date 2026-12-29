@@ -8,10 +8,10 @@ RUN npm ci
 COPY frontend/ ./
 
 ARG VITE_API_BASE_URL=/api/v1
-ARG VITE_USE_MOCK_API=false
 ARG VITE_SITE_URL=https://digitaltranscriptsystem.up.railway.app
+# Mock mode must stay off in deployed builds; the app also forces it off in production.
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
-    VITE_USE_MOCK_API=$VITE_USE_MOCK_API \
+    VITE_USE_MOCK_API=false \
     VITE_SITE_URL=$VITE_SITE_URL
 
 RUN npm run build

@@ -26,6 +26,8 @@ class UserSerializer(serializers.ModelSerializer):
     current_level = serializers.SerializerMethodField()
     account_status = serializers.SerializerMethodField()
     suspended_by_name = serializers.SerializerMethodField()
+    mfa_enrolment_required = serializers.SerializerMethodField()
+    account_setup_required = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -43,6 +45,8 @@ class UserSerializer(serializers.ModelSerializer):
             "email_verified",
             "must_change_password",
             "mfa_enabled",
+            "mfa_enrolment_required",
+            "account_setup_required",
             "is_active",
             "account_status",
             "failed_login_attempts",
@@ -91,6 +95,12 @@ class UserSerializer(serializers.ModelSerializer):
             return "LOCKED"
         return "ACTIVE"
 
+    def get_mfa_enrolment_required(self, obj: User) -> bool:
+        return obj.mfa_enrolment_required
+
+    def get_account_setup_required(self, obj: User) -> bool:
+        return obj.account_setup_required
+
     def get_suspended_by_name(self, obj: User):
         return obj.suspended_by.full_name if obj.suspended_by else None
 
@@ -109,7 +119,7 @@ class UserCreateSerializer(serializers.Serializer):
     is_active = serializers.BooleanField(required=False, default=True)
     password = serializers.CharField(required=False, allow_blank=True, write_only=True, trim_whitespace=False)
     generate_password = serializers.BooleanField(required=False, default=False)
-    must_change_password = serializers.BooleanField(required=False, default=False)
+    must_change_password = serializers.BooleanField(required=False)
     mfa_enabled = serializers.BooleanField(required=False, default=False)
 
 

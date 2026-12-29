@@ -4,7 +4,9 @@ from datetime import timedelta
 import secrets
 
 from django.conf import settings
-from django.contrib.auth import authenticate
+from django.contrib.auth.hashers import check_password as check_password_hash
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -16,6 +18,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
 import pyotp
@@ -55,6 +58,8 @@ from accounts.serializers import (
 from accounts.services import (
     create_notification,
     generate_secure_password,
+    invalidate_mfa_sessions,
+    revoke_all_refresh_tokens,
     get_role_portal_path,
     mark_notifications_read_for_ref,
     notify_roles,
@@ -82,6 +87,22 @@ def _issue_jwt_pair(user: User) -> dict:
     }
 
 
+# Precomputed hash of a throwaway value, used only to spend similar time
+# checking a password for an account that does not exist.
+_DUMMY_PASSWORD_HASH = (
+    "pbkdf2_sha256$600000$dummysaltdummysalt$"
+    "0000000000000000000000000000000000000000000="
+)
+
+
+def _setup_flags(user: User) -> dict:
+    return {
+        "must_change_password": user.must_change_password,
+        "mfa_enrolment_required": user.mfa_enrolment_required,
+        "account_setup_required": user.account_setup_required,
+    }
+
+
 def _frontend_base_url() -> str:
     base = settings.PUBLIC_VERIFICATION_BASE_URL
     for suffix in ("/verify", "/transcript"):
@@ -91,7 +112,7 @@ def _frontend_base_url() -> str:
 
 
 class LoginView(APIView):
-    """POST /api/v1/auth/login/ — Authenticate credentials, enforce role-category separation & MFA."""
+    """POST /api/v1/auth/login/ - Authenticate credentials, enforce role-category separation & MFA."""
 
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
@@ -129,45 +150,27 @@ class LoginView(APIView):
         existing = User.objects.filter(email=email).first()
         policy = InstitutionalSettings.get_solo()
 
-        if existing and existing.locked_until and timezone.now() < existing.locked_until:
-            log_audit_event(
-                event_type=AuditEventType.LOGIN,
-                actor_name=existing.full_name,
-                actor_role=existing.role,
-                target_ref=email,
-                outcome=AuditOutcome.FAILURE,
-                request=request,
-                details="Login rejected: account temporarily locked due to repeated failed attempts.",
-            )
-            return Response(
-                {"detail": "Account temporarily locked due to repeated failed login attempts. Try again later."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+        # Verify the password before revealing anything about the account.
+        # Locked or suspended status is only disclosed after a correct
+        # password, so this endpoint cannot be used to enumerate accounts.
+        if existing is not None:
+            password_ok = existing.check_password(password)
+        else:
+            check_password_hash(password, _DUMMY_PASSWORD_HASH)
+            password_ok = False
 
-        if existing and not existing.is_active:
-            log_audit_event(
-                event_type=AuditEventType.LOGIN,
-                actor_name=existing.full_name,
-                actor_role=existing.role,
-                target_ref=email,
-                outcome=AuditOutcome.FAILURE,
-                request=request,
-                details="Login rejected: account is suspended.",
-            )
-            return Response(
-                {"detail": "This account has been suspended. Contact the Super Administrator."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        user = authenticate(request, username=email, password=password)
-        if user is None:
-            if existing:
-                existing.failed_login_attempts += 1
-                if existing.failed_login_attempts >= max(3, policy.max_failed_logins):
-                    existing.locked_until = timezone.now() + timedelta(minutes=max(1, policy.lockout_minutes))
+        if not password_ok:
+            if existing is not None and existing.is_active:
+                already_locked = bool(
+                    existing.locked_until and timezone.now() < existing.locked_until
+                )
+                if not already_locked:
+                    existing.failed_login_attempts += 1
+                    if existing.failed_login_attempts >= max(3, policy.max_failed_logins):
+                        existing.locked_until = timezone.now() + timedelta(
+                            minutes=max(1, policy.lockout_minutes)
+                        )
                     existing.save(update_fields=["failed_login_attempts", "locked_until"])
-                else:
-                    existing.save(update_fields=["failed_login_attempts"])
 
             log_audit_event(
                 event_type=AuditEventType.LOGIN,
@@ -183,6 +186,38 @@ class LoginView(APIView):
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
+        user = existing
+
+        if user.locked_until and timezone.now() < user.locked_until:
+            log_audit_event(
+                event_type=AuditEventType.LOGIN,
+                actor_name=user.full_name,
+                actor_role=user.role,
+                target_ref=email,
+                outcome=AuditOutcome.FAILURE,
+                request=request,
+                details="Login rejected: account temporarily locked due to repeated failed attempts.",
+            )
+            return Response(
+                {"detail": "Account temporarily locked due to repeated failed login attempts. Try again later."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if not user.is_active:
+            log_audit_event(
+                event_type=AuditEventType.LOGIN,
+                actor_name=user.full_name,
+                actor_role=user.role,
+                target_ref=email,
+                outcome=AuditOutcome.FAILURE,
+                request=request,
+                details="Login rejected: account is suspended.",
+            )
+            return Response(
+                {"detail": "This account has been suspended. Contact the Super Administrator."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         # Enforce backend login-category role separation
         if login_category in CATEGORY_ALLOWED_ROLES:
             allowed_roles = CATEGORY_ALLOWED_ROLES[login_category]
@@ -196,7 +231,7 @@ class LoginView(APIView):
                     details=f"Login category mismatch: role '{user.role}' attempted '{login_category}' login.",
                 )
                 category_labels = {
-                    "student": "Student / Graduate",
+                    "student": "Student",
                     "staff": "Staff & Approver",
                     "admin": "Administrator",
                 }
@@ -215,7 +250,8 @@ class LoginView(APIView):
             user.locked_until = None
             user.save(update_fields=["failed_login_attempts", "locked_until"])
 
-        if user.mfa_enabled:
+        if user.mfa_enrolled:
+            invalidate_mfa_sessions(user)
             mfa_session = MFASession.objects.create(
                 user=user,
                 expires_at=timezone.now() + timedelta(minutes=settings.MFA_SESSION_TTL_MINUTES),
@@ -245,6 +281,7 @@ class LoginView(APIView):
         return Response(
             {
                 "mfa_required": False,
+                **_setup_flags(user),
                 "tokens": tokens,
                 "user": UserSerializer(user).data,
             },
@@ -253,11 +290,31 @@ class LoginView(APIView):
 
 
 class LogoutView(APIView):
-    """POST /api/v1/auth/logout/ — Audit logout event."""
+    """POST /api/v1/auth/logout/ - Revoke the supplied refresh token and audit.
+
+    The frontend should send {"refresh": "<refresh token>"}. Without it the
+    access token simply expires, but the refresh token stays usable, so
+    sending it is part of signing out properly.
+    """
 
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        raw_refresh = (request.data.get("refresh") or "").strip()
+        if raw_refresh:
+            try:
+                refresh = RefreshToken(raw_refresh)
+            except TokenError:
+                return Response(
+                    {"detail": "Refresh token is invalid or has already been revoked."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if str(refresh.get("user_id")) != str(request.user.pk):
+                return Response(
+                    {"detail": "Refresh token does not belong to this account."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            refresh.blacklist()
         log_audit_event(
             event_type=AuditEventType.LOGOUT,
             actor=request.user,
@@ -270,7 +327,7 @@ class LogoutView(APIView):
 
 
 class MFAVerifyView(APIView):
-    """POST /api/v1/auth/mfa/verify/ — Complete 6-digit TOTP or single-use recovery code verification."""
+    """POST /api/v1/auth/mfa/verify/ - Complete 6-digit TOTP or single-use recovery code verification."""
 
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
@@ -303,13 +360,14 @@ class MFAVerifyView(APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-            dev_bypass = settings.MFA_DEV_BYPASS_CODE
-            code_valid = (
-                user.verify_totp(code)
-                or user.verify_recovery_code(code)
-                or (bool(dev_bypass) and secrets.compare_digest(code, dev_bypass))
-            )
+            # TOTP or a single-use recovery code only. No shared bypass
+            # code exists in any environment.
+            code_valid = user.verify_totp(code) or user.verify_recovery_code(code)
             if not code_valid:
+                mfa_session.failed_attempts += 1
+                if mfa_session.failed_attempts >= getattr(settings, "MFA_MAX_FAILED_ATTEMPTS", 5):
+                    mfa_session.used_at = timezone.now()
+                mfa_session.save(update_fields=["failed_attempts", "used_at"])
                 log_audit_event(
                     event_type=AuditEventType.MFA_VERIFIED,
                     actor=user,
@@ -343,6 +401,7 @@ class MFAVerifyView(APIView):
         return Response(
             {
                 "mfa_required": False,
+                **_setup_flags(user),
                 "tokens": tokens,
                 "user": UserSerializer(user).data,
             },
@@ -351,7 +410,7 @@ class MFAVerifyView(APIView):
 
 
 class MFAStatusView(APIView):
-    """GET /api/v1/auth/mfa/status/ — Current user's 2FA status."""
+    """GET /api/v1/auth/mfa/status/ - Current user's 2FA status."""
 
     permission_classes = [IsAuthenticated]
 
@@ -359,19 +418,21 @@ class MFAStatusView(APIView):
         return Response(
             {
                 "mfa_enabled": request.user.mfa_enabled,
+                "mfa_enrolled": request.user.mfa_enrolled,
+                **_setup_flags(request.user),
                 "recovery_codes_remaining": len(request.user.mfa_recovery_codes or []),
             }
         )
 
 
 class MFASetupView(APIView):
-    """POST /api/v1/auth/mfa/setup/ — Generate new encrypted TOTP secret & QR provisioning URI."""
+    """POST /api/v1/auth/mfa/setup/ - Generate new encrypted TOTP secret & QR provisioning URI."""
 
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
         user = request.user
-        if user.mfa_enabled:
+        if user.mfa_enrolled:
             return Response(
                 {"detail": "Two-factor authentication is already enabled. Disable it first before configuring a new authenticator."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -392,7 +453,7 @@ class MFASetupView(APIView):
 
 
 class MFAConfirmSetupView(APIView):
-    """POST /api/v1/auth/mfa/confirm/ — Verify TOTP code, enable 2FA, and issue recovery codes."""
+    """POST /api/v1/auth/mfa/confirm/ - Verify TOTP code, enable 2FA, and issue recovery codes."""
 
     permission_classes = [IsAuthenticated]
 
@@ -405,8 +466,9 @@ class MFAConfirmSetupView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         user.mfa_enabled = True
+        user.mfa_enrolled_at = timezone.now()
         recovery_codes = user.generate_recovery_codes(8)
-        user.save(update_fields=["mfa_enabled", "mfa_recovery_codes"])
+        user.save(update_fields=["mfa_enabled", "mfa_enrolled_at", "mfa_recovery_codes"])
 
         log_audit_event(
             event_type=AuditEventType.MFA_CONFIGURED,
@@ -434,7 +496,7 @@ class MFAConfirmSetupView(APIView):
 
 
 class MFADisableView(APIView):
-    """POST /api/v1/auth/mfa/disable/ — Disable 2FA after verifying password and TOTP/recovery code."""
+    """POST /api/v1/auth/mfa/disable/ - Disable 2FA after verifying password and TOTP/recovery code."""
 
     permission_classes = [IsAuthenticated]
 
@@ -443,6 +505,11 @@ class MFADisableView(APIView):
         code = (request.data.get("code") or "").strip()
         user = request.user
 
+        if user.role in STAFF_ROLES:
+            return Response(
+                {"detail": "Two-factor authentication is required for staff and administrator accounts and cannot be disabled."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         if not user.check_password(password):
             return Response({"detail": "Current password is incorrect."}, status=status.HTTP_400_BAD_REQUEST)
         if user.mfa_enabled and not (user.verify_totp(code) or user.verify_recovery_code(code)):
@@ -452,8 +519,11 @@ class MFADisableView(APIView):
             )
 
         user.mfa_enabled = False
+        user.mfa_enrolled_at = None
         user.mfa_recovery_codes = []
-        user.save(update_fields=["mfa_enabled", "mfa_recovery_codes"])
+        user.save(update_fields=["mfa_enabled", "mfa_enrolled_at", "mfa_recovery_codes"])
+        invalidate_mfa_sessions(user)
+        revoke_all_refresh_tokens(user)
 
         log_audit_event(
             event_type=AuditEventType.MFA_CONFIGURED,
@@ -467,7 +537,7 @@ class MFADisableView(APIView):
 
 
 class CurrentUserView(APIView):
-    """GET /api/v1/auth/me/ — Return authenticated user profile."""
+    """GET /api/v1/auth/me/ - Return authenticated user profile."""
 
     permission_classes = [IsAuthenticated]
 
@@ -476,7 +546,7 @@ class CurrentUserView(APIView):
 
 
 class CustomTokenRefreshView(TokenRefreshView):
-    """POST /api/v1/auth/refresh/ — Exchange refresh token for a new access token."""
+    """POST /api/v1/auth/refresh/ - Exchange refresh token for a new access token."""
 
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
@@ -484,7 +554,7 @@ class CustomTokenRefreshView(TokenRefreshView):
 
 
 class ChangePasswordView(APIView):
-    """POST /api/v1/auth/change-password/ — Change own password (including first-login forced change)."""
+    """POST /api/v1/auth/change-password/ - Change own password (including first-login forced change)."""
 
     permission_classes = [IsAuthenticated]
 
@@ -503,9 +573,24 @@ class ChangePasswordView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+        try:
+            validate_password(new_pw, user=user)
+        except DjangoValidationError as exc:
+            return Response({"detail": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        if user.check_password(new_pw):
+            return Response(
+                {"detail": "New password must be different from the current password."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         user.set_password(new_pw)
         user.must_change_password = False
         user.save(update_fields=["password", "must_change_password"])
+        # Old refresh tokens die with the old password. Issue a fresh pair
+        # so this session can continue (still gated if MFA enrolment is due).
+        revoke_all_refresh_tokens(user)
+        invalidate_mfa_sessions(user)
+        tokens = _issue_jwt_pair(user)
 
         log_audit_event(
             event_type=AuditEventType.PASSWORD_CHANGED,
@@ -515,11 +600,18 @@ class ChangePasswordView(APIView):
             request=request,
             details="User changed account password.",
         )
-        return Response({"detail": "Password updated successfully.", "user": UserSerializer(user).data})
+        return Response(
+            {
+                "detail": "Password updated successfully.",
+                **_setup_flags(user),
+                "tokens": tokens,
+                "user": UserSerializer(user).data,
+            }
+        )
 
 
 class EmailVerificationSendView(APIView):
-    """POST /api/v1/auth/email/send-verification/ — Send single-use institutional email verification link."""
+    """POST /api/v1/auth/email/send-verification/ - Send single-use institutional email verification link."""
 
     permission_classes = [IsAuthenticated]
 
@@ -542,7 +634,7 @@ class EmailVerificationSendView(APIView):
         verify_link = f"{_frontend_base_url()}/verify-email?uid={uid}&token={raw_token}"
 
         sent, mail_err = send_institutional_email(
-            subject="VeriTranscript — Verify Your Institutional Email",
+            subject="VeriTranscript - Verify Your Institutional Email",
             message=(
                 f"Hello {user.full_name},\n\n"
                 f"Verify your institutional email by opening the link below (expires in 24 hours):\n"
@@ -563,7 +655,7 @@ class EmailVerificationSendView(APIView):
 
 
 class EmailVerificationConfirmView(APIView):
-    """POST /api/v1/auth/email/verify/ — Verify single-use email token."""
+    """POST /api/v1/auth/email/verify/ - Verify single-use email token."""
 
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
@@ -598,7 +690,7 @@ class EmailVerificationConfirmView(APIView):
 
 
 class PasswordResetRequestView(APIView):
-    """POST /api/v1/auth/password-reset/ — Time-limited single-use password reset link."""
+    """POST /api/v1/auth/password-reset/ - Time-limited single-use password reset link."""
 
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
@@ -648,7 +740,7 @@ class PasswordResetRequestView(APIView):
                 uid = urlsafe_base64_encode(force_bytes(user.pk))
                 reset_link = f"{_frontend_base_url()}/reset-password?uid={uid}&token={raw_token}"
                 sent, mail_err = send_institutional_email(
-                    subject="VeriTranscript — Password Reset Request",
+                    subject="VeriTranscript - Password Reset Request",
                     message=(
                         f"Hello {user.full_name},\n\n"
                         f"Use the single-use link below to reset your password (expires in 30 minutes):\n"
@@ -682,7 +774,7 @@ class PasswordResetRequestView(APIView):
 
 
 class PasswordResetConfirmView(APIView):
-    """POST /api/v1/auth/password-reset/confirm/ — Validate single-use token and update password."""
+    """POST /api/v1/auth/password-reset/confirm/ - Validate single-use token and update password."""
 
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
@@ -719,6 +811,8 @@ class PasswordResetConfirmView(APIView):
         user.locked_until = None
         user.save(update_fields=["password", "must_change_password", "failed_login_attempts", "locked_until"])
 
+        revoke_all_refresh_tokens(user)
+        invalidate_mfa_sessions(user)
         tok.used_at = timezone.now()
         tok.save(update_fields=["used_at"])
         # Invalidate any other outstanding reset tokens
@@ -743,7 +837,7 @@ class PasswordResetConfirmView(APIView):
 
 
 class PasswordChangeRequestListCreateView(APIView):
-    """GET / POST /api/v1/auth/password-change-requests/ — Student submits or Super Admin views requests."""
+    """GET / POST /api/v1/auth/password-change-requests/ - Student submits or Super Admin views requests."""
 
     permission_classes = [IsAuthenticated]
 
@@ -783,7 +877,7 @@ class PasswordChangeRequestListCreateView(APIView):
 
 
 class PasswordChangeRequestReviewView(APIView):
-    """POST /api/v1/auth/password-change-requests/{id}/review/ — Super Admin approves/rejects."""
+    """POST /api/v1/auth/password-change-requests/{id}/review/ - Super Admin approves/rejects."""
 
     permission_classes = [IsSuperAdmin]
 
@@ -819,7 +913,7 @@ class PasswordChangeRequestReviewView(APIView):
             uid = urlsafe_base64_encode(force_bytes(req_obj.user.pk))
             reset_link = f"{_frontend_base_url()}/reset-password?uid={uid}&token={raw_token}"
             send_institutional_email(
-                subject="VeriTranscript — Password Change Request Approved",
+                subject="VeriTranscript - Password Change Request Approved",
                 message=(
                     f"Hello {req_obj.user.full_name},\n\n"
                     f"Your password change request has been approved by the Super Administrator.\n"
@@ -859,7 +953,7 @@ class PasswordChangeRequestReviewView(APIView):
 
 
 class UserListView(APIView):
-    """GET / POST /api/v1/users/ — Searchable user directory & full account provisioning."""
+    """GET / POST /api/v1/users/ - Searchable user directory & full account provisioning."""
 
     permission_classes = [IsSuperAdmin]
 
@@ -913,7 +1007,7 @@ class UserListView(APIView):
         if is_student:
             if not matric_number:
                 return Response(
-                    {"detail": "Matriculation number is required for Student / Graduate accounts."},
+                    {"detail": "Matriculation number is required for Student accounts."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             ok_mat, mat_err = validate_matric_number(matric_number)
@@ -935,12 +1029,26 @@ class UserListView(APIView):
         raw_password = data.get("password") or ""
         generated_password = None
         if data.get("generate_password") or not raw_password.strip():
-            generated_password = generate_secure_password(10)
+            generated_password = generate_secure_password()
             raw_password = generated_password
+        else:
+            # Admin supplied passwords go through the same validators as
+            # self chosen ones.
+            probe = User(email=email, full_name=data["full_name"].strip(), role=role)
+            try:
+                validate_password(raw_password, user=probe)
+            except DjangoValidationError as exc:
+                return Response(
+                    {"detail": " ".join(exc.messages)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
-        must_change = data.get("must_change_password")
-        if must_change is None:
-            must_change = bool(generated_password or is_student)
+        # A provisioned password was not chosen by the account holder, so
+        # first login always forces a change, generated or supplied. Staff
+        # and admin accounts also have to enrol in MFA before full access;
+        # mfa_enabled stays as requested but enrolment is what the gate
+        # checks, so nobody faces a challenge they cannot answer.
+        must_change = True
 
         user = User.objects.create_user(
             email=email,
@@ -989,13 +1097,14 @@ class UserListView(APIView):
         )
 
         res_data = UserSerializer(user).data
+        res_data.update(_setup_flags(user))
         if generated_password:
             res_data["generated_password"] = generated_password
         return Response(res_data, status=status.HTTP_201_CREATED)
 
 
 class UserDetailUpdateView(APIView):
-    """GET / PATCH /api/v1/users/{id}/ — View profile + activity or update user details."""
+    """GET / PATCH /api/v1/users/{id}/ - View profile + activity or update user details."""
 
     permission_classes = [IsSuperAdmin]
 
@@ -1024,6 +1133,7 @@ class UserDetailUpdateView(APIView):
         )
         old_role = target_user.role
         old_active = target_user.is_active
+        old_mfa_enabled = target_user.mfa_enabled
 
         serializer = UserProfileUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
@@ -1054,7 +1164,20 @@ class UserDetailUpdateView(APIView):
 
         target_user.is_staff = target_user.role == UserRole.SUPER_ADMIN
         target_user.is_superuser = target_user.role == UserRole.SUPER_ADMIN
+        if "mfa_enabled" in data and data["mfa_enabled"] is False and old_mfa_enabled:
+            # Switching MFA off clears enrolment; staff will be forced to
+            # enrol again on next login by the setup gate.
+            target_user.mfa_enrolled_at = None
+            target_user.mfa_recovery_codes = []
         target_user.save()
+
+        if (
+            old_role != target_user.role
+            or (old_active and not target_user.is_active)
+            or ("mfa_enabled" in data and data["mfa_enabled"] != old_mfa_enabled)
+        ):
+            revoke_all_refresh_tokens(target_user)
+            invalidate_mfa_sessions(target_user)
 
         # Sync StudentProfile or StaffProfile fields
         stu = getattr(target_user, "student_profile", None)
@@ -1108,20 +1231,34 @@ class UserDetailUpdateView(APIView):
 
 
 class UserResetPasswordAdminView(APIView):
-    """POST /api/v1/users/{id}/reset-password/ — Super Admin securely resets user password."""
+    """POST /api/v1/users/{id}/reset-password/ - Super Admin securely resets user password."""
 
     permission_classes = [IsSuperAdmin]
 
     def post(self, request, user_id):
         target_user = get_object_or_404(User, pk=user_id)
-        custom_pw = (request.data.get("password") or "").strip()
-        new_pw = custom_pw or generate_secure_password(12)
+        custom_pw = request.data.get("password") or ""
+        if custom_pw.strip():
+            try:
+                validate_password(custom_pw, user=target_user)
+            except DjangoValidationError as exc:
+                return Response(
+                    {"detail": " ".join(exc.messages)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            new_pw = custom_pw
+        else:
+            custom_pw = ""
+            new_pw = generate_secure_password()
 
         target_user.set_password(new_pw)
-        target_user.must_change_password = False
+        # A reset password is temporary by definition.
+        target_user.must_change_password = True
         target_user.failed_login_attempts = 0
         target_user.locked_until = None
         target_user.save(update_fields=["password", "must_change_password", "failed_login_attempts", "locked_until"])
+        revoke_all_refresh_tokens(target_user)
+        invalidate_mfa_sessions(target_user)
 
         log_audit_event(
             event_type=AuditEventType.PASSWORD_CHANGED,
@@ -1135,14 +1272,14 @@ class UserResetPasswordAdminView(APIView):
             {
                 "user_id": str(target_user.id),
                 "temporary_password": new_pw if not custom_pw else None,
-                "must_change_password": False,
+                "must_change_password": True,
                 "detail": f"Password reset for {target_user.full_name}.",
             }
         )
 
 
 class UserSuspendView(APIView):
-    """POST /api/v1/users/{id}/suspend/ — Super Admin manually suspends an account with reason."""
+    """POST /api/v1/users/{id}/suspend/ - Super Admin manually suspends an account with reason."""
 
     permission_classes = [IsSuperAdmin]
 
@@ -1165,6 +1302,8 @@ class UserSuspendView(APIView):
         target_user.suspended_at = now
         target_user.suspended_by = request.user
         target_user.save(update_fields=["is_active", "suspension_reason", "suspended_at", "suspended_by"])
+        revoke_all_refresh_tokens(target_user)
+        invalidate_mfa_sessions(target_user)
 
         log_audit_event(
             event_type=AuditEventType.ACCOUNT_SUSPENDED,
@@ -1178,7 +1317,7 @@ class UserSuspendView(APIView):
 
 
 class UserReactivateView(APIView):
-    """POST /api/v1/users/{id}/reactivate/ — Lift administrative suspension and/or login lockout."""
+    """POST /api/v1/users/{id}/reactivate/ - Lift administrative suspension and/or login lockout."""
 
     permission_classes = [IsSuperAdmin]
 
@@ -1221,7 +1360,7 @@ class UserReactivateView(APIView):
 
 
 class UserResetMfaView(APIView):
-    """POST /api/v1/users/{id}/reset-mfa/ — Rotate TOTP MFA secret & return authenticator setup URI."""
+    """POST /api/v1/users/{id}/reset-mfa/ - Rotate TOTP MFA secret & return authenticator setup URI."""
 
     permission_classes = [IsSuperAdmin]
 
@@ -1230,9 +1369,21 @@ class UserResetMfaView(APIView):
         new_secret = pyotp.random_base32()
         target_user.set_mfa_secret(new_secret)
         target_user.mfa_enabled = True
+        # The admin hands this secret to the user out of band, so the
+        # account counts as enrolled and login will challenge with it.
+        target_user.mfa_enrolled_at = timezone.now()
         recovery_codes = target_user.generate_recovery_codes(8)
-        target_user.save(update_fields=["mfa_secret_encrypted", "mfa_secret", "mfa_enabled", "mfa_recovery_codes"])
+        target_user.save(
+            update_fields=[
+                "mfa_secret_encrypted",
+                "mfa_secret",
+                "mfa_enabled",
+                "mfa_enrolled_at",
+                "mfa_recovery_codes",
+            ]
+        )
         MFASession.objects.filter(user=target_user).delete()
+        revoke_all_refresh_tokens(target_user)
 
         otpauth_uri = pyotp.TOTP(new_secret).provisioning_uri(
             name=target_user.email,
@@ -1263,7 +1414,7 @@ class UserResetMfaView(APIView):
 
 
 class InstitutionalSettingsView(APIView):
-    """GET / PATCH /api/v1/admin/settings/ — Manage email domain, matric & security policies."""
+    """GET / PATCH /api/v1/admin/settings/ - Manage email domain, matric & security policies."""
 
     permission_classes = [IsSuperAdmin]
 
@@ -1288,7 +1439,7 @@ class InstitutionalSettingsView(APIView):
 
 
 class NotificationListView(APIView):
-    """GET /api/v1/notifications/ — Return user's notifications and unread count."""
+    """GET /api/v1/notifications/ - Return user's notifications and unread count."""
 
     permission_classes = [IsAuthenticated]
 
@@ -1304,7 +1455,7 @@ class NotificationListView(APIView):
 
 
 class NotificationMarkReadView(APIView):
-    """POST /api/v1/notifications/{id}/read/ — Mark one notification as read."""
+    """POST /api/v1/notifications/{id}/read/ - Mark one notification as read."""
 
     permission_classes = [IsAuthenticated]
 
@@ -1318,7 +1469,7 @@ class NotificationMarkReadView(APIView):
 
 
 class NotificationMarkAllReadView(APIView):
-    """POST /api/v1/notifications/read-all/ — Mark all notifications as read."""
+    """POST /api/v1/notifications/read-all/ - Mark all notifications as read."""
 
     permission_classes = [IsAuthenticated]
 
@@ -1330,13 +1481,13 @@ class NotificationMarkAllReadView(APIView):
 
 
 class SupportTicketListCreateView(APIView):
-    """GET / POST /api/v1/support/tickets/ — Real database-backed support tickets."""
+    """GET / POST /api/v1/support/tickets/ - Real database-backed support tickets."""
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         qs = SupportTicket.objects.select_related("user", "assigned_to").prefetch_related("messages__sender")
-        if request.user.role not in {UserRole.SUPER_ADMIN, UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR}:
+        if request.user.role not in {UserRole.SUPER_ADMIN, UserRole.REGISTRY_OFFICER}:
             qs = qs.filter(user=request.user)
         return Response(SupportTicketSerializer(qs, many=True).data)
 
@@ -1378,7 +1529,7 @@ class SupportTicketListCreateView(APIView):
 
 
 class SupportTicketDetailView(APIView):
-    """GET / PATCH /api/v1/support/tickets/{id}/ — View or update ticket status."""
+    """GET / PATCH /api/v1/support/tickets/{id}/ - View or update ticket status."""
 
     permission_classes = [IsAuthenticated]
 
@@ -1390,14 +1541,13 @@ class SupportTicketDetailView(APIView):
         if ticket.user_id != request.user.id and request.user.role not in {
             UserRole.SUPER_ADMIN,
             UserRole.REGISTRY_OFFICER,
-            UserRole.REGISTRAR,
         }:
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
         mark_notifications_read_for_ref(request.user, Notification.Category.SUPPORT, ticket.ticket_ref)
         return Response(SupportTicketSerializer(ticket).data)
 
     def patch(self, request, ticket_id):
-        if request.user.role not in {UserRole.SUPER_ADMIN, UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR}:
+        if request.user.role not in {UserRole.SUPER_ADMIN, UserRole.REGISTRY_OFFICER}:
             return Response({"detail": "Only support administrators can update ticket status."}, status=status.HTTP_403_FORBIDDEN)
         ticket = get_object_or_404(SupportTicket, pk=ticket_id)
         new_status = (request.data.get("status") or "").strip().upper()
@@ -1431,13 +1581,13 @@ class SupportTicketDetailView(APIView):
 
 
 class SupportTicketReplyView(APIView):
-    """POST /api/v1/support/tickets/{id}/reply/ — Add message to support ticket."""
+    """POST /api/v1/support/tickets/{id}/reply/ - Add message to support ticket."""
 
     permission_classes = [IsAuthenticated]
 
     def post(self, request, ticket_id):
         ticket = get_object_or_404(SupportTicket, pk=ticket_id)
-        is_staff = request.user.role in {UserRole.SUPER_ADMIN, UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR}
+        is_staff = request.user.role in {UserRole.SUPER_ADMIN, UserRole.REGISTRY_OFFICER}
         if ticket.user_id != request.user.id and not is_staff:
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
 

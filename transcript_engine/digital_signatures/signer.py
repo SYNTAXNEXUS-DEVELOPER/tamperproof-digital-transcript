@@ -57,7 +57,7 @@ def sign_transcript_pdf(pdf_bytes: bytes, metadata: Optional[dict[str, Any]] = N
             field_name="VeriTranscriptSeal",
             md_algorithm="sha256",
             reason=f"Official University Transcript Issuance ({ref_code})",
-            location=metadata.get("institution", "Office of the Registrar"),
+            location=metadata.get("institution", "Academic Registry"),
             name="University Academic Registry",
             contact_info=str(verification_id),
         ),

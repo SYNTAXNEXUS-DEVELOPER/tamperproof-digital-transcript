@@ -77,7 +77,6 @@ const ALL_ROLES: UserRole[] = [
   'HOD',
   'APPROVER',
   'STUDENT',
-  'GRADUATE',
   'AUDITOR',
 ];
 
@@ -219,6 +218,20 @@ export const SuperAdminDashboard: React.FC = () => {
     loadAll();
   }, [loadAll]);
 
+  // Keep dashboard totals in step with the user list after account mutations.
+  const refreshUsersAndOverview = useCallback(async () => {
+    try {
+      const [ov, usr] = await Promise.all([
+        adminAuditService.getOverview(),
+        adminAuditService.listUsers(),
+      ]);
+      setOverview(ov);
+      setUsers(usr);
+    } catch {
+      // Local state was already updated; a later reload will resync totals.
+    }
+  }, []);
+
   useEffect(() => {
     if (urlTab && NAV_TABS.some((t) => t.id === urlTab)) {
       setActiveTab(urlTab);
@@ -257,10 +270,10 @@ export const SuperAdminDashboard: React.FC = () => {
     setTempPwBanner(null);
     setEditName(u.full_name);
     setEditEmail(u.email);
-    setEditRole(u.role === 'REGISTRAR' ? 'REGISTRY_OFFICER' : u.role);
+    setEditRole(u.role);
     setEditDept(u.department || '');
     setEditFaculty(u.faculty || '');
-    setEditStaffId(u.role === 'STUDENT' || u.role === 'GRADUATE' ? '' : u.staff_id || '');
+    setEditStaffId(u.role === 'STUDENT' ? '' : u.staff_id || '');
     setEditMatric(u.matric_number || '');
     setEditProg(u.programme || '');
     setEditLevel(String(u.current_level || 100));
@@ -291,6 +304,7 @@ export const SuperAdminDashboard: React.FC = () => {
         is_active: editActive,
       });
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      void refreshUsersAndOverview();
       toast.success(`Updated profile for ${updated.full_name}.`);
       setManageTarget(null);
     } catch (err) {
@@ -340,7 +354,7 @@ export const SuperAdminDashboard: React.FC = () => {
     e.preventDefault();
     setBusy(true);
     try {
-      const isStu = newRole === 'STUDENT' || newRole === 'GRADUATE';
+      const isStu = newRole === 'STUDENT';
       const created = await adminAuditService.createUser({
         full_name: newName.trim(),
         email: newEmail.trim(),
@@ -355,8 +369,11 @@ export const SuperAdminDashboard: React.FC = () => {
         generate_password: genPassword,
         password: genPassword ? undefined : newPassword,
         must_change_password: isStu || genPassword,
+        // Staff and admin accounts must enrol in MFA; students are not forced.
+        mfa_enabled: !isStu,
       });
       setUsers((prev) => [created, ...prev]);
+      void refreshUsersAndOverview();
       toast.success(`Provisioned ${created.full_name} (${formatRoleLabel(created.role)}).`);
       setCreateOpen(false);
       if (created.generated_password) {
@@ -366,11 +383,20 @@ export const SuperAdminDashboard: React.FC = () => {
           password: created.generated_password,
         });
       }
+      // Reset every field so the next account does not inherit this one's
+      // role, faculty, department, programme, or level.
       setNewName('');
       setNewEmail('');
+      setNewRole('STUDENT');
+      setNewFaculty('');
+      setNewDept('');
+      setNewProg('');
+      setNewLevel('100');
       setNewStaffId('');
       setNewMatric('');
       setNewPassword('');
+      setGenPassword(true);
+      setNewActive(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to create account.');
     } finally {
@@ -384,6 +410,7 @@ export const SuperAdminDashboard: React.FC = () => {
       const updated = await adminAuditService.reactivateUser(u.id);
       setUsers((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
       if (manageTarget?.id === updated.id) setManageTarget(updated);
+      void refreshUsersAndOverview();
       toast.success(`Account ${updated.full_name} reactivated and login lockouts cleared.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to reactivate account.');
@@ -400,6 +427,7 @@ export const SuperAdminDashboard: React.FC = () => {
       const updated = await adminAuditService.suspendUser(suspendTarget.id, suspendReason);
       setUsers((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
       if (manageTarget?.id === updated.id) setManageTarget(updated);
+      void refreshUsersAndOverview();
       toast.success(`Account ${updated.full_name} suspended.`);
       setSuspendTarget(null);
       setSuspendReason('');
@@ -748,7 +776,7 @@ export const SuperAdminDashboard: React.FC = () => {
                   <div><strong>Registry Officer:</strong> Process requests, validate records, prepare transcripts, and manage issuance.</div>
                   <div><strong>Examination Officer:</strong> Session/course management and grade result entry &amp; verification.</div>
                   <div><strong>HOD / Authorized Approver:</strong> Transcript draft review, review history inspection, and signing authorization.</div>
-                  <div><strong>Student / Graduate:</strong> Transcript requests, status tracking, PDF download, 2FA &amp; email verification.</div>
+                  <div><strong>Student:</strong> Transcript requests, status tracking, PDF download, 2FA &amp; email verification.</div>
                   <div><strong>Auditor:</strong> Read-only cryptographic audit ledger, filtering, export, and hash-chain verification.</div>
                 </div>
               ) : (
@@ -1498,7 +1526,7 @@ export const SuperAdminDashboard: React.FC = () => {
               </div>
               <InputField label="Faculty" value={editFaculty} onChange={(e) => setEditFaculty(e.target.value)} />
               <InputField label="Department" value={editDept} onChange={(e) => setEditDept(e.target.value)} />
-              {editRole === 'STUDENT' || editRole === 'GRADUATE' ? (
+              {editRole === 'STUDENT' ? (
                 <>
                   <InputField label="Matriculation Number" mono value={editMatric} onChange={(e) => setEditMatric(e.target.value)} />
                   <InputField label="Academic Programme" value={editProg} onChange={(e) => setEditProg(e.target.value)} />
@@ -1584,7 +1612,7 @@ export const SuperAdminDashboard: React.FC = () => {
             </div>
             <InputField label="Faculty" value={newFaculty} onChange={(e) => setNewFaculty(e.target.value)} />
             <InputField label="Department" required value={newDept} onChange={(e) => setNewDept(e.target.value)} />
-            {newRole === 'STUDENT' || newRole === 'GRADUATE' ? (
+            {newRole === 'STUDENT' ? (
               <>
                 <InputField label="Matriculation Number" mono required value={newMatric} onChange={(e) => setNewMatric(e.target.value)} />
                 <InputField label="Academic Programme" value={newProg} onChange={(e) => setNewProg(e.target.value)} />

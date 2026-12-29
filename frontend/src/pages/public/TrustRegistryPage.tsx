@@ -155,6 +155,7 @@ export const TrustRegistryPage: React.FC = () => {
                 </div>
 
                 <div
+                  id="privacy"
                   className="col-span-6"
                   style={{ padding: 16, borderRadius: 12, background: 'rgba(255,255,255,0.9)', border: '1px solid #eadfce' }}
                 >

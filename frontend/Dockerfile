@@ -8,9 +8,9 @@ RUN npm ci
 COPY frontend/ ./
 
 ARG VITE_API_BASE_URL=/api/v1
-ARG VITE_USE_MOCK_API=false
+# Mock mode must stay off in deployed builds; the app also forces it off in production.
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
-    VITE_USE_MOCK_API=$VITE_USE_MOCK_API
+    VITE_USE_MOCK_API=false
 
 RUN npm run build
 

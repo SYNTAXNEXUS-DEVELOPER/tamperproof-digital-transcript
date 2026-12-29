@@ -1,4 +1,10 @@
-"""ReportLab official academic transcript PDF generator with embedded QR code."""
+"""ReportLab academic transcript PDF generator with embedded QR code.
+
+Official PDFs carry the QR code and tamper-evident signature wording.
+Draft PDFs (payload is_draft true) are marked DRAFT in the header, in a
+watermark on every page, and in the footer, with no QR code, no
+verification ID, and no signature wording.
+"""
 
 from io import BytesIO
 from typing import Any
@@ -78,6 +84,20 @@ def _build_styles():
     }
 
 
+def _draft_watermark(canvas, doc):
+    """Draw a large diagonal DRAFT watermark plus a draft header line."""
+    canvas.saveState()
+    canvas.setFillColor(colors.HexColor("#B91C1C"))
+    canvas.setFont("Helvetica-Bold", 13)
+    canvas.drawCentredString(A4[0] / 2, A4[1] - 10 * mm, "DRAFT - NOT FOR OFFICIAL USE")
+    canvas.setFillColor(colors.HexColor("#FECACA"))
+    canvas.setFont("Helvetica-Bold", 90)
+    canvas.translate(A4[0] / 2, A4[1] / 2)
+    canvas.rotate(35)
+    canvas.drawCentredString(0, 0, "DRAFT")
+    canvas.restoreState()
+
+
 def generate_transcript_pdf(payload: dict[str, Any]) -> bytes:
     """
     Generate an official ReportLab PDF transcript with an embedded QR code
@@ -86,15 +106,20 @@ def generate_transcript_pdf(payload: dict[str, Any]) -> bytes:
     Note: The QR code and all academic details are embedded *before* PAdES
     cryptographic signing so the signature covers the entire document.
     """
+    is_draft = bool(payload.get("is_draft")) or payload.get("document_status") == "DRAFT"
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer,
         pagesize=A4,
         leftMargin=16 * mm,
         rightMargin=16 * mm,
-        topMargin=14 * mm,
+        topMargin=18 * mm if is_draft else 14 * mm,
         bottomMargin=14 * mm,
-        title=f"Official Academic Transcript - {payload.get('reference_code', '')}",
+        title=(
+            f"DRAFT Academic Transcript - {payload.get('reference_code', '')}"
+            if is_draft
+            else f"Official Academic Transcript - {payload.get('reference_code', '')}"
+        ),
         author=payload.get("institution", "University Academic Registry"),
     )
     styles = _build_styles()
@@ -107,7 +132,24 @@ def generate_transcript_pdf(payload: dict[str, Any]) -> bytes:
     # Header block
     institution = xml_escape(str(payload.get("institution", "University of Science and Technology")))
     elements.append(Paragraph(institution.upper(), styles["title"]))
-    elements.append(Paragraph("OFFICE OF THE REGISTRAR • OFFICIAL ACADEMIC TRANSCRIPT", styles["subtitle"]))
+    if is_draft:
+        elements.append(
+            Paragraph(
+                "ACADEMIC REGISTRY • DRAFT ACADEMIC TRANSCRIPT - NOT FOR OFFICIAL USE",
+                styles["subtitle"],
+            )
+        )
+        elements.append(
+            Paragraph(
+                "DRAFT: This document is not signed, has not been issued, and must "
+                "not be presented as an official transcript.",
+                styles["body"],
+            )
+        )
+    else:
+        elements.append(
+            Paragraph("ACADEMIC REGISTRY • OFFICIAL ACADEMIC TRANSCRIPT", styles["subtitle"])
+        )
 
     def _e(val: Any, default: str = "N/A") -> str:
         raw = default if val is None or val == "" else str(val)
@@ -116,7 +158,12 @@ def generate_transcript_pdf(payload: dict[str, Any]) -> bytes:
     meta_rows = [
         [
             Paragraph(f"<b>Transcript Ref:</b> {_e(payload.get('reference_code'))} (v{_e(payload.get('version', 1), '1')})", styles["body"]),
-            Paragraph(f"<b>Verification ID:</b> {_e(payload.get('verification_id'))}", styles["body"]),
+            Paragraph(
+                "<b>Status:</b> DRAFT - NOT ISSUED"
+                if is_draft
+                else f"<b>Verification ID:</b> {_e(payload.get('verification_id'))}",
+                styles["body"],
+            ),
         ],
         [
             Paragraph(f"<b>Student Name:</b> {_e(student.get('full_name'))}", styles["body"]),
@@ -145,7 +192,7 @@ def generate_transcript_pdf(payload: dict[str, Any]) -> bytes:
         meta_rows.append(
             [
                 Paragraph(
-                    f"<b>Issued To:</b> {_e(recipient.get('name'), '')} ({_e(recipient.get('organization'), '')})",
+                    f"<b>{'Prepared For' if is_draft else 'Issued To'}:</b> {_e(recipient.get('name'), '')} ({_e(recipient.get('organization'), '')})",
                     styles["body"],
                 ),
                 Paragraph(f"<b>Generated (UTC):</b> {_e(payload.get('generated_at'), '')}", styles["body"]),
@@ -217,28 +264,45 @@ def generate_transcript_pdf(payload: dict[str, Any]) -> bytes:
     elements.append(course_table)
     elements.append(Spacer(1, 5 * mm))
 
-    # Summary & High-Resolution QR Code Verification Footer
+    # Summary footer. Official PDFs get the QR code and signature wording.
+    # Drafts get neither, so a draft cannot be mistaken for an issued copy.
     verification_url = payload.get("verification_url", "")
-    qr_bytes = generate_qr_png_bytes(
-        verification_url or str(payload.get("verification_id", "")),
-        box_size=14,
-        border=4,
-    )
-    qr_img = Image(BytesIO(qr_bytes), width=38 * mm, height=38 * mm)
-
-    summary_text = Paragraph(
-        (
-            f"<b>Academic Summary:</b> Total Credits Earned: {_e(student.get('total_credits', 0), '0')} &nbsp;|&nbsp; "
-            f"CGPA: {float(student.get('cgpa', 0.0)):.2f}/{float(student.get('gpa_scale', 5.0)):.2f} &nbsp;|&nbsp; "
-            f"Standing: {_e(student.get('standing'))}<br/><br/>"
-            f"<b>Verification Reference:</b> {_e(payload.get('verification_id'))}<br/>"
-            "<b>Tamper-Evident Cryptographic Seal:</b> This document is digitally signed with an institutional "
-            "PAdES X.509 certificate. Any post-issuance modification to grades, identity, or metadata invalidates "
-            "the embedded digital signature.<br/>"
-            f"<b>Verify Online:</b> {_e(verification_url, '')}"
-        ),
-        styles["small"],
-    )
+    if is_draft:
+        qr_img = Paragraph(
+            "<b>DRAFT</b><br/>Not signed.<br/>Not issued.<br/>No verification code.",
+            styles["body"],
+        )
+        summary_text = Paragraph(
+            (
+                f"<b>Academic Summary:</b> Total Credits Earned: {_e(student.get('total_credits', 0), '0')} &nbsp;|&nbsp; "
+                f"CGPA: {float(student.get('cgpa', 0.0)):.2f}/{float(student.get('gpa_scale', 5.0)):.2f} &nbsp;|&nbsp; "
+                f"Standing: {_e(student.get('standing'))}<br/><br/>"
+                "<b>DRAFT - NOT FOR OFFICIAL USE:</b> This draft is unsigned and has not "
+                "been issued. It carries no verification code and must not be presented "
+                "to any institution as an official transcript."
+            ),
+            styles["small"],
+        )
+    else:
+        qr_bytes = generate_qr_png_bytes(
+            verification_url or str(payload.get("verification_id", "")),
+            box_size=14,
+            border=4,
+        )
+        qr_img = Image(BytesIO(qr_bytes), width=38 * mm, height=38 * mm)
+        summary_text = Paragraph(
+            (
+                f"<b>Academic Summary:</b> Total Credits Earned: {_e(student.get('total_credits', 0), '0')} &nbsp;|&nbsp; "
+                f"CGPA: {float(student.get('cgpa', 0.0)):.2f}/{float(student.get('gpa_scale', 5.0)):.2f} &nbsp;|&nbsp; "
+                f"Standing: {_e(student.get('standing'))}<br/><br/>"
+                f"<b>Verification Reference:</b> {_e(payload.get('verification_id'))}<br/>"
+                "<b>Tamper-Evident Cryptographic Seal:</b> This document is digitally signed with an institutional "
+                "PAdES X.509 certificate. Any post-issuance modification to grades, identity, or metadata invalidates "
+                "the embedded digital signature.<br/>"
+                f"<b>Verify Online:</b> {_e(verification_url, '')}"
+            ),
+            styles["small"],
+        )
 
     footer_table = Table([[summary_text, qr_img]], colWidths=[134 * mm, 44 * mm])
     footer_table.setStyle(
@@ -257,5 +321,8 @@ def generate_transcript_pdf(payload: dict[str, Any]) -> bytes:
     )
     elements.append(footer_table)
 
-    doc.build(elements)
+    if is_draft:
+        doc.build(elements, onFirstPage=_draft_watermark, onLaterPages=_draft_watermark)
+    else:
+        doc.build(elements)
     return buffer.getvalue()

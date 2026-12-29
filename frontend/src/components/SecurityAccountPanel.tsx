@@ -183,7 +183,7 @@ export const SecurityAccountPanel: React.FC = () => {
                   required
                   mono
                   maxLength={6}
-                  placeholder="123456"
+                  placeholder="Enter 6-digit code"
                   value={totpCode}
                   onChange={(e) => setTotpCode(e.target.value)}
                 />
@@ -212,7 +212,10 @@ export const SecurityAccountPanel: React.FC = () => {
           </Alert>
         )}
 
-        {mfaStatus?.mfa_enabled && (
+        {mfaStatus?.mfa_enabled && user?.role !== 'STUDENT' && (
+          <Alert tone="info">Two-factor authentication is required for staff and administrator accounts and cannot be disabled.</Alert>
+        )}
+        {mfaStatus?.mfa_enabled && user?.role === 'STUDENT' && (
           <form onSubmit={handleDisableMfa} className="stack-sm" style={{ borderTop: '1px solid #eadfce', paddingTop: 14 }}>
             <div style={{ fontWeight: 700, fontSize: 13 }}>Disable or Reconfigure 2FA</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
@@ -271,7 +274,7 @@ export const SecurityAccountPanel: React.FC = () => {
           </div>
         </form>
 
-        {(user?.role === 'STUDENT' || user?.role === 'GRADUATE') && (
+        {user?.role === 'STUDENT' && (
           <div style={{ borderTop: '1px solid #eadfce', paddingTop: 14 }} className="stack-md">
             <h4 className="headline-sm" style={{ fontSize: 14, margin: 0 }}>
               Submit Administrator-Reviewed Password Change Request

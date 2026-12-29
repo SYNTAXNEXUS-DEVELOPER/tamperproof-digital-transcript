@@ -40,6 +40,8 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
   const [quickRecipient, setQuickRecipient] = useState('');
   const [sending, setSending] = useState(false);
 
+  const isIssued = transcript.status === 'ISSUED';
+  const showVerification = isIssued && Boolean(transcript.verification_id);
   const approvedResults = results.filter((r) => r.approved);
   const totalCredits = approvedResults.reduce((acc, r) => acc + (Number(r.credit_unit) || 0), 0) || profile?.total_credits || 0;
 
@@ -115,7 +117,7 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
           <div className="row-center" style={{ gap: 8 }}>
             <button type="button" className="pt-btn-bronze pt-btn-sm" onClick={() => onDownload(transcript)}>
               <Download size={14} />
-              <span>Download Signed PDF</span>
+              <span>{isIssued ? 'Download Signed PDF' : 'Download Draft PDF'}</span>
             </button>
             <button type="button" className="pt-btn-cream pt-btn-sm" onClick={handleCopySecureLink}>
               <Link2 size={14} />
@@ -300,11 +302,17 @@ export const StudentDocumentViewer: React.FC<StudentDocumentViewerProps> = ({
                       Transcript ID: {transcript.reference_code}
                     </div>
                   </div>
-                  <TranscriptQRCode
-                    value={`${window.location.origin}/transcript/${transcript.verification_id || transcript.reference_code}`}
-                    size={68}
-                    label={`QR Code for ${transcript.reference_code}`}
-                  />
+                  {showVerification ? (
+                    <TranscriptQRCode
+                      value={`${window.location.origin}/transcript/${transcript.verification_id}`}
+                      size={68}
+                      label={`QR Code for ${transcript.reference_code}`}
+                    />
+                  ) : (
+                    <div style={{ fontSize: 10.5, color: '#6e5f52', maxWidth: 90, textAlign: 'center' }}>
+                      QR code available after issuance
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

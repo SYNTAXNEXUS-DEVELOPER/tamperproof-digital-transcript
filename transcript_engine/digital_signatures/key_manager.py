@@ -15,6 +15,20 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_KEY_DIR = REPO_ROOT / ".signing_keys"
 
 
+def _debug_enabled() -> bool:
+    """True only when the environment explicitly indicates debug mode.
+
+    The Django settings read DJANGO_DEBUG, so that is the primary flag.
+    A plain DEBUG flag is also honoured for non-Django tooling. Anything
+    else, including a missing variable, means no dev key generation.
+    """
+    for name in ("DJANGO_DEBUG", "DEBUG"):
+        value = os.environ.get(name)
+        if value is not None:
+            return value.strip().lower() in {"1", "true", "yes", "on"}
+    return False
+
+
 def _resolve_key_paths() -> Tuple[Path, Path]:
     key_env = os.environ.get("TRANSCRIPT_SIGNING_KEY_PATH") or os.environ.get("SIGNING_KEY_PATH")
     cert_env = os.environ.get("TRANSCRIPT_SIGNING_CERT_PATH") or os.environ.get("SIGNING_CERT_PATH")
@@ -90,18 +104,29 @@ def _generate_dev_keypair(key_path: Path, cert_path: Path) -> None:
 def ensure_signing_materials() -> Tuple[Path, Path, Optional[bytes]]:
     """
     Return `(key_path, cert_path, passphrase_bytes)`.
-    In debug/dev/test mode, generates local RSA-3072 keys under `backend/media/keys/`
-    if no external key/cert path is configured.
+
+    A development keypair is auto-generated at the default local path
+    only when the environment indicates debug mode (DJANGO_DEBUG or
+    DEBUG). Outside debug, a missing key raises FileNotFoundError so
+    signing fails closed instead of minting a new signing identity on
+    every redeploy. Production must provision a stable key and set
+    TRANSCRIPT_SIGNING_KEY_PATH and TRANSCRIPT_SIGNING_CERT_PATH.
     """
     key_path, cert_path = _resolve_key_paths()
     passphrase_raw = os.environ.get("SIGNING_KEY_PASSPHRASE", "")
     passphrase = passphrase_raw.encode("utf-8") if passphrase_raw else None
 
     if not key_path.exists() or not cert_path.exists():
-        # Auto-provision only when using the default local key store
         default_key = DEFAULT_KEY_DIR / "registry_signing_key.pem"
-        if key_path == default_key:
+        if key_path == default_key and _debug_enabled():
             _generate_dev_keypair(key_path, cert_path)
+        elif key_path == default_key:
+            raise FileNotFoundError(
+                "Signing key/cert not found at the default local path and "
+                "debug mode is off, so no development key will be generated. "
+                "Provision a stable signing key or enable DJANGO_DEBUG for "
+                "local development only."
+            )
         else:
             raise FileNotFoundError(
                 f"Configured signing key/cert not found at {key_path} / {cert_path}"

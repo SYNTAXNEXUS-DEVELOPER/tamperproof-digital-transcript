@@ -15,19 +15,16 @@ from accounts.crypto import decrypt_secret, encrypt_secret
 
 class UserRole(models.TextChoices):
     SUPER_ADMIN = "SUPER_ADMIN", "Super Administrator"
-    REGISTRAR = "REGISTRAR", "Registrar"
     REGISTRY_OFFICER = "REGISTRY_OFFICER", "Registry Officer"
     EXAM_OFFICER = "EXAM_OFFICER", "Examination Officer"
     HOD = "HOD", "Head of Department"
     APPROVER = "APPROVER", "Authorized Approver"
     STUDENT = "STUDENT", "Student"
-    GRADUATE = "GRADUATE", "Graduate"
     AUDITOR = "AUDITOR", "Auditor"
 
 
 STAFF_ROLES = {
     UserRole.SUPER_ADMIN,
-    UserRole.REGISTRAR,
     UserRole.REGISTRY_OFFICER,
     UserRole.EXAM_OFFICER,
     UserRole.HOD,
@@ -37,13 +34,11 @@ STAFF_ROLES = {
 
 STUDENT_ROLES = {
     UserRole.STUDENT,
-    UserRole.GRADUATE,
 }
 
 APPROVER_ROLES = {
     UserRole.HOD,
     UserRole.APPROVER,
-    UserRole.REGISTRAR,
     UserRole.SUPER_ADMIN,
 }
 
@@ -106,6 +101,11 @@ class User(AbstractBaseUser, PermissionsMixin):
     locked_until = models.DateTimeField(null=True, blank=True)
 
     mfa_enabled = models.BooleanField(default=False)
+    # Set only when the user has confirmed a TOTP authenticator (or an admin
+    # reset handed them a secret). mfa_enabled alone is not proof of
+    # enrolment: provisioned staff must enrol before full access, and login
+    # must not demand a code from an authenticator that was never set up.
+    mfa_enrolled_at = models.DateTimeField(null=True, blank=True)
     mfa_secret = models.CharField(max_length=64, blank=True, default="")
     mfa_secret_encrypted = models.TextField(blank=True, default="")
     mfa_recovery_codes = models.JSONField(default=list, blank=True)
@@ -134,6 +134,24 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def __str__(self) -> str:
         return f"{self.full_name} <{self.email}> ({self.role})"
+
+    @property
+    def mfa_enrolled(self) -> bool:
+        """True only when MFA is on and an authenticator was confirmed."""
+        return bool(self.mfa_enabled and self.mfa_enrolled_at)
+
+    @property
+    def mfa_enrolment_required(self) -> bool:
+        """Staff/admin always need MFA; anyone with MFA switched on but not
+        yet enrolled must finish enrolment instead of facing a challenge
+        they cannot answer."""
+        if self.mfa_enrolled:
+            return False
+        return self.role in STAFF_ROLES or bool(self.mfa_enabled)
+
+    @property
+    def account_setup_required(self) -> bool:
+        return bool(self.must_change_password or self.mfa_enrolment_required)
 
     def save(self, *args, **kwargs):
         self.email = self.email.lower().strip()
@@ -200,6 +218,7 @@ class MFASession(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="mfa_sessions")
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(null=True, blank=True)
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

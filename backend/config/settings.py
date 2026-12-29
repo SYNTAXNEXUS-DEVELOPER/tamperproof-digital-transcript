@@ -12,6 +12,7 @@ from pathlib import Path
 import sys
 
 import environ
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = BASE_DIR.parent
@@ -40,7 +41,6 @@ env = environ.Env(
     ),
     JWT_ACCESS_TOKEN_MINUTES=(int, 30),
     JWT_REFRESH_TOKEN_DAYS=(int, 7),
-    MFA_DEV_BYPASS_CODE=(str, ""),
     INSTITUTION_NAME=(str, "University Registry"),
     INSTITUTION_CA_SUBJECT=(str, "CN=University Transcript Authority"),
     INSTITUTION_CA_ISSUER=(str, "CN=University Institutional Root CA"),
@@ -61,11 +61,17 @@ env_file = BASE_DIR / ".env"
 if env_file.exists():
     environ.Env.read_env(str(env_file))
 
-SECRET_KEY = env(
-    "DJANGO_SECRET_KEY",
-    default="django-insecure-veritranscript-dev-only-change-in-production",
-)
 DEBUG = env("DJANGO_DEBUG")
+SECRET_KEY = env("DJANGO_SECRET_KEY", default="")
+if not SECRET_KEY:
+    if DEBUG:
+        # Local development only. Never reachable with DJANGO_DEBUG=False.
+        SECRET_KEY = "django-insecure-veritranscript-dev-only-change-in-production"
+    else:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY must be set when DJANGO_DEBUG is False. "
+            "Generate a long random value and set it in the environment."
+        )
 ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS")
 
 INSTALLED_APPS = [
@@ -79,6 +85,7 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework",
     "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
     "drf_spectacular",
     "django_prometheus",
     # VeriTranscript domain apps
@@ -180,7 +187,7 @@ CORS_ALLOW_CREDENTIALS = True
 # so pagination is disabled by default to strictly match the shared API contract.
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "accounts.authentication.AccountSetupJWTAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
@@ -205,12 +212,13 @@ SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=env("JWT_ACCESS_TOKEN_MINUTES")),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=env("JWT_REFRESH_TOKEN_DAYS")),
     "ROTATE_REFRESH_TOKENS": False,
+    "BLACKLIST_AFTER_ROTATION": True,
     "UPDATE_LAST_LOGIN": True,
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "VeriTranscript API — Tamper-Proof Digital Transcript System",
+    "TITLE": "VeriTranscript API - Tamper-Proof Digital Transcript System",
     "DESCRIPTION": (
         "Team 2 Django REST Framework + PostgreSQL backend API aligned with "
         "Team 1 (React Frontend) and Team 3 (Transcript Security Engine)."
@@ -228,9 +236,9 @@ INSTITUTION_CA_SUBJECT = env("INSTITUTION_CA_SUBJECT")
 INSTITUTION_CA_ISSUER = env("INSTITUTION_CA_ISSUER")
 PUBLIC_VERIFICATION_BASE_URL = env("PUBLIC_VERIFICATION_BASE_URL").rstrip("/")
 
-# MFA Configuration
+# MFA Configuration. There is no shared bypass code in any environment.
 MFA_SESSION_TTL_MINUTES = 5
-MFA_DEV_BYPASS_CODE = env("MFA_DEV_BYPASS_CODE")
+MFA_MAX_FAILED_ATTEMPTS = 5
 
 # Email / SMTP
 EMAIL_BACKEND = env("EMAIL_BACKEND")

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Award, Globe, Lock } from 'lucide-react';
 import { motion } from 'motion/react';
+import { PORTAL_CONFIG } from '../config/portal';
 import { useAuth } from '../context/AuthContext';
 import { HamburgerButton, LiquidScrollProgress, NavOverlay, spring, type NavOverlayItem } from '../motion';
 import { getRoleHomePath } from '../utils/format';
@@ -173,9 +174,9 @@ export const PublicPortalLayout: React.FC<PublicPortalLayoutProps> = ({
           <div className="vt-landing-footer-links">
             <Link to="/verify#how-verification-works">Help</Link>
             <span>•</span>
-            <Link to="/#why-choose-us">Privacy Policy</Link>
+            <Link to="/about#privacy">Privacy</Link>
             <span>•</span>
-            <Link to="/login">Support</Link>
+            <a href={`mailto:${PORTAL_CONFIG.registryEmail}`}>Support</a>
           </div>
         </div>
 

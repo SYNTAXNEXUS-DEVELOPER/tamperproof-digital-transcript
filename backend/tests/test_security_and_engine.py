@@ -20,7 +20,6 @@ TEMP_MEDIA_ROOT = tempfile.mkdtemp(prefix="veritranscript_sec_media_")
 
 @override_settings(
     MEDIA_ROOT=TEMP_MEDIA_ROOT,
-    MFA_DEV_BYPASS_CODE="",
     PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"],
 )
 class SecurityAndEngineTestCase(APITestCase):
@@ -105,7 +104,10 @@ class SecurityAndEngineTestCase(APITestCase):
         self.assertEqual(resp_status.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_real_pades_sign_verify_tamper_and_revoke_flow(self):
-        # 1. Approve as HOD
+        # 1. Registry reviews and routes, then HOD approves
+        self.client.force_authenticate(user=self.registry)
+        self.assertEqual(self.client.post(f"/api/v1/transcripts/{self.transcript.id}/review/").status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.post(f"/api/v1/transcripts/{self.transcript.id}/verify-records/").status_code, status.HTTP_200_OK)
         self.client.force_authenticate(user=self.hod)
         approve_resp = self.client.post(
             f"/api/v1/transcripts/{self.transcript.id}/approve/",
@@ -114,8 +116,10 @@ class SecurityAndEngineTestCase(APITestCase):
         )
         self.assertEqual(approve_resp.status_code, status.HTTP_200_OK)
 
-        # 2. Sign & Issue as Registry (uses real ReportLab + QR + pyHanko PAdES)
+        # 2. Generate, then sign and issue as Registry
         self.client.force_authenticate(user=self.registry)
+        gen_resp = self.client.post(f"/api/v1/transcripts/{self.transcript.id}/generate/")
+        self.assertEqual(gen_resp.status_code, status.HTTP_200_OK)
         sign_resp = self.client.post(f"/api/v1/transcripts/{self.transcript.id}/sign/")
         self.assertEqual(sign_resp.status_code, status.HTTP_200_OK)
         self.transcript.refresh_from_db()

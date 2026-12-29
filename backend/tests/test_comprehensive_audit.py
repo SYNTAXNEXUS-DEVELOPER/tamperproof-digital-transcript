@@ -199,7 +199,7 @@ class ComprehensiveAuditE2ETests(APITestCase):
         )
         self.assertEqual(dup_res.status_code, status.HTTP_400_BAD_REQUEST)
 
-        # Student logs in immediately with generated password using matric number AND email (no forced reset)
+        # Student logs in with generated password using matric number AND email; forced change is on
         temp_pw = stu_res.data["generated_password"]
         login_res = self.client.post(
             "/api/v1/auth/login/",
@@ -207,7 +207,7 @@ class ComprehensiveAuditE2ETests(APITestCase):
             format="json",
         )
         self.assertEqual(login_res.status_code, status.HTTP_200_OK)
-        self.assertFalse(login_res.data["user"]["must_change_password"])
+        self.assertTrue(login_res.data["user"]["must_change_password"])
         self.assertIn("access", login_res.data["tokens"])
 
         login_email_res = self.client.post(
@@ -475,8 +475,10 @@ class ComprehensiveAuditE2ETests(APITestCase):
         self.assertEqual(app_res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(app_res.data["approval_records"]), 1)
 
-        # 6. Registry generates & signs PAdES PDF
+        # 6. Registry generates, then signs PAdES PDF
         self._auth_as(self.registry)
+        gen_res = self.client.post(f"/api/v1/transcripts/{trx_id}/generate/")
+        self.assertEqual(gen_res.status_code, status.HTTP_200_OK)
         sign_res = self.client.post(f"/api/v1/transcripts/{trx_id}/sign/")
         self.assertEqual(sign_res.status_code, status.HTTP_200_OK)
         self.assertEqual(sign_res.data["status"], "ISSUED")

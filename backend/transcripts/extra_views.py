@@ -8,7 +8,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import Notification, STUDENT_ROLES, UserRole
+from accounts.models import Notification, UserRole
 from accounts.permissions import (
     IsAuditViewer,
     IsHodOrAdmin,
@@ -19,6 +19,17 @@ from accounts.permissions import (
 from accounts.services import create_notification, mark_notifications_read_for_ref, notify_roles
 from audit.models import AuditEvent, AuditEventType, AuditOutcome
 from audit.services import log_audit_event, verify_audit_chain
+from transcripts.access import (
+    APPROVAL_ROLES,
+    AUDITOR,
+    REGISTRY_OFFICER,
+    REGISTRY_WORKFLOW_ROLES,
+    SUPER_ADMIN,
+    can_approve_department,
+    is_student,
+    role_of,
+    scope_queryset_by_department,
+)
 from transcripts.engine_adapter import get_signing_key_status
 from transcripts.models import (
     ApprovalRecord,
@@ -32,12 +43,25 @@ from transcripts.models import (
 from transcripts.serializers import TranscriptRequestSerializer
 
 
+def _forbidden(detail="You do not have permission to perform this action."):
+    return Response({"detail": detail}, status=status.HTTP_403_FORBIDDEN)
+
+
+def _registry_only(request):
+    if role_of(request.user) not in REGISTRY_WORKFLOW_ROLES:
+        return _forbidden("Only Registry Officer or Super Admin can perform this action.")
+    return None
+
+
 class TranscriptStartReviewView(APIView):
     """POST /api/v1/transcripts/{id}/review/ — SUBMITTED -> UNDER_REVIEW."""
 
     permission_classes = [IsRegistryOrAdmin]
 
     def post(self, request, transcript_id):
+        denied = _registry_only(request)
+        if denied is not None:
+            return denied
         trx = get_object_or_404(TranscriptRequest.objects.select_related("student__user"), pk=transcript_id)
         if trx.status not in {TranscriptStatus.SUBMITTED, TranscriptStatus.PENDING_REVIEW, TranscriptStatus.UNDER_REVIEW}:
             return Response(
@@ -65,15 +89,18 @@ class TranscriptVerifyRecordsView(APIView):
     permission_classes = [IsRegistryOrAdmin]
 
     def post(self, request, transcript_id):
+        denied = _registry_only(request)
+        if denied is not None:
+            return denied
         trx = get_object_or_404(TranscriptRequest.objects.select_related("student__user"), pk=transcript_id)
-        if trx.status not in {
-            TranscriptStatus.SUBMITTED,
-            TranscriptStatus.PENDING_REVIEW,
-            TranscriptStatus.UNDER_REVIEW,
-            TranscriptStatus.ACADEMIC_VERIFICATION,
-        }:
+        if trx.status != TranscriptStatus.UNDER_REVIEW:
             return Response(
-                {"detail": f"Cannot verify records for a transcript in '{trx.status}' state."},
+                {
+                    "detail": (
+                        f"Cannot route transcript in '{trx.status}' state. "
+                        "Registry must start review first (UNDER_REVIEW)."
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if not trx.student.results.filter(approved=True).exists():
@@ -119,10 +146,20 @@ class TranscriptFlagView(APIView):
     permission_classes = [IsRegistryOrAdmin]
 
     def post(self, request, transcript_id):
-        trx = get_object_or_404(TranscriptRequest, pk=transcript_id)
-        if trx.status in {TranscriptStatus.ISSUED, TranscriptStatus.REVOKED, TranscriptStatus.CANCELLED}:
+        denied = _registry_only(request)
+        if denied is not None:
+            return denied
+        trx = get_object_or_404(
+            TranscriptRequest.objects.select_related("student__user"), pk=transcript_id
+        )
+        if trx.status not in {
+            TranscriptStatus.SUBMITTED,
+            TranscriptStatus.PENDING_REVIEW,
+            TranscriptStatus.UNDER_REVIEW,
+            TranscriptStatus.ACADEMIC_VERIFICATION,
+        }:
             return Response(
-                {"detail": f"Cannot flag a transcript in terminal '{trx.status}' state."},
+                {"detail": f"Cannot flag a transcript in '{trx.status}' state."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         reason = (request.data.get("reason") or "Flagged for departmental academic review.").strip()
@@ -145,6 +182,15 @@ class TranscriptFlagView(APIView):
             request=request,
             details=f"Flagged transcript for academic review: {reason}",
         )
+        create_notification(
+            recipient=trx.student.user,
+            title=f"Transcript {trx.reference_code} Returned / Rejected",
+            message=f"Reason: {reason}",
+            category=Notification.Category.TRANSCRIPT,
+            tone=Notification.Tone.ERROR,
+            target_url="/student?tab=applications",
+            target_ref=trx.reference_code,
+        )
         return Response(TranscriptRequestSerializer(trx).data)
 
 
@@ -157,6 +203,9 @@ class RevocationListView(APIView):
         records = RevocationRecord.objects.select_related(
             "transcript__student__user", "initiated_by", "approved_by"
         ).all()
+        records = scope_queryset_by_department(
+            records, request.user, "transcript__student__department"
+        )
         data = [
             {
                 "id": str(r.id),
@@ -183,6 +232,9 @@ class TranscriptInitiateRevocationView(APIView):
     permission_classes = [IsRegistryOrAdmin]
 
     def post(self, request, transcript_id):
+        denied = _registry_only(request)
+        if denied is not None:
+            return denied
         trx = get_object_or_404(TranscriptRequest, pk=transcript_id)
         if trx.status != TranscriptStatus.ISSUED:
             return Response(
@@ -230,6 +282,10 @@ class RevocationApproveView(APIView):
     permission_classes = [IsHodOrAdmin]
 
     def post(self, request, revocation_id):
+        if role_of(request.user) not in APPROVAL_ROLES:
+            return _forbidden(
+                "Only the HOD, an Authorized Approver, or Super Admin can co-approve revocations."
+            )
         rec = get_object_or_404(
             RevocationRecord.objects.select_related("transcript__student__user", "initiated_by"),
             pk=revocation_id,
@@ -250,14 +306,9 @@ class RevocationApproveView(APIView):
                 {"detail": "Only officially issued transcripts can be revoked."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if (
-            request.user.role == UserRole.HOD
-            and request.user.department
-            and trx.student.department.lower() != request.user.department.lower()
-        ):
-            return Response(
-                {"detail": "You can only co-approve revocations for students in your department."},
-                status=status.HTTP_403_FORBIDDEN,
+        if not can_approve_department(request.user, trx.student.department):
+            return _forbidden(
+                "You can only co-approve revocations for students in your department."
             )
         now = timezone.now()
         rec.approved_by = request.user
@@ -302,11 +353,23 @@ class SigningStatusView(APIView):
     permission_classes = [IsStaffMember]
 
     def get(self, request):
+        if role_of(request.user) not in {REGISTRY_OFFICER, SUPER_ADMIN, AUDITOR}:
+            return _forbidden("You do not have permission to view signing status.")
         active_key = CryptographicKey.objects.filter(status="ACTIVE").first()
         pending_count = TranscriptRequest.objects.filter(
             status__in=[TranscriptStatus.APPROVED, TranscriptStatus.GENERATED]
         ).count()
-        issued_count = TranscriptRequest.objects.filter(status=TranscriptStatus.ISSUED).count()
+        # Issued this semester means issued in the current calendar
+        # semester (January to June, or July to December). The academic
+        # session model has no start or end dates to filter on, so the
+        # calendar semester is the honest definition for this label.
+        now = timezone.now()
+        semester_start = now.replace(
+            month=1 if now.month <= 6 else 7, day=1, hour=0, minute=0, second=0, microsecond=0
+        )
+        issued_count = TranscriptRequest.objects.filter(
+            status=TranscriptStatus.ISSUED, issued_at__gte=semester_start
+        ).count()
         key_status = get_signing_key_status()
         return Response(
             {
@@ -318,12 +381,12 @@ class SigningStatusView(APIView):
                 "valid_until": (
                     active_key.valid_until.isoformat()
                     if active_key and active_key.valid_until
-                    else "2028-11-15T00:00:00Z"
+                    else None
                 ),
                 "key_storage": "Isolated Signing Service / Protected Key Store",
-                "timestamp_authority": "RFC 3161 University Time-Stamp Authority",
-                "tsa_connected": True,
-                "signature_standard": "PAdES Baseline (B-T)",
+                "timestamp_authority": "Not configured",
+                "tsa_connected": False,
+                "signature_standard": "PAdES Baseline (B-B)",
                 "queue_pending": pending_count,
                 "issued_this_semester": issued_count,
             }
@@ -337,11 +400,14 @@ class SigningActionView(APIView):
     action_kind = "key-test"
 
     def post(self, request):
+        denied = _registry_only(request)
+        if denied is not None:
+            return denied
         if self.action_kind == "tsa-check":
             return Response(
                 {
-                    "ok": True,
-                    "detail": "RFC 3161 time-stamp connectivity verified.",
+                    "ok": False,
+                    "detail": "No RFC 3161 time-stamp authority is configured.",
                     "checked_at": timezone.now().isoformat(),
                 }
             )
@@ -384,9 +450,9 @@ class PublicCertificateListView(APIView):
                 "subject": k.subject,
                 "issuer": k.issuer,
                 "algorithm": k.algorithm,
-                "sha256_fingerprint": k.certificate_serial,
-                "valid_from": k.valid_from.isoformat() if k.valid_from else "2025-11-15T00:00:00Z",
-                "valid_until": k.valid_until.isoformat() if k.valid_until else "2028-11-15T00:00:00Z",
+                "sha256_fingerprint": None,
+                "valid_from": k.valid_from.isoformat() if k.valid_from else None,
+                "valid_until": k.valid_until.isoformat() if k.valid_until else None,
                 "status": k.status,
                 "public_key_pem": k.public_key_pem,
             }
@@ -401,6 +467,8 @@ class VerificationLogListView(APIView):
     permission_classes = [IsStaffMember]
 
     def get(self, request):
+        if role_of(request.user) not in {REGISTRY_OFFICER, SUPER_ADMIN, AUDITOR}:
+            return _forbidden("You do not have permission to view verification logs.")
         logs = VerificationLog.objects.select_related("transcript").all()[:100]
         data = [
             {
@@ -409,13 +477,23 @@ class VerificationLogListView(APIView):
                 "transcript_ref": log.transcript.reference_code if log.transcript else "UNMATCHED",
                 "method": log.method,
                 "outcome": log.outcome,
-                "ip_masked": log.ip_address or "0.0.0.xxx",
+                "ip_masked": _mask_ip(log.ip_address),
                 "timestamp": log.timestamp.isoformat(),
                 "note": f"{log.get_method_display()} -> {log.outcome}",
             }
             for log in logs
         ]
         return Response(data)
+
+
+def _mask_ip(ip_address) -> str:
+    if not ip_address:
+        return "0.0.0.xxx"
+    text = str(ip_address)
+    if "." in text:
+        parts = text.split(".")
+        return ".".join(parts[:2] + ["xxx", "xxx"]) if len(parts) == 4 else "xxx"
+    return text.split(":")[0] + ":xxxx" if ":" in text else "xxx"
 
 
 class SecurityAlertListView(APIView):
@@ -479,6 +557,9 @@ class EvaluationMetricsView(APIView):
                 "total_verifications": total_verifications,
                 "valid_verifications": valid_verifications,
                 "invalid_verifications": invalid_verifications,
+                "other_verifications": max(
+                    total_verifications - valid_verifications - invalid_verifications, 0
+                ),
                 "issued_transcripts": issued_count,
                 "revoked_transcripts": revoked_count,
                 "total_audit_events": total_audit_events,
@@ -494,6 +575,8 @@ class StudentShareListView(APIView):
     permission_classes = [IsStudent]
 
     def get(self, request):
+        if not is_student(request.user):
+            return _forbidden("Only students can view their transcript shares.")
         shares = TranscriptShare.objects.select_related("transcript").filter(
             transcript__student__user=request.user
         )
@@ -522,10 +605,10 @@ class TranscriptShareCreateView(APIView):
 
     def post(self, request, transcript_id):
         trx = get_object_or_404(TranscriptRequest.objects.select_related("student"), pk=transcript_id)
-        if request.user.role in STUDENT_ROLES:
+        if is_student(request.user):
             if trx.student.user_id != request.user.id:
                 return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
-        elif request.user.role not in {UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR, UserRole.SUPER_ADMIN}:
+        elif role_of(request.user) not in REGISTRY_WORKFLOW_ROLES:
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
         if trx.status != TranscriptStatus.ISSUED:
             return Response(
@@ -564,10 +647,10 @@ class ShareRevokeView(APIView):
 
     def post(self, request, share_id):
         share = get_object_or_404(TranscriptShare.objects.select_related("transcript__student"), pk=share_id)
-        if request.user.role in STUDENT_ROLES:
+        if is_student(request.user):
             if share.transcript.student.user_id != request.user.id:
                 return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
-        elif request.user.role not in {UserRole.REGISTRY_OFFICER, UserRole.REGISTRAR, UserRole.SUPER_ADMIN}:
+        elif role_of(request.user) not in REGISTRY_WORKFLOW_ROLES:
             return Response({"detail": "Forbidden."}, status=status.HTTP_403_FORBIDDEN)
         share.status = TranscriptShare.ShareStatus.REVOKED
         share.save(update_fields=["status"])
@@ -593,6 +676,8 @@ class StudentVerificationAccessListView(APIView):
     permission_classes = [IsStudent]
 
     def get(self, request):
+        if not is_student(request.user):
+            return _forbidden("Only students can view their verification access.")
         logs = VerificationLog.objects.select_related("transcript").filter(
             transcript__student__user=request.user
         )[:25]

@@ -14,7 +14,7 @@ class UserAdmin(BaseUserAdmin):
     fieldsets = (
         (None, {"fields": ("email", "password")}),
         ("Personal & Academic Info", {"fields": ("full_name", "role", "faculty", "department")}),
-        ("Security & MFA", {"fields": ("mfa_enabled", "mfa_secret")}),
+        ("Security & MFA", {"fields": ("mfa_enabled", "mfa_enrolled_at", "must_change_password")}),
         ("Permissions", {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}),
         ("Dates", {"fields": ("last_login",)}),
     )
