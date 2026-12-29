@@ -45,6 +45,7 @@ env = environ.Env(
     INSTITUTION_CA_SUBJECT=(str, "CN=University Transcript Authority"),
     INSTITUTION_CA_ISSUER=(str, "CN=University Institutional Root CA"),
     PUBLIC_VERIFICATION_BASE_URL=(str, "http://localhost:5173/verify"),
+    FRONTEND_BASE_URL=(str, ""),
     EMAIL_BACKEND=(str, "django.core.mail.backends.console.EmailBackend"),
     EMAIL_HOST=(str, "localhost"),
     EMAIL_PORT=(int, 587),
@@ -235,6 +236,7 @@ INSTITUTION_NAME = env("INSTITUTION_NAME")
 INSTITUTION_CA_SUBJECT = env("INSTITUTION_CA_SUBJECT")
 INSTITUTION_CA_ISSUER = env("INSTITUTION_CA_ISSUER")
 PUBLIC_VERIFICATION_BASE_URL = env("PUBLIC_VERIFICATION_BASE_URL").rstrip("/")
+FRONTEND_BASE_URL = env("FRONTEND_BASE_URL").rstrip("/")
 
 # MFA Configuration. There is no shared bypass code in any environment.
 MFA_SESSION_TTL_MINUTES = 5

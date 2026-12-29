@@ -21,14 +21,15 @@
 
 | Endpoint | Method | Auth / Role | Request Body | Response (`200`) |
 |---|---|---|---|---|
-| `/auth/login/` | `POST` | Public | `{ "email", "password" }` | `{ "mfa_required": bool, "mfa_session_token"?, "tokens"?: { "access", "refresh" }, "user" }` |
+| `/auth/login/` | `POST` | Public | `{ "identifier", "password", "login_category"? }` where identifier may be personal email, school email, matric number, or staff ID | `{ "mfa_required": bool, "mfa_session_token"?, "tokens"?: { "access", "refresh" }, "user" }` |
 | `/auth/mfa/verify/` | `POST` | Public | `{ "mfa_session_token", "code" }` (6 digits) | `{ "mfa_required": false, "tokens": { "access", "refresh" }, "user" }` |
 | `/auth/refresh/` | `POST` | Public | `{ "refresh" }` | `{ "access" }` |
 | `/auth/me/` | `GET` | Authenticated | — | `User` object |
-| `/auth/password-reset/` | `POST` | Public | `{ "email" }` | `{ "detail" }` |
+| `/auth/password-reset/` | `POST` | Public | `{ "email" }` where email may be the personal or school address | `{ "detail" }` |
 | `/auth/password-reset/confirm/` | `POST` | Public | `{ "uid", "token", "new_password" }` | `{ "detail" }` |
-| `/users/` | `GET` | `SUPER_ADMIN` | — | `User[]` |
-| `/users/{id}/` | `PATCH` | `SUPER_ADMIN` | `{ "role"?, "is_active"?, "mfa_enabled"? }` | Updated `User` |
+| `/users/` | `GET` | `SUPER_ADMIN` | - | `User[]` including `personal_email` and `school_email` |
+| `/users/` | `POST` | `SUPER_ADMIN` | `{ "full_name", "personal_email", "school_email"?, "role", ... }` | Created `User` plus `initial_password`, `email_sent`, `email_recipients`, and `email_warning` |
+| `/users/{id}/` | `PATCH` | `SUPER_ADMIN` | `{ "personal_email"?, "school_email"?, "role"?, "is_active"?, "mfa_enabled"? }` | Updated `User` |
 
 ---
 
@@ -74,3 +75,10 @@ Lifecycle states: `SUBMITTED` -> `UNDER_REVIEW` -> `ACADEMIC_VERIFICATION` -> `A
 | `/admin/overview/` | `GET` | `SUPER_ADMIN`, `AUDITOR`, `REGISTRY_OFFICER` | Live counts (`total_students`, `pending_requests`, `approved_transcripts`, `issued_transcripts`, `revoked_transcripts`, `verifications_24h`, `security_alerts_open`, `signing_key_status`) |
 | `/audit/?event_type=` | `GET` | `AUDITOR`, `SUPER_ADMIN` | Immutable SHA-256 hash-chained `AuditEvent[]` |
 | `/audit/verify-chain/` | `GET` | `AUDITOR`, `SUPER_ADMIN` | Verifies full `AuditEvent` hash chain integrity |
+
+Account welcome emails use `FRONTEND_BASE_URL` for the login link when it is
+set, and otherwise derive the frontend origin from
+`PUBLIC_VERIFICATION_BASE_URL`. Live delivery requires a real SMTP
+`EMAIL_BACKEND` with `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`,
+`EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_TIMEOUT`, and
+`DEFAULT_FROM_EMAIL` set in the server environment.

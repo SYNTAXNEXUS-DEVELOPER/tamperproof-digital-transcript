@@ -45,7 +45,7 @@ export const ForgotPasswordPage: React.FC = () => {
             </span>
             <h1 className="vpp-title">Reset Your Password</h1>
             <p className="vpp-subtitle">
-              Enter your institutional email address to receive a secure password reset link.
+              Enter your personal or school email address to receive a secure password reset link.
             </p>
           </header>
 
@@ -55,7 +55,7 @@ export const ForgotPasswordPage: React.FC = () => {
 
             <form onSubmit={handleSubmit} className="stack-md">
               <div className="vt-field">
-                <label className="vt-label" htmlFor="reset-email">Institutional Email</label>
+                <label className="vt-label" htmlFor="reset-email">Personal or School Email</label>
                 <div className="vp-code-input-wrap">
                   <Mail size={16} className="vp-code-input-icon" />
                   <input
@@ -63,7 +63,7 @@ export const ForgotPasswordPage: React.FC = () => {
                     type="email"
                     required
                     className="vp-code-input"
-                    placeholder="name@university.edu.ng"
+                    placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />

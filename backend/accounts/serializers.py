@@ -34,6 +34,8 @@ class UserSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "email",
+            "personal_email",
+            "school_email",
             "full_name",
             "role",
             "department",
@@ -57,7 +59,7 @@ class UserSerializer(serializers.ModelSerializer):
             "created_at",
             "last_login",
         ]
-        read_only_fields = ["id", "email", "created_at", "last_login"]
+        read_only_fields = ["id", "email", "personal_email", "school_email", "created_at", "last_login"]
 
     def get_department(self, obj: User):
         return obj.department or None
@@ -107,7 +109,12 @@ class UserSerializer(serializers.ModelSerializer):
 
 class UserCreateSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=255)
-    email = serializers.EmailField()
+    # ``email`` is accepted as a legacy alias for the required personal
+    # email so older clients keep working. The admin form sends
+    # ``personal_email`` and the optional ``school_email``.
+    email = serializers.EmailField(required=False, allow_blank=True)
+    personal_email = serializers.EmailField(required=False, allow_blank=True)
+    school_email = serializers.EmailField(required=False, allow_blank=True, allow_null=True)
     role = serializers.ChoiceField(choices=UserRole.choices)
     department = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
     faculty = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
@@ -122,12 +129,26 @@ class UserCreateSerializer(serializers.Serializer):
     must_change_password = serializers.BooleanField(required=False)
     mfa_enabled = serializers.BooleanField(required=False, default=False)
 
+    def validate(self, attrs):
+        personal_email = (attrs.get("personal_email") or attrs.get("email") or "").strip().lower()
+        if not personal_email:
+            raise serializers.ValidationError(
+                {"personal_email": "Personal email is required."}
+            )
+        attrs["personal_email"] = personal_email
+        attrs["email"] = personal_email
+        school_email = (attrs.get("school_email") or "").strip().lower()
+        attrs["school_email"] = school_email or None
+        return attrs
+
 
 class UserProfileUpdateSerializer(serializers.Serializer):
     """Allows Super Administrators to update full user profile, role, and status."""
 
     full_name = serializers.CharField(max_length=255, required=False)
     email = serializers.EmailField(required=False)
+    personal_email = serializers.EmailField(required=False)
+    school_email = serializers.EmailField(required=False, allow_blank=True, allow_null=True)
     role = serializers.ChoiceField(choices=UserRole.choices, required=False)
     department = serializers.CharField(max_length=150, required=False, allow_blank=True)
     faculty = serializers.CharField(max_length=150, required=False, allow_blank=True)

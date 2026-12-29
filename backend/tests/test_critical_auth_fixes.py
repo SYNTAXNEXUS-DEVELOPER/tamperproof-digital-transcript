@@ -118,7 +118,7 @@ class CriticalAuthFixesTests(APITestCase):
         self.assertTrue(created.data["must_change_password"])
         self.assertTrue(created.data["mfa_enrolment_required"])
         temp_password = created.data["generated_password"]
-        self.assertGreaterEqual(len(temp_password), 16)
+        self.assertRegex(temp_password, r"^staff\d{3}$")
 
         login = self._login("new.exam.fix@university.edu.ng", temp_password, "staff")
         self.assertEqual(login.status_code, status.HTTP_200_OK)
@@ -163,35 +163,25 @@ class CriticalAuthFixesTests(APITestCase):
         login2 = self._login("new.exam.fix@university.edu.ng", NEW_STRONG, "staff")
         self.assertTrue(login2.data["mfa_required"])
 
-    def test_admin_supplied_password_validated_and_still_forced_change(self):
+    def test_student_initial_password_is_authoritative_and_forced_change(self):
         self.client.force_authenticate(user=self.admin)
-        weak = self.client.post(
+        supplied = self.client.post(
             "/api/v1/users/",
             {
-                "full_name": "Weak Password Student",
-                "email": "weak.fix@student.university.edu.ng",
+                "full_name": "Supplied Password Student",
+                "personal_email": "supplied.fix@gmail.com",
+                "school_email": "supplied.fix@student.university.edu.ng",
                 "role": "STUDENT",
                 "matric_number": "CSC/2026/9001",
-                "password": "password123",
-            },
-            format="json",
-        )
-        self.assertEqual(weak.status_code, status.HTTP_400_BAD_REQUEST)
-
-        strong = self.client.post(
-            "/api/v1/users/",
-            {
-                "full_name": "Strong Password Student",
-                "email": "strong.fix@student.university.edu.ng",
-                "role": "STUDENT",
-                "matric_number": "CSC/2026/9002",
                 "password": STRONG,
+                "generate_password": True,
                 "must_change_password": False,
             },
             format="json",
         )
-        self.assertEqual(strong.status_code, status.HTTP_201_CREATED)
-        self.assertTrue(strong.data["must_change_password"])
+        self.assertEqual(supplied.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(supplied.data["initial_password"], "student")
+        self.assertTrue(supplied.data["must_change_password"])
 
     def test_mfa_enabled_but_not_enrolled_routes_to_enrolment(self):
         User.objects.create_user(

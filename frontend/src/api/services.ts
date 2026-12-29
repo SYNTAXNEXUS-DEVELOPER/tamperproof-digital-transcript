@@ -71,7 +71,7 @@ async function mockTransition(
 
 export const authService = {
   /**
-   * `identifier` is a Matriculation Number, staff ID, or institutional email.
+   * `identifier` is a Matriculation Number, staff ID, personal email, or school email.
    */
   async login(identifier: string, password: string, loginCategory?: 'student' | 'staff' | 'admin'): Promise<LoginResponse> {
     if (USE_MOCK_API) {
@@ -978,7 +978,9 @@ export const adminAuditService = {
 
   async createUser(payload: {
     full_name: string;
-    email: string;
+    email?: string;
+    personal_email: string;
+    school_email?: string;
     role: UserRole;
     department?: string;
     faculty?: string;
@@ -992,19 +994,33 @@ export const adminAuditService = {
     generate_password?: boolean;
     must_change_password?: boolean;
     mfa_enabled?: boolean;
-  }): Promise<User & { generated_password?: string }> {
+  }): Promise<User & { generated_password?: string; initial_password?: string; email_sent?: boolean; welcome_email_sent?: boolean; email_recipients?: string[]; email_warning?: string | null }> {
     if (USE_MOCK_API) {
       await delay();
-      const created: User = {
+      const initialPassword =
+        payload.role === 'STUDENT'
+          ? 'student'
+          : payload.role === 'SUPER_ADMIN'
+            ? payload.password || `MockAdmin!${Math.floor(1000 + Math.random() * 9000)}x`
+            : `staff${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`;
+      const created: User & { generated_password: string; initial_password: string; email_sent: boolean; email_warning: string } = {
         id: `usr-${Date.now()}`,
         ...payload,
+        email: payload.personal_email,
+        personal_email: payload.personal_email,
+        school_email: payload.school_email || null,
         mfa_enabled: payload.mfa_enabled ?? payload.role !== 'STUDENT',
         is_active: payload.is_active ?? true,
+        must_change_password: true,
+        generated_password: initialPassword,
+        initial_password: initialPassword,
+        email_sent: false,
+        email_warning: 'Account created in mock mode, so no welcome email was sent.',
       };
       MOCK_USERS.push(created);
       return created;
     }
-    return apiRequest<User & { generated_password?: string }>('/users/', { method: 'POST', body: payload });
+    return apiRequest<User & { generated_password?: string; initial_password?: string; email_sent?: boolean; welcome_email_sent?: boolean; email_recipients?: string[]; email_warning?: string | null }>('/users/', { method: 'POST', body: payload });
   },
 
   /** PROPOSED (Team 3): GET /audit/integrity/ — latest hash-chain integrity sweep result. */

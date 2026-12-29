@@ -6,7 +6,10 @@ import uuid
 
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
+from django.db.models.functions import Lower
 from django.utils import timezone
 import pyotp
 
@@ -49,9 +52,17 @@ ADMIN_ROLES = {
 
 class UserManager(BaseUserManager):
     def create_user(self, email: str, password: str | None = None, **extra_fields):
+        personal_email = (extra_fields.get("personal_email") or "").strip().lower()
+        if not email and personal_email:
+            email = personal_email
         if not email:
             raise ValueError("Users must have an email address.")
         email = self.normalize_email(email).lower().strip()
+        if not personal_email:
+            personal_email = email
+        extra_fields["personal_email"] = personal_email
+        school_email = (extra_fields.get("school_email") or "").strip().lower()
+        extra_fields["school_email"] = school_email or None
         raw_secret = extra_fields.pop("mfa_secret", None) or pyotp.random_base32()
         if not extra_fields.get("mfa_secret_encrypted"):
             extra_fields["mfa_secret_encrypted"] = encrypt_secret(raw_secret)
@@ -84,7 +95,12 @@ class User(AbstractBaseUser, PermissionsMixin):
     """Institutional user account with RBAC, email verification, and encrypted TOTP MFA."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # ``email`` remains the primary login identifier for compatibility with
+    # existing accounts and Django's USERNAME_FIELD. New provisioned
+    # accounts keep it in step with ``personal_email``.
     email = models.EmailField(unique=True, db_index=True)
+    personal_email = models.EmailField(unique=True, db_index=True)
+    school_email = models.EmailField(unique=True, db_index=True, null=True, blank=True)
     full_name = models.CharField(max_length=255)
     role = models.CharField(
         max_length=32,
@@ -131,9 +147,83 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     class Meta:
         ordering = ["full_name", "email"]
+        constraints = [
+            models.UniqueConstraint(Lower("email"), name="user_email_lower_unique"),
+            models.UniqueConstraint(
+                Lower("personal_email"), name="user_personal_email_lower_unique"
+            ),
+            models.UniqueConstraint(
+                Lower("school_email"), name="user_school_email_lower_unique"
+            ),
+            models.CheckConstraint(
+                condition=Q(school_email__isnull=True)
+                | ~Q(school_email__iexact=models.F("personal_email")),
+                name="user_school_email_differs_from_personal",
+            ),
+            models.CheckConstraint(
+                condition=Q(school_email__isnull=True)
+                | ~Q(school_email__iexact=models.F("email")),
+                name="user_school_email_differs_from_primary",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.full_name} <{self.email}> ({self.role})"
+
+    @staticmethod
+    def normalize_login_email(value: str | None) -> str:
+        return (value or "").strip().lower()
+
+    @property
+    def login_emails(self) -> list[str]:
+        """All email addresses that may be used to sign in, de-duplicated."""
+        addresses = []
+        for value in (self.personal_email, self.school_email, self.email):
+            normalized = self.normalize_login_email(value)
+            if normalized and normalized not in addresses:
+                addresses.append(normalized)
+        return addresses
+
+    def validate_login_email_uniqueness(self) -> None:
+        """Reject an address already used as any login email by another user.
+
+        Per-column unique constraints cannot stop one account's school email
+        matching another account's personal or primary email, so provisioning
+        and profile edits also run this cross-field check.
+        """
+        candidates = set(self.login_emails)
+        if not candidates:
+            return
+        query = Q()
+        for candidate in candidates:
+            query |= (
+                Q(email__iexact=candidate)
+                | Q(personal_email__iexact=candidate)
+                | Q(school_email__iexact=candidate)
+            )
+        conflicts = type(self).objects.filter(query)
+        if self.pk:
+            conflicts = conflicts.exclude(pk=self.pk)
+        if conflicts.exists():
+            raise ValidationError(
+                "That email address is already used by another account."
+            )
+
+    def clean(self):
+        super().clean()
+        self._normalize_login_emails()
+        self.validate_login_email_uniqueness()
+
+    def _normalize_login_emails(self) -> None:
+        self.email = self.normalize_login_email(self.email)
+        self.personal_email = self.normalize_login_email(self.personal_email)
+        self.school_email = self.normalize_login_email(self.school_email) or None
+        if not self.email and self.personal_email:
+            self.email = self.personal_email
+        if not self.personal_email and self.email:
+            self.personal_email = self.email
+        if self.school_email in {self.email, self.personal_email}:
+            self.school_email = None
 
     @property
     def mfa_enrolled(self) -> bool:
@@ -154,7 +244,16 @@ class User(AbstractBaseUser, PermissionsMixin):
         return bool(self.must_change_password or self.mfa_enrolment_required)
 
     def save(self, *args, **kwargs):
-        self.email = self.email.lower().strip()
+        update_fields = kwargs.get("update_fields")
+        self._normalize_login_emails()
+        if update_fields is not None:
+            update_fields = set(update_fields)
+            if update_fields & {"email", "personal_email", "school_email"}:
+                update_fields.update({"email", "personal_email", "school_email"})
+                kwargs["update_fields"] = update_fields
+                self.validate_login_email_uniqueness()
+        else:
+            self.validate_login_email_uniqueness()
         if self.mfa_secret and not self.mfa_secret_encrypted:
             self.mfa_secret_encrypted = encrypt_secret(self.mfa_secret)
             self.mfa_secret = ""

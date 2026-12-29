@@ -57,8 +57,9 @@ npm run build
 ## Production Deployment (Docker Compose)
 
 1. Copy `.env.example` to `.env` and set strong `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD` values.
-2. Mount or provision your institutional RSA-3072 signing key and X.509 certificate at `TRANSCRIPT_SIGNING_KEY_PATH` / `TRANSCRIPT_SIGNING_CERT_PATH`.
-3. Build and start the stack:
+2. Set `FRONTEND_BASE_URL` to the public frontend origin. Account welcome emails use it for the login link. For live email delivery, set `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` plus `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_TIMEOUT`, and `DEFAULT_FROM_EMAIL` for your mail provider. Do not commit real SMTP credentials.
+3. Mount or provision your institutional RSA-3072 signing key and X.509 certificate at `TRANSCRIPT_SIGNING_KEY_PATH` / `TRANSCRIPT_SIGNING_CERT_PATH`.
+4. Build and start the stack:
 
 ```bash
 docker compose up --build -d

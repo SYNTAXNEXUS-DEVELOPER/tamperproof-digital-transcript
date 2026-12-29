@@ -146,7 +146,8 @@ class ComprehensiveAuditE2ETests(APITestCase):
     def test_user_provisioning_flexible_matric_and_profile_edit(self):
         self._auth_as(self.admin)
 
-        # Enable email domain enforcement and verify personal gmail is rejected
+        # School-domain enforcement applies to school email only. A personal
+        # Gmail address is accepted, while Gmail as the school address is not.
         self.client.patch(
             "/api/v1/admin/settings/",
             {"enforce_email_domain": True, "allowed_email_domains": ["university.edu.ng", "student.university.edu.ng"]},
@@ -156,7 +157,8 @@ class ComprehensiveAuditE2ETests(APITestCase):
             "/api/v1/users/",
             {
                 "full_name": "Personal User",
-                "email": "someone@gmail.com",
+                "personal_email": "someone@yahoo.com",
+                "school_email": "someone@gmail.com",
                 "role": "STUDENT",
                 "matric_number": "25L1SE0000",
                 "department": "Software Engineering",
@@ -165,12 +167,14 @@ class ComprehensiveAuditE2ETests(APITestCase):
         )
         self.assertEqual(bad_email.status_code, status.HTTP_400_BAD_REQUEST)
 
-        # Create student with CUSTECH-style matric number 25L1SE0000 and auto-generated password
+        # Create student with CUSTECH-style matric number 25L1SE0000. The
+        # backend sets the requested student initial password.
         stu_res = self.client.post(
             "/api/v1/users/",
             {
                 "full_name": "Amina Yusuf",
-                "email": "a.yusuf@student.university.edu.ng",
+                "personal_email": "a.yusuf@gmail.com",
+                "school_email": "a.yusuf@student.university.edu.ng",
                 "role": "STUDENT",
                 "matric_number": "25L1SE0000",
                 "faculty": "Computing",
@@ -182,7 +186,7 @@ class ComprehensiveAuditE2ETests(APITestCase):
             format="json",
         )
         self.assertEqual(stu_res.status_code, status.HTTP_201_CREATED)
-        self.assertIn("generated_password", stu_res.data)
+        self.assertEqual(stu_res.data["generated_password"], "student")
         self.assertEqual(stu_res.data["matric_number"], "25L1SE0000")
 
         # Duplicate normalized matriculation number is rejected
@@ -190,7 +194,8 @@ class ComprehensiveAuditE2ETests(APITestCase):
             "/api/v1/users/",
             {
                 "full_name": "Duplicate Student",
-                "email": "dup@student.university.edu.ng",
+                "personal_email": "dup@gmail.com",
+                "school_email": "dup@student.university.edu.ng",
                 "role": "STUDENT",
                 "matric_number": "25l1se0000",
                 "department": "Software Engineering",
@@ -199,7 +204,7 @@ class ComprehensiveAuditE2ETests(APITestCase):
         )
         self.assertEqual(dup_res.status_code, status.HTTP_400_BAD_REQUEST)
 
-        # Student logs in with generated password using matric number AND email; forced change is on
+        # Student logs in with the initial password using matric number and school email; forced change is on
         temp_pw = stu_res.data["generated_password"]
         login_res = self.client.post(
             "/api/v1/auth/login/",
@@ -218,13 +223,14 @@ class ComprehensiveAuditE2ETests(APITestCase):
         self.assertEqual(login_email_res.status_code, status.HTTP_200_OK)
         self.assertIn("access", login_email_res.data["tokens"])
 
-        # Staff account created with generated password logs in immediately using Staff ID AND email
+        # Staff account logs in immediately using Staff ID and school email
         self._auth_as(self.admin)
         stf_res = self.client.post(
             "/api/v1/users/",
             {
                 "full_name": "New Exam Staff",
-                "email": "new.exam@university.edu.ng",
+                "personal_email": "new.exam@gmail.com",
+                "school_email": "new.exam@university.edu.ng",
                 "role": "EXAM_OFFICER",
                 "staff_id": "STF-NEW-101",
                 "department": "Software Engineering",
@@ -253,7 +259,7 @@ class ComprehensiveAuditE2ETests(APITestCase):
         self.assertEqual(stf_email_login.status_code, status.HTTP_200_OK)
         self.assertIn("access", stf_email_login.data["tokens"])
 
-        stu_user = User.objects.get(email="a.yusuf@student.university.edu.ng")
+        stu_user = User.objects.get(school_email="a.yusuf@student.university.edu.ng")
         self._auth_as(stu_user)
         chg_res = self.client.post(
             "/api/v1/auth/change-password/",

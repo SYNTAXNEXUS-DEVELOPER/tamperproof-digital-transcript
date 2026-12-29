@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Eye,
   EyeOff,
@@ -29,9 +29,13 @@ type LoginCategory = 'student' | 'staff' | 'admin';
 export const LoginPage: React.FC = () => {
   const { login, verifyMfa } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const toast = useToast();
+  const requestedCategory = searchParams.get('category');
+  const initialCategory: LoginCategory =
+    requestedCategory === 'staff' || requestedCategory === 'admin' ? requestedCategory : 'student';
 
-  const [category, setCategory] = useState<LoginCategory>('student');
+  const [category, setCategory] = useState<LoginCategory>(initialCategory);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
@@ -141,10 +145,10 @@ export const LoginPage: React.FC = () => {
 
   const placeholderText =
     category === 'student'
-      ? 'e.g., MAT/2021/0412 or student email'
+      ? 'e.g., MAT/2021/0412, personal email, or school email'
       : category === 'staff'
-        ? 'e.g., REG/2019/0284 or staff email'
-        : 'e.g., ADM/2018/0001 or admin email';
+        ? 'e.g., REG/2019/0284, personal email, or school email'
+        : 'e.g., ADM/2018/0001, personal email, or school email';
 
   return (
     <PublicPortalLayout fullBleed>
@@ -314,7 +318,7 @@ export const LoginPage: React.FC = () => {
                       >
                         {category === 'student'
                           ? 'Matriculation Number or Username'
-                          : 'Staff ID or Institutional Email'}
+                          : 'Staff ID, Personal Email, or School Email'}
                       </motion.label>
                     </AnimatePresence>
                     <div className="vp-code-input-wrap">
@@ -694,10 +698,10 @@ export const LoginPage: React.FC = () => {
       >
         <div className="stack-md">
           <p className="body-sm">
-            Student accounts are provisioned directly from verified Academic Registry records using your Matriculation Number and institutional email address.
+            Student accounts are provisioned by the Registry. Sign in with your matriculation number, personal email, or school email.
           </p>
           <Alert tone="info">
-            To activate a first-time account or recover access, use <Link to="/forgot-password">Forgot Password</Link> with your university email or contact <strong>{PORTAL_CONFIG.registryEmail}</strong>.
+            To activate a first-time account or recover access, use <Link to="/forgot-password">Forgot Password</Link> with your personal or school email, or contact <strong>{PORTAL_CONFIG.registryEmail}</strong>.
           </Alert>
           <div style={{ textAlign: 'right' }}>
             <Button variant="primary" onClick={() => setActivateOpen(false)}>

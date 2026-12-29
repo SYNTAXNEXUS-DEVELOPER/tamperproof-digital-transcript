@@ -127,7 +127,8 @@ export const SuperAdminDashboard: React.FC = () => {
   const [manageTarget, setManageTarget] = useState<User | null>(null);
   const [manageActivity, setManageActivity] = useState<AuditEvent[]>([]);
   const [editName, setEditName] = useState('');
-  const [editEmail, setEditEmail] = useState('');
+  const [editPersonalEmail, setEditPersonalEmail] = useState('');
+  const [editSchoolEmail, setEditSchoolEmail] = useState('');
   const [editRole, setEditRole] = useState<UserRole>('REGISTRY_OFFICER');
   const [editDept, setEditDept] = useState('');
   const [editFaculty, setEditFaculty] = useState('');
@@ -143,7 +144,8 @@ export const SuperAdminDashboard: React.FC = () => {
   const [suspendReason, setSuspendReason] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
-  const [newEmail, setNewEmail] = useState('');
+  const [newPersonalEmail, setNewPersonalEmail] = useState('');
+  const [newSchoolEmail, setNewSchoolEmail] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('STUDENT');
   const [newFaculty, setNewFaculty] = useState('');
   const [newDept, setNewDept] = useState('');
@@ -154,7 +156,7 @@ export const SuperAdminDashboard: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [genPassword, setGenPassword] = useState(true);
   const [newActive, setNewActive] = useState(true);
-  const [createdCreds, setCreatedCreds] = useState<{ email: string; matric_number?: string; password: string } | null>(null);
+  const [createdCreds, setCreatedCreds] = useState<{ personal_email: string; school_email?: string | null; matric_number?: string; staff_id?: string; password: string; email_sent?: boolean; email_warning?: string | null } | null>(null);
 
   // Password Change Request Review Modal
   const [reviewTarget, setReviewTarget] = useState<PasswordChangeRequestItem | null>(null);
@@ -269,7 +271,8 @@ export const SuperAdminDashboard: React.FC = () => {
     setManageTarget(u);
     setTempPwBanner(null);
     setEditName(u.full_name);
-    setEditEmail(u.email);
+    setEditPersonalEmail(u.personal_email || u.email);
+    setEditSchoolEmail(u.school_email || '');
     setEditRole(u.role);
     setEditDept(u.department || '');
     setEditFaculty(u.faculty || '');
@@ -293,7 +296,8 @@ export const SuperAdminDashboard: React.FC = () => {
     try {
       const updated = await adminAuditService.updateUser(manageTarget.id, {
         full_name: editName.trim(),
-        email: editEmail.trim(),
+        personal_email: editPersonalEmail.trim(),
+        school_email: editSchoolEmail.trim(),
         role: editRole,
         department: editDept.trim(),
         faculty: editFaculty.trim(),
@@ -357,7 +361,8 @@ export const SuperAdminDashboard: React.FC = () => {
       const isStu = newRole === 'STUDENT';
       const created = await adminAuditService.createUser({
         full_name: newName.trim(),
-        email: newEmail.trim(),
+        personal_email: newPersonalEmail.trim(),
+        school_email: newSchoolEmail.trim() || undefined,
         role: newRole,
         faculty: newFaculty.trim(),
         department: newDept.trim(),
@@ -366,9 +371,11 @@ export const SuperAdminDashboard: React.FC = () => {
         matric_number: isStu ? newMatric.trim() : undefined,
         staff_id: !isStu ? newStaffId.trim() : undefined,
         is_active: newActive,
-        generate_password: genPassword,
-        password: genPassword ? undefined : newPassword,
-        must_change_password: isStu || genPassword,
+        // Student and ordinary staff initial passwords are set by the
+        // backend. Only Super Administrator provisioning uses these fields.
+        generate_password: newRole === 'SUPER_ADMIN' ? genPassword : false,
+        password: newRole === 'SUPER_ADMIN' && !genPassword ? newPassword : undefined,
+        must_change_password: true,
         // Staff and admin accounts must enrol in MFA; students are not forced.
         mfa_enabled: !isStu,
       });
@@ -376,17 +383,23 @@ export const SuperAdminDashboard: React.FC = () => {
       void refreshUsersAndOverview();
       toast.success(`Provisioned ${created.full_name} (${formatRoleLabel(created.role)}).`);
       setCreateOpen(false);
-      if (created.generated_password) {
+      const initialPassword = created.initial_password || created.generated_password;
+      if (initialPassword) {
         setCreatedCreds({
-          email: created.email,
+          personal_email: created.personal_email || created.email,
+          school_email: created.school_email || null,
           matric_number: created.matric_number || undefined,
-          password: created.generated_password,
+          staff_id: created.role === 'STUDENT' ? undefined : created.staff_id || undefined,
+          password: initialPassword,
+          email_sent: created.email_sent,
+          email_warning: created.email_warning,
         });
       }
       // Reset every field so the next account does not inherit this one's
       // role, faculty, department, programme, or level.
       setNewName('');
-      setNewEmail('');
+      setNewPersonalEmail('');
+      setNewSchoolEmail('');
       setNewRole('STUDENT');
       setNewFaculty('');
       setNewDept('');
@@ -541,12 +554,13 @@ export const SuperAdminDashboard: React.FC = () => {
       return `"${safe.replace(/"/g, '""')}"`;
     };
     const csv = [
-      'Full Name,Staff/Matric ID,Email,Role,Department,Faculty,MFA,Status,Created,Last Login',
+      'Full Name,Staff/Matric ID,Personal Email,School Email,Role,Department,Faculty,MFA,Status,Created,Last Login',
       ...users.map((u) =>
         [
           csvCell(u.full_name),
           csvCell(u.matric_number || u.staff_id || ''),
-          csvCell(u.email),
+          csvCell(u.personal_email || u.email),
+          csvCell(u.school_email || ''),
           csvCell(u.role),
           csvCell(u.department || ''),
           csvCell(u.faculty || ''),
@@ -588,6 +602,8 @@ export const SuperAdminDashboard: React.FC = () => {
       return (
         u.full_name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
+        (u.personal_email || '').toLowerCase().includes(q) ||
+        (u.school_email || '').toLowerCase().includes(q) ||
         (u.staff_id || '').toLowerCase().includes(q) ||
         (u.matric_number || '').toLowerCase().includes(q) ||
         (u.department || '').toLowerCase().includes(q)
@@ -799,7 +815,8 @@ export const SuperAdminDashboard: React.FC = () => {
                         <tr key={u.id}>
                           <td>
                             <div style={{ fontWeight: 700 }}>{u.full_name}</div>
-                            <div className="body-sm">{u.email}</div>
+                            <div className="body-sm">{u.personal_email || u.email}</div>
+                            {u.school_email && <div className="body-sm">{u.school_email}</div>}
                           </td>
                           <td className="mono-sm">{u.matric_number || u.staff_id || '—'}</td>
                           <td>{formatRoleLabel(u.role)}</td>
@@ -1096,7 +1113,7 @@ export const SuperAdminDashboard: React.FC = () => {
               </div>
               <form onSubmit={handleSaveSettings} className="stack-md">
                 <InputField
-                  label="Allowed Institutional Email Domains (comma-separated)"
+                  label="Allowed School Email Domains (comma-separated)"
                   value={domainsInput}
                   onChange={(e) => setDomainsInput(e.target.value)}
                   placeholder="university.edu.ng, student.university.edu.ng"
@@ -1109,7 +1126,7 @@ export const SuperAdminDashboard: React.FC = () => {
                 />
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
                   <input type="checkbox" checked={enforceDomains} onChange={(e) => setEnforceDomains(e.target.checked)} />
-                  <span>Enforce institutional email domains (reject personal Gmail/Yahoo accounts)</span>
+                  <span>Enforce school email domains (personal Gmail/Yahoo addresses cannot be used as school email)</span>
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
                   <input type="checkbox" checked={requirePwdApproval} onChange={(e) => setRequirePwdApproval(e.target.checked)} />
@@ -1517,7 +1534,8 @@ export const SuperAdminDashboard: React.FC = () => {
             )}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
               <InputField label="Full Name" required value={editName} onChange={(e) => setEditName(e.target.value)} />
-              <InputField label="Institutional Email" type="email" required value={editEmail} onChange={(e) => setEditEmail(e.target.value)} />
+              <InputField label="Personal Email" type="email" required value={editPersonalEmail} onChange={(e) => setEditPersonalEmail(e.target.value)} />
+              <InputField label="School Email (Optional)" type="email" value={editSchoolEmail} onChange={(e) => setEditSchoolEmail(e.target.value)} />
               <div className="vt-field">
                 <label className="vt-label" htmlFor="edit-role">Role <span style={{ color: '#b91c1c' }}>*</span></label>
                 <select id="edit-role" className="vt-select" value={editRole} onChange={(e) => setEditRole(e.target.value as UserRole)}>
@@ -1603,7 +1621,8 @@ export const SuperAdminDashboard: React.FC = () => {
         <form onSubmit={handleCreateUser} className="stack-md">
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
             <InputField label="Full Name" required value={newName} onChange={(e) => setNewName(e.target.value)} />
-            <InputField label="Institutional Email" type="email" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
+            <InputField label="Personal Email" type="email" required value={newPersonalEmail} onChange={(e) => setNewPersonalEmail(e.target.value)} />
+            <InputField label="School Email (Optional)" type="email" value={newSchoolEmail} onChange={(e) => setNewSchoolEmail(e.target.value)} />
             <div className="vt-field">
               <label className="vt-label" htmlFor="new-role">Assigned Institutional Role <span style={{ color: '#b91c1c' }}>*</span></label>
               <select id="new-role" className="vt-select" value={newRole} onChange={(e) => setNewRole(e.target.value as UserRole)}>
@@ -1623,19 +1642,29 @@ export const SuperAdminDashboard: React.FC = () => {
             )}
           </div>
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-            <input type="checkbox" checked={genPassword} onChange={(e) => setGenPassword(e.target.checked)} />
-            <span>Auto-generate secure initial password (usable immediately on first login)</span>
-          </label>
-          {!genPassword && (
-            <InputField
-              label="Initial Password"
-              type="password"
-              required
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
-            />
+          {newRole === 'SUPER_ADMIN' ? (
+            <>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                <input type="checkbox" checked={genPassword} onChange={(e) => setGenPassword(e.target.checked)} />
+                <span>Auto-generate a strong initial password</span>
+              </label>
+              {!genPassword && (
+                <InputField
+                  label="Initial Password"
+                  type="password"
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Minimum 8 characters"
+                />
+              )}
+            </>
+          ) : (
+            <Alert tone="info">
+              {newRole === 'STUDENT'
+                ? 'The student initial password will be student. A welcome email will be sent to the personal email and school email if entered. The student must change the password at first login.'
+                : 'The staff initial password will be staff plus three random digits. A welcome email will be sent to the personal email and school email if entered. The staff member must change the password and set up MFA at first login.'}
+            </Alert>
           )}
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
             <input type="checkbox" checked={newActive} onChange={(e) => setNewActive(e.target.checked)} />
@@ -1650,15 +1679,28 @@ export const SuperAdminDashboard: React.FC = () => {
       </Modal>
 
       {/* Generated Credentials Modal */}
-      <Modal open={Boolean(createdCreds)} onClose={() => setCreatedCreds(null)} title="Account Provisioned — Initial Credentials">
+      <Modal open={Boolean(createdCreds)} onClose={() => setCreatedCreds(null)} title="Account Provisioned: Initial Credentials">
         {createdCreds && (
           <div className="stack-md">
             <Alert tone="success">
-              Account is active and ready for immediate login using email, matriculation number, or staff ID with the initial password below.
+              Account is active and ready for immediate login using personal email, school email, matriculation number, or staff ID with the initial password below.
             </Alert>
-            <div><strong>Email:</strong> <span className="mono">{createdCreds.email}</span></div>
+            {createdCreds.email_sent ? (
+              <Alert tone="success">Welcome email sent with the login link and initial password.</Alert>
+            ) : (
+              <Alert tone="warning">
+                {createdCreds.email_warning || 'The welcome email was not sent. Give the initial password to the user privately.'}
+              </Alert>
+            )}
+            <div><strong>Personal Email:</strong> <span className="mono">{createdCreds.personal_email}</span></div>
+            {createdCreds.school_email && (
+              <div><strong>School Email:</strong> <span className="mono">{createdCreds.school_email}</span></div>
+            )}
             {createdCreds.matric_number && (
               <div><strong>Matriculation Number:</strong> <span className="mono">{createdCreds.matric_number}</span></div>
+            )}
+            {createdCreds.staff_id && (
+              <div><strong>Staff ID:</strong> <span className="mono">{createdCreds.staff_id}</span></div>
             )}
             <div className="row-center" style={{ gap: 8, flexWrap: 'wrap' }}>
               <strong>Initial Password:</strong>

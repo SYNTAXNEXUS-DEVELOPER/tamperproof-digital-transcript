@@ -7,6 +7,7 @@ from typing import Iterable, Optional
 
 from django.conf import settings
 from django.core.mail import send_mail
+from django.db.models import Q
 
 from accounts.models import InstitutionalSettings, Notification, User
 
@@ -48,6 +49,30 @@ def generate_secure_password(length: int = 16) -> str:
     chars.extend(secrets.choice(alphabet) for _ in range(length - len(chars)))
     secrets.SystemRandom().shuffle(chars)
     return "".join(chars)
+
+
+def generate_staff_initial_password() -> str:
+    """Return the short staff temporary password requested for provisioning.
+
+    The format is ``staff`` plus three random digits. It is only a first
+    login password: provisioned staff must change it and enrol in MFA.
+    """
+    return f"staff{secrets.randbelow(1000):03d}"
+
+
+def find_user_by_login_email(email: str, *, active_only: bool = False):
+    """Find a user by primary, personal, or school email, ignoring case."""
+    normalized = (email or "").strip().lower()
+    if not normalized:
+        return None
+    users = User.objects.filter(
+        Q(email__iexact=normalized)
+        | Q(personal_email__iexact=normalized)
+        | Q(school_email__iexact=normalized)
+    )
+    if active_only:
+        users = users.filter(is_active=True)
+    return users.first()
 
 
 def revoke_all_refresh_tokens(user) -> int:
@@ -112,7 +137,7 @@ def validate_institutional_email(email: str) -> tuple[bool, Optional[str]]:
     """Check email against institutional domain policy."""
     cleaned = (email or "").strip().lower()
     if "@" not in cleaned:
-        return False, "Enter a valid institutional email address."
+        return False, "Enter a valid school email address."
     domain = cleaned.split("@")[-1]
     policy = InstitutionalSettings.get_solo()
 
@@ -121,10 +146,10 @@ def validate_institutional_email(email: str) -> tuple[bool, Optional[str]]:
         if allowed and not any(domain == d or domain.endswith("." + d) for d in allowed):
             return (
                 False,
-                f"Email domain '{domain}' is not permitted. Allowed institutional domains: {', '.join(allowed)}.",
+                f"School email domain '{domain}' is not permitted. Allowed school domains: {', '.join(allowed)}.",
             )
         if domain in PERSONAL_EMAIL_DOMAINS:
-            return False, "Personal email addresses (e.g. Gmail, Yahoo) are not permitted for institutional accounts."
+            return False, "Personal email addresses (e.g. Gmail, Yahoo) cannot be used as the school email."
 
     return True, None
 

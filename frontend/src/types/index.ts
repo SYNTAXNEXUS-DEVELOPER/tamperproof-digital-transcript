@@ -31,6 +31,8 @@ export type VerificationOutcome =
 export interface User {
   id: string;
   email: string;
+  personal_email?: string;
+  school_email?: string | null;
   full_name: string;
   role: UserRole;
   department?: string;

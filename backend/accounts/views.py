@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 import secrets
+from urllib.parse import urlparse, urlunparse
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password as check_password_hash
@@ -57,7 +58,9 @@ from accounts.serializers import (
 )
 from accounts.services import (
     create_notification,
+    find_user_by_login_email,
     generate_secure_password,
+    generate_staff_initial_password,
     invalidate_mfa_sessions,
     revoke_all_refresh_tokens,
     get_role_portal_path,
@@ -104,11 +107,93 @@ def _setup_flags(user: User) -> dict:
 
 
 def _frontend_base_url() -> str:
-    base = settings.PUBLIC_VERIFICATION_BASE_URL
+    """Return the public frontend origin used in account emails.
+
+    ``FRONTEND_BASE_URL`` wins when configured. Otherwise derive it from the
+    public verification URL, whose final path segment is the verification
+    route rather than part of the frontend origin.
+    """
+    configured = (getattr(settings, "FRONTEND_BASE_URL", "") or "").strip().rstrip("/")
+    if configured:
+        return configured
+    base = (settings.PUBLIC_VERIFICATION_BASE_URL or "").strip().rstrip("/")
+    parsed = urlparse(base)
+    if not parsed.scheme or not parsed.netloc:
+        return base
+    path = parsed.path.rstrip("/")
     for suffix in ("/verify", "/transcript"):
-        if base.endswith(suffix):
-            return base[: -len(suffix)]
-    return base.rsplit("/", 1)[0] if "/" in base else base
+        if path.endswith(suffix):
+            path = path[: -len(suffix)]
+            break
+    else:
+        # A bare origin has no route segment to remove. For a nested
+        # verification path, keep any frontend subpath before the last
+        # segment.
+        if path and "/" in path.strip("/"):
+            path = path.rsplit("/", 1)[0]
+        elif path:
+            path = ""
+    return urlunparse((parsed.scheme, parsed.netloc, path, "", "", "")).rstrip("/")
+
+
+def _login_category_for_role(role: str) -> str:
+    if role == UserRole.STUDENT:
+        return "student"
+    if role == UserRole.SUPER_ADMIN:
+        return "admin"
+    return "staff"
+
+
+def _send_welcome_email(user: User, temporary_password: str, login_id: str = ""):
+    """Send the provisioning welcome email without hiding delivery failure.
+
+    Returns ``(sent, warning, recipients)``. Console and dummy backends do
+    not deliver mail, and the console backend would print the temporary
+    password to server logs, so both are reported as not configured.
+    """
+    recipients = []
+    for address in (user.personal_email, user.school_email):
+        normalized = (address or "").strip().lower()
+        if normalized and normalized not in recipients:
+            recipients.append(normalized)
+
+    backend = (getattr(settings, "EMAIL_BACKEND", "") or "").lower()
+    if backend.endswith("console.emailbackend") or backend.endswith("dummy.emailbackend"):
+        return (
+            False,
+            "Account created, but the welcome email was not sent because email delivery is not configured on the server. Give the initial password to the user privately and check the SMTP settings.",
+            recipients,
+        )
+
+    login_link = f"{_frontend_base_url()}/login?category={_login_category_for_role(user.role)}"
+    identifier_lines = [f"Personal email: {user.personal_email}"]
+    if user.school_email:
+        identifier_lines.append(f"School email: {user.school_email}")
+    if login_id:
+        label = "Matriculation number" if user.role == UserRole.STUDENT else "Staff ID"
+        identifier_lines.append(f"{label}: {login_id}")
+    identifiers = "\n".join(identifier_lines)
+    message = (
+        f"Hello {user.full_name},\n\n"
+        f"Your {user.get_role_display()} account has been created.\n\n"
+        f"Login page: {login_link}\n"
+        f"You can sign in with any of these:\n{identifiers}\n\n"
+        f"Temporary password: {temporary_password}\n\n"
+        "You must change this temporary password when you sign in for the first time. "
+        "Do not share it with anyone.\n"
+    )
+    sent, _mail_error = send_institutional_email(
+        subject="Your account is ready",
+        message=message,
+        recipient_list=recipients,
+    )
+    if not sent:
+        return (
+            False,
+            "Account created, but the welcome email could not be sent. Give the initial password to the user privately and check the SMTP settings.",
+            recipients,
+        )
+    return True, None, recipients
 
 
 class LoginView(APIView):
@@ -147,7 +232,7 @@ class LoginView(APIView):
                 if stf:
                     email = stf.user.email
 
-        existing = User.objects.filter(email=email).first()
+        existing = find_user_by_login_email(email)
         policy = InstitutionalSettings.get_solo()
 
         # Verify the password before revealing anything about the account.
@@ -182,7 +267,7 @@ class LoginView(APIView):
                 details="Invalid credentials.",
             )
             return Response(
-                {"detail": "Invalid institutional email/ID or password."},
+                {"detail": "Invalid email/ID or password."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
@@ -617,9 +702,11 @@ class EmailVerificationSendView(APIView):
 
     def post(self, request):
         user = request.user
-        ok_domain, err_msg = validate_institutional_email(user.email)
-        if not ok_domain:
-            return Response({"detail": err_msg}, status=status.HTTP_400_BAD_REQUEST)
+        verification_email = user.school_email or user.personal_email or user.email
+        if user.school_email:
+            ok_domain, err_msg = validate_institutional_email(user.school_email)
+            if not ok_domain:
+                return Response({"detail": err_msg}, status=status.HTTP_400_BAD_REQUEST)
 
         # Invalidate previous unused tokens
         EmailVerificationToken.objects.filter(user=user, used_at__isnull=True).update(used_at=timezone.now())
@@ -634,13 +721,13 @@ class EmailVerificationSendView(APIView):
         verify_link = f"{_frontend_base_url()}/verify-email?uid={uid}&token={raw_token}"
 
         sent, mail_err = send_institutional_email(
-            subject="VeriTranscript - Verify Your Institutional Email",
+            subject="VeriTranscript - Verify Your Email",
             message=(
                 f"Hello {user.full_name},\n\n"
-                f"Verify your institutional email by opening the link below (expires in 24 hours):\n"
+                f"Verify your email by opening the link below (expires in 24 hours):\n"
                 f"{verify_link}\n\nVerification Token: {raw_token}\n"
             ),
-            recipient_list=[user.email],
+            recipient_list=[verification_email],
         )
         if not sent:
             return Response(
@@ -651,7 +738,7 @@ class EmailVerificationSendView(APIView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
-        return Response({"detail": f"Verification email sent to {user.email}.", "email_configured": True})
+        return Response({"detail": f"Verification email sent to {verification_email}.", "email_configured": True})
 
 
 class EmailVerificationConfirmView(APIView):
@@ -684,9 +771,9 @@ class EmailVerificationConfirmView(APIView):
             target_ref=tok.user.email,
             outcome=AuditOutcome.SUCCESS,
             request=request,
-            details="Institutional email address verified.",
+            details="Email address verified.",
         )
-        return Response({"detail": "Institutional email verified successfully.", "email_verified": True})
+        return Response({"detail": "Email verified successfully.", "email_verified": True})
 
 
 class PasswordResetRequestView(APIView):
@@ -701,7 +788,7 @@ class PasswordResetRequestView(APIView):
         serializer.is_valid(raise_exception=True)
 
         email = serializer.validated_data["email"].lower().strip()
-        user = User.objects.filter(email=email, is_active=True).first()
+        user = find_user_by_login_email(email, active_only=True)
         if user:
             policy = InstitutionalSettings.get_solo()
             if policy.require_admin_password_approval and user.role in STUDENT_ROLES:
@@ -746,7 +833,7 @@ class PasswordResetRequestView(APIView):
                         f"Use the single-use link below to reset your password (expires in 30 minutes):\n"
                         f"{reset_link}\n\nUID: {uid}\nToken: {raw_token}\n"
                     ),
-                    recipient_list=[user.email],
+                    recipient_list=[email],
                 )
                 log_audit_event(
                     event_type=AuditEventType.PASSWORD_RESET_REQUESTED,
@@ -919,12 +1006,12 @@ class PasswordChangeRequestReviewView(APIView):
                     f"Your password change request has been approved by the Super Administrator.\n"
                     f"Use this single-use link to set your new password:\n{reset_link}\n"
                 ),
-                recipient_list=[req_obj.user.email],
+                recipient_list=req_obj.user.login_emails,
             )
             create_notification(
                 recipient=req_obj.user,
                 title="Password Change Request Approved",
-                message="Your password change request was approved. Check your institutional email for the reset link.",
+                message="Your password change request was approved. Check your email for the reset link.",
                 category=Notification.Category.SECURITY,
                 tone=Notification.Tone.SUCCESS,
             )
@@ -967,6 +1054,8 @@ class UserListView(APIView):
             users = users.filter(
                 Q(full_name__icontains=search)
                 | Q(email__icontains=search)
+                | Q(personal_email__icontains=search)
+                | Q(school_email__icontains=search)
                 | Q(department__icontains=search)
                 | Q(staff_profile__staff_id__icontains=search)
                 | Q(student_profile__matric_number__icontains=search)
@@ -980,22 +1069,40 @@ class UserListView(APIView):
 
         return Response(UserSerializer(users, many=True).data)
 
-    @transaction.atomic
     def post(self, request):
         from academics.models import StaffProfile, StudentProfile
 
         serializer = UserCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        email = data["email"].lower().strip()
+        personal_email = data["personal_email"]
+        school_email = data.get("school_email") or None
+        if school_email == personal_email:
+            school_email = None
 
-        ok_domain, domain_err = validate_institutional_email(email)
-        if not ok_domain:
-            return Response({"detail": domain_err}, status=status.HTTP_400_BAD_REQUEST)
+        # Institutional-domain policy applies to the school address only.
+        # The required personal address may be Gmail, Yahoo, or another
+        # personal provider.
+        if school_email:
+            ok_domain, domain_err = validate_institutional_email(school_email)
+            if not ok_domain:
+                return Response({"detail": domain_err}, status=status.HTTP_400_BAD_REQUEST)
 
-        if User.objects.filter(email=email).exists():
+        candidate_emails = {personal_email}
+        if school_email:
+            candidate_emails.add(school_email)
+        collision_query = Q()
+        for candidate in candidate_emails:
+            collision_query |= (
+                Q(email__iexact=candidate)
+                | Q(personal_email__iexact=candidate)
+                | Q(school_email__iexact=candidate)
+            )
+        if User.objects.filter(collision_query).exists():
             return Response(
-                {"detail": "An account with this institutional email already exists."},
+                {
+                    "detail": "An account with that personal or school email already exists."
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -1026,17 +1133,28 @@ class UserListView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        raw_password = data.get("password") or ""
-        generated_password = None
-        if data.get("generate_password") or not raw_password.strip():
-            generated_password = generate_secure_password()
-            raw_password = generated_password
+        # The backend is authoritative for first-login passwords. Student
+        # and ordinary staff passwords follow the requested simple formats
+        # even if a client sends generate/supplied password fields. Super
+        # Administrator accounts never receive a predictable password.
+        supplied_password = data.get("password") or ""
+        if is_student:
+            temporary_password = "student"
+        elif role != UserRole.SUPER_ADMIN:
+            temporary_password = generate_staff_initial_password()
+        elif data.get("generate_password") or not supplied_password.strip():
+            temporary_password = generate_secure_password()
         else:
-            # Admin supplied passwords go through the same validators as
-            # self chosen ones.
-            probe = User(email=email, full_name=data["full_name"].strip(), role=role)
+            temporary_password = supplied_password
+            probe = User(
+                email=personal_email,
+                personal_email=personal_email,
+                school_email=school_email,
+                full_name=data["full_name"].strip(),
+                role=role,
+            )
             try:
-                validate_password(raw_password, user=probe)
+                validate_password(temporary_password, user=probe)
             except DjangoValidationError as exc:
                 return Response(
                     {"detail": " ".join(exc.messages)},
@@ -1044,62 +1162,84 @@ class UserListView(APIView):
                 )
 
         # A provisioned password was not chosen by the account holder, so
-        # first login always forces a change, generated or supplied. Staff
-        # and admin accounts also have to enrol in MFA before full access;
-        # mfa_enabled stays as requested but enrolment is what the gate
-        # checks, so nobody faces a challenge they cannot answer.
-        must_change = True
-
-        user = User.objects.create_user(
-            email=email,
-            password=raw_password,
-            full_name=data["full_name"].strip(),
-            role=role,
-            department=data.get("department", "").strip(),
-            faculty=data.get("faculty", "").strip(),
-            mfa_enabled=bool(data.get("mfa_enabled", False)),
-            is_active=data.get("is_active", True),
-            is_staff=(role == UserRole.SUPER_ADMIN),
-            must_change_password=bool(must_change),
-        )
-
-        if is_student:
-            StudentProfile.objects.create(
-                user=user,
-                matric_number=matric_number,
-                faculty=data.get("faculty", "").strip() or "General",
-                department=data.get("department", "").strip() or "General",
-                programme=data.get("programme", "").strip() or "Undergraduate Programme",
-                current_level=data.get("current_level") or 100,
-                admission_year=data.get("admission_year") or timezone.now().year,
-            )
-        elif staff_id:
-            StaffProfile.objects.create(
-                user=user,
-                staff_id=staff_id,
-                title=user.get_role_display(),
+        # first login always forces a change. Staff and admin accounts also
+        # have to enrol in MFA before full access.
+        with transaction.atomic():
+            user = User.objects.create_user(
+                email=personal_email,
+                personal_email=personal_email,
+                school_email=school_email,
+                password=temporary_password,
+                full_name=data["full_name"].strip(),
+                role=role,
+                department=data.get("department", "").strip(),
+                faculty=data.get("faculty", "").strip(),
+                mfa_enabled=bool(data.get("mfa_enabled", False)),
+                is_active=data.get("is_active", True),
+                is_staff=(role == UserRole.SUPER_ADMIN),
+                must_change_password=True,
             )
 
-        log_audit_event(
-            event_type=AuditEventType.ACCOUNT_CREATED,
-            actor=request.user,
-            target_ref=user.email,
-            outcome=AuditOutcome.SUCCESS,
-            request=request,
-            details=f"Provisioned account {user.email} with role {role}.",
-        )
-        create_notification(
-            recipient=user,
-            title="Welcome to VeriTranscript",
-            message="Your institutional account has been provisioned. Please verify your email and update your password.",
-            category=Notification.Category.ACCOUNT,
-            tone=Notification.Tone.INFO,
-        )
+            if is_student:
+                StudentProfile.objects.create(
+                    user=user,
+                    matric_number=matric_number,
+                    faculty=data.get("faculty", "").strip() or "General",
+                    department=data.get("department", "").strip() or "General",
+                    programme=data.get("programme", "").strip() or "Undergraduate Programme",
+                    current_level=data.get("current_level") or 100,
+                    admission_year=data.get("admission_year") or timezone.now().year,
+                )
+            elif staff_id:
+                StaffProfile.objects.create(
+                    user=user,
+                    staff_id=staff_id,
+                    title=user.get_role_display(),
+                )
+
+            log_audit_event(
+                event_type=AuditEventType.ACCOUNT_CREATED,
+                actor=request.user,
+                target_ref=user.email,
+                outcome=AuditOutcome.SUCCESS,
+                request=request,
+                details=f"Provisioned account {user.email} with role {role}.",
+            )
+            create_notification(
+                recipient=user,
+                title="Welcome",
+                message="Your account has been created. Please change your temporary password at first login.",
+                category=Notification.Category.ACCOUNT,
+                tone=Notification.Tone.INFO,
+            )
+
+        # Send after the account transaction commits. A mail failure is
+        # reported to the administrator and never rolls the account back.
+        login_id = matric_number if is_student else staff_id
+        try:
+            email_sent, email_warning, email_recipients = _send_welcome_email(
+                user, temporary_password, login_id
+            )
+        except Exception:
+            email_sent = False
+            email_warning = (
+                "Account created, but the welcome email could not be sent. "
+                "Give the initial password to the user privately and check the SMTP settings."
+            )
+            email_recipients = user.login_emails
 
         res_data = UserSerializer(user).data
         res_data.update(_setup_flags(user))
-        if generated_password:
-            res_data["generated_password"] = generated_password
+        res_data.update(
+            {
+                "initial_password": temporary_password,
+                "generated_password": temporary_password,
+                "email_sent": email_sent,
+                "welcome_email_sent": email_sent,
+                "email_recipients": email_recipients,
+                "email_warning": email_warning,
+            }
+        )
         return Response(res_data, status=status.HTTP_201_CREATED)
 
 
@@ -1112,7 +1252,7 @@ class UserDetailUpdateView(APIView):
         target_user = get_object_or_404(
             User.objects.select_related("staff_profile", "student_profile"), pk=user_id
         )
-        activity = AuditEvent.objects.filter(Q(actor=target_user) | Q(target_ref=target_user.email))[:25]
+        activity = AuditEvent.objects.filter(Q(actor=target_user) | Q(target_ref__in=target_user.login_emails))[:25]
         pwd_requests = PasswordChangeRequest.objects.filter(user=target_user)[:10]
         from audit.serializers import AuditEventSerializer
 
@@ -1145,11 +1285,46 @@ class UserDetailUpdateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if "email" in data:
-            new_email = data["email"].lower().strip()
-            if new_email != target_user.email and User.objects.filter(email=new_email).exists():
-                return Response({"detail": "Email is already in use."}, status=status.HTTP_400_BAD_REQUEST)
-            target_user.email = new_email
+        if {"email", "personal_email", "school_email"} & set(data):
+            # ``email`` remains a legacy alias for the personal address.
+            # Keeping the primary field in step with personal_email preserves
+            # existing login and token behaviour.
+            personal_email = (
+                data.get("personal_email")
+                or data.get("email")
+                or target_user.personal_email
+                or target_user.email
+            ).strip().lower()
+            if "school_email" in data:
+                school_email = (data.get("school_email") or "").strip().lower() or None
+            else:
+                school_email = target_user.school_email
+            if school_email == personal_email:
+                school_email = None
+            if school_email:
+                ok_domain, domain_err = validate_institutional_email(school_email)
+                if not ok_domain:
+                    return Response(
+                        {"detail": domain_err}, status=status.HTTP_400_BAD_REQUEST
+                    )
+            candidate_emails = {personal_email}
+            if school_email:
+                candidate_emails.add(school_email)
+            collision_query = Q()
+            for candidate in candidate_emails:
+                collision_query |= (
+                    Q(email__iexact=candidate)
+                    | Q(personal_email__iexact=candidate)
+                    | Q(school_email__iexact=candidate)
+                )
+            if User.objects.filter(collision_query).exclude(pk=target_user.pk).exists():
+                return Response(
+                    {"detail": "That email address is already used by another account."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            target_user.email = personal_email
+            target_user.personal_email = personal_email
+            target_user.school_email = school_email
 
         for field in ("full_name", "role", "department", "faculty", "is_active", "mfa_enabled", "email_verified", "must_change_password"):
             if field in data:
