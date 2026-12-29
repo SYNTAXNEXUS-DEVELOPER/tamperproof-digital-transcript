@@ -213,6 +213,81 @@ class CriticalAuthFixesTests(APITestCase):
         )
         self.assertEqual(self.client.post("/api/v1/auth/mfa/setup/").status_code, 200)
 
+    def test_locked_out_admin_recovers_via_migration_0005(self):
+        """Pre-fix admin: MFA on, backfilled as enrolled, no authenticator.
+
+        Migration 0004 marked such accounts enrolled, so login demanded a
+        TOTP code and setup was refused, locking the super admin out after
+        the shared bypass code was removed. Migration 0005 must clear the
+        unconfirmed enrolment so the gated setup flow runs instead.
+        """
+        locked_admin = User.objects.create_superuser(
+            email="locked.admin@university.edu.ng",
+            password=STRONG,
+            full_name="Locked Admin",
+        )
+        locked_admin.mfa_enrolled_at = timezone.now()
+        locked_admin.mfa_recovery_codes = ["AAAA-BBBB"]
+        locked_admin.save(update_fields=["mfa_enrolled_at", "mfa_recovery_codes"])
+        self.assertTrue(locked_admin.mfa_enabled)
+        self.assertTrue(locked_admin.mfa_enrolled)
+
+        # Locked out: password login demands a code he cannot produce.
+        login = self._login(locked_admin.email, STRONG, "admin")
+        self.assertEqual(login.status_code, status.HTTP_200_OK)
+        self.assertTrue(login.data["mfa_required"])
+        self.assertNotIn("tokens", login.data)
+
+        migration = importlib.import_module(
+            "accounts.migrations.0005_reset_unconfirmed_mfa_enrolment"
+        )
+        migration.reset_unconfirmed_mfa_enrolment(django_apps, None)
+        locked_admin.refresh_from_db()
+        self.assertTrue(locked_admin.mfa_enabled)
+        self.assertIsNone(locked_admin.mfa_enrolled_at)
+        self.assertEqual(locked_admin.mfa_recovery_codes, [])
+        self.assertFalse(locked_admin.mfa_enrolled)
+        self.assertTrue(locked_admin.mfa_enrolment_required)
+
+        # Next password login is not challenged; gated tokens are issued.
+        login = self._login(locked_admin.email, STRONG, "admin")
+        self.assertEqual(login.status_code, status.HTTP_200_OK)
+        self.assertFalse(login.data["mfa_required"])
+        self.assertTrue(login.data["mfa_enrolment_required"])
+        self._bearer(login.data["tokens"]["access"])
+        self.assertEqual(
+            self.client.get("/api/v1/notifications/").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Setup modal flow: setup is allowed, confirm enrols for real.
+        setup = self.client.post("/api/v1/auth/mfa/setup/")
+        self.assertEqual(setup.status_code, status.HTTP_200_OK)
+        code = pyotp.TOTP(setup.data["mfa_secret"]).now()
+        confirm = self.client.post(
+            "/api/v1/auth/mfa/confirm/", {"code": code}, format="json"
+        )
+        self.assertEqual(confirm.status_code, status.HTTP_200_OK)
+        self.assertTrue(confirm.data["recovery_codes"])
+        locked_admin.refresh_from_db()
+        self.assertTrue(locked_admin.mfa_enrolled)
+        self.assertIsNotNone(locked_admin.mfa_enrolled_at)
+        self.assertEqual(self.client.get("/api/v1/notifications/").status_code, 200)
+
+        # Subsequent login requires TOTP, and the real code passes.
+        login2 = self._login(locked_admin.email, STRONG, "admin")
+        self.assertTrue(login2.data["mfa_required"])
+        verify = self.client.post(
+            "/api/v1/auth/mfa/verify/",
+            {
+                "mfa_session_token": login2.data["mfa_session_token"],
+                "code": pyotp.TOTP(locked_admin.get_mfa_secret()).now(),
+            },
+            format="json",
+        )
+        self.assertEqual(verify.status_code, status.HTTP_200_OK)
+        self.assertIn("tokens", verify.data)
+
     def test_no_mfa_bypass_code(self):
         self.assertFalse(hasattr(settings, "MFA_DEV_BYPASS_CODE"))
         officer = User.objects.create_user(

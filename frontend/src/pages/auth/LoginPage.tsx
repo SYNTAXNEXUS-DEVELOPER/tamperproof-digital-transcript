@@ -554,7 +554,7 @@ export const LoginPage: React.FC = () => {
                     </button>
                   </div>
                   <p className="body-sm" style={{ textAlign: 'center', color: '#746253', fontSize: 11.5, marginTop: 4 }}>
-                    Lost access to your authenticator app? Contact your Super Administrator to issue a new MFA QR setup.
+                    Lost access to your authenticator app? Use a backup recovery code above, or contact your Super Administrator to reset your MFA setup.
                   </p>
                 </motion.form>
               )}
