@@ -20,6 +20,7 @@ interface SigningControlPanelProps {
   status: SigningServiceStatus | null;
   transcripts: TranscriptRequest[];
   busy: boolean;
+  onGenerateOne: (id: string) => Promise<void>;
   onSignOne: (id: string) => Promise<void>;
   onBatchSign: () => Promise<void>;
   onRevokeRequest: (trx: TranscriptRequest) => void;
@@ -29,6 +30,7 @@ export const SigningControlPanel: React.FC<SigningControlPanelProps> = ({
   status,
   transcripts,
   busy,
+  onGenerateOne,
   onSignOne,
   onBatchSign,
   onRevokeRequest,
@@ -40,6 +42,7 @@ export const SigningControlPanel: React.FC<SigningControlPanelProps> = ({
 
   const signedList = transcripts.filter((t) => t.status === 'ISSUED');
   const queueList = transcripts.filter((t) => t.status === 'APPROVED' || t.status === 'GENERATED');
+  const generatedList = transcripts.filter((t) => t.status === 'GENERATED');
   const revokedList = transcripts.filter((t) => t.status === 'REVOKED');
 
   const rows = subTab === 'signed' ? signedList : subTab === 'queue' ? queueList : revokedList;
@@ -219,8 +222,10 @@ export const SigningControlPanel: React.FC<SigningControlPanelProps> = ({
                             </span>
                           ) : t.status === 'REVOKED' ? (
                             <span className="pt-chip pt-chip-red">Revoked</span>
+                          ) : t.status === 'APPROVED' ? (
+                            <span className="pt-chip pt-chip-amber">Approved — Generate Draft</span>
                           ) : (
-                            <span className="pt-chip pt-chip-amber">Awaiting PAdES Seal</span>
+                            <span className="pt-chip pt-chip-tan">Draft Ready — Awaiting Seal</span>
                           )}
                         </td>
                         <td>
@@ -237,7 +242,16 @@ export const SigningControlPanel: React.FC<SigningControlPanelProps> = ({
                                 Revoke
                               </button>
                             </div>
-                          ) : t.status === 'APPROVED' || t.status === 'GENERATED' ? (
+                          ) : t.status === 'APPROVED' ? (
+                            <button
+                              type="button"
+                              className="pt-btn-cream pt-btn-sm"
+                              disabled={busy}
+                              onClick={() => onGenerateOne(t.id)}
+                            >
+                              Generate Draft
+                            </button>
+                          ) : t.status === 'GENERATED' ? (
                             <button
                               type="button"
                               className="pt-btn-bronze pt-btn-sm"
@@ -261,11 +275,11 @@ export const SigningControlPanel: React.FC<SigningControlPanelProps> = ({
               <button
                 type="button"
                 className="pt-btn-bronze"
-                disabled={busy || queueList.length === 0}
+                disabled={busy || generatedList.length === 0}
                 onClick={onBatchSign}
               >
                 <KeyRound size={15} />
-                <span>Initiate Batch Signing Workflow ({queueList.length})</span>
+                <span>Initiate Batch Signing Workflow ({generatedList.length})</span>
               </button>
               <button
                 type="button"

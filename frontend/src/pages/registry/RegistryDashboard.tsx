@@ -148,6 +148,7 @@ export const RegistryDashboard: React.FC = () => {
   const readyToSignList = requests.filter(
     (r) => r.status === 'APPROVED' || r.status === 'GENERATED'
   );
+  const generatedReadyList = requests.filter((r) => r.status === 'GENERATED');
   const issuedList = requests.filter((r) => r.status === 'ISSUED');
 
   const pendingRevocationIds = new Set(
@@ -193,14 +194,17 @@ export const RegistryDashboard: React.FC = () => {
   };
 
   const handleBatchSign = async () => {
-    if (readyToSignList.length === 0) return;
+    if (generatedReadyList.length === 0) {
+      toast.error('Generate draft PDFs first before batch signing.');
+      return;
+    }
     setBusyId('batch-sign');
     try {
-      for (const req of readyToSignList) {
+      for (const req of generatedReadyList) {
         const updated = await transcriptService.signAndIssue(req.id);
         setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       }
-      toast.success(`Digitally signed and issued ${readyToSignList.length} approved transcript(s).`);
+      toast.success(`Digitally signed and issued ${generatedReadyList.length} transcript(s).`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Batch signing failed.');
     } finally {
@@ -430,8 +434,11 @@ export const RegistryDashboard: React.FC = () => {
                               {r.status === 'ACADEMIC_VERIFICATION' && (
                                 <span style={{ fontWeight: 700, color: '#166534' }}>● Verified — Awaiting HOD</span>
                               )}
-                              {(r.status === 'APPROVED' || r.status === 'GENERATED') && (
-                                <span style={{ fontWeight: 700, color: '#7c4a24' }}>Approved — Ready to Sign</span>
+                              {r.status === 'APPROVED' && (
+                                <span style={{ fontWeight: 700, color: '#92400e' }}>● Approved — Generate Draft</span>
+                              )}
+                              {r.status === 'GENERATED' && (
+                                <span style={{ fontWeight: 700, color: '#7c4a24' }}>● Draft Ready — Ready to Sign</span>
                               )}
                               {r.status === 'REJECTED' && (
                                 <span style={{ fontWeight: 700, color: '#991b1b' }}>⚠ Discrepancy — Flagged</span>
@@ -470,10 +477,22 @@ export const RegistryDashboard: React.FC = () => {
                                     Route to HOD
                                   </button>
                                 )}
-                                {(r.status === 'APPROVED' || r.status === 'GENERATED') && (
+                                {r.status === 'APPROVED' && (
                                   <button
                                     type="button"
                                     className="pt-btn-cream pt-btn-sm"
+                                    disabled={busyId === r.id}
+                                    onClick={() =>
+                                      runItemAction(r.id, transcriptService.generate, 'Draft PDF generated — ready to sign')
+                                    }
+                                  >
+                                    Generate Draft
+                                  </button>
+                                )}
+                                {r.status === 'GENERATED' && (
+                                  <button
+                                    type="button"
+                                    className="pt-btn-bronze pt-btn-sm"
                                     disabled={busyId === r.id}
                                     onClick={() =>
                                       runItemAction(r.id, transcriptService.signAndIssue, 'Signed & issued')
@@ -592,6 +611,9 @@ export const RegistryDashboard: React.FC = () => {
           status={signingStatus}
           transcripts={requests}
           busy={Boolean(busyId)}
+          onGenerateOne={async (id) =>
+            runItemAction(id, transcriptService.generate, 'Draft PDF generated — ready to sign')
+          }
           onSignOne={async (id) =>
             runItemAction(id, transcriptService.signAndIssue, 'PAdES signature applied & issued')
           }
