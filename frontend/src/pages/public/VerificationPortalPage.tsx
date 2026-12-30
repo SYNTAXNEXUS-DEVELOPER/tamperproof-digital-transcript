@@ -192,7 +192,7 @@ export const VerificationPortalPage: React.FC = () => {
     }
   };
 
-  const runPdfVerification = async (file: File) => {
+  const runPdfVerification = async (file: File, boundVerificationId?: string) => {
     if (file.size > MAX_PDF_BYTES) {
       const msg = 'File exceeds the 10MB limit. Please upload an official PDF transcript under 10MB.';
       setError(msg);
@@ -202,7 +202,8 @@ export const VerificationPortalPage: React.FC = () => {
     setError(null);
     setLoading(true);
     try {
-      const res = await verificationService.verifyDocument(file, extractVerificationId(verificationId));
+      const expectedId = boundVerificationId ? extractVerificationId(boundVerificationId) : undefined;
+      const res = await verificationService.verifyDocument(file, expectedId);
       setResult(res);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -222,6 +223,7 @@ export const VerificationPortalPage: React.FC = () => {
     }
     setError(null);
     setSelectedFile(file);
+    setVerificationId('');
   };
 
   const handleDrop = (e: React.DragEvent<HTMLLabelElement>) => {
@@ -267,7 +269,7 @@ export const VerificationPortalPage: React.FC = () => {
                 <VerificationResultView
                   result={result}
                   onReset={handleReset}
-                  onUploadPdfForRecord={(file) => runPdfVerification(file)}
+                  onUploadPdfForRecord={(file) => runPdfVerification(file, result.verification_id)}
                 />
               </motion.div>
             ) : (
@@ -400,10 +402,19 @@ export const VerificationPortalPage: React.FC = () => {
                         <input
                           type="text"
                           className="vp-code-input mono"
-                          placeholder="Enter verification code"
+                          placeholder={
+                            selectedFile
+                              ? 'PDF selected — click Verify Now (no code needed)'
+                              : 'Enter Verification ID from QR section (e.g. TX7K9M2P4Q8R)'
+                          }
                           value={verificationId}
-                          onChange={(e) => setVerificationId(e.target.value)}
-                          aria-label="Enter Verification Code"
+                          onChange={(e) => {
+                            setVerificationId(e.target.value);
+                            if (e.target.value.trim() && selectedFile) {
+                              setSelectedFile(null);
+                            }
+                          }}
+                          aria-label="Enter Verification ID"
                         />
                       </div>
                       <button type="submit" className="vp-bronze-btn" disabled={loading}>
@@ -425,7 +436,7 @@ export const VerificationPortalPage: React.FC = () => {
                     style={{ padding: '12px 0 4px' }}
                   >
                     <div className="body-sm" style={{ color: '#4b3f36' }}>
-                      Enter the unique Verification ID printed adjacent to the QR code on the official transcript.
+                      Enter the unique Verification ID printed next to the QR code on the issued transcript (not the TRX reference code).
                     </div>
                     <div className="vpp-code-form">
                       <div className="vp-code-input-wrap">

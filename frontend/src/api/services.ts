@@ -823,7 +823,10 @@ export const verificationService = {
       body: formData,
       skipAuth: true,
     });
-    return normalizeBackendOutcome(raw, 'PDF_UPLOAD');
+    return {
+      ...normalizeBackendOutcome(raw, 'PDF_UPLOAD'),
+      reported_filename: raw.reported_filename || file.name,
+    };
   },
 
   async listVerificationLogs(): Promise<VerificationLogEntry[]> {
